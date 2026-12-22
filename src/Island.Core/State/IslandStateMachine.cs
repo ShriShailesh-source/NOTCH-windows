@@ -88,6 +88,14 @@ public sealed class IslandStateMachine
         bool hasActiveLiveActivity = false,
         bool hasActiveAgent = false)
     {
+        double rScale = Math.Clamp(settings.CornerRadiusScale, 0.8, 1.25);
+        double R(double baseRadius) => Math.Round(Math.Clamp(baseRadius * rScale, 14.0, 40.0), 1);
+
+        double compactH = hasActiveMedia || hasActiveLiveActivity || hasActiveAgent
+            ? Math.Max(settings.CompactHeight, 34)
+            : settings.CompactHeight;
+        double compactRadius = Math.Round(Math.Clamp((compactH / 2.0) * Math.Min(1.0, rScale), 8.0, compactH / 2.0), 1);
+
         return state switch
         {
             IslandState.Compact => new IslandGeometry(
@@ -98,74 +106,23 @@ public sealed class IslandStateMachine
                         : (hasActiveLiveActivity
                             ? Math.Max(settings.CompactWidth, 240)
                             : (hasActiveMedia ? Math.Max(settings.CompactWidth, 232) : settings.CompactWidth))),
-                Height: hasActiveMedia || hasActiveLiveActivity || hasActiveAgent
-                    ? Math.Max(settings.CompactHeight, 34)
-                    : settings.CompactHeight,
-                CornerRadius: (hasActiveMedia || hasActiveLiveActivity || hasActiveAgent
-                    ? Math.Max(settings.CompactHeight, 34)
-                    : settings.CompactHeight) / 2.0),
+                Height: compactH,
+                CornerRadius: compactRadius),
 
-            IslandState.Notification => new IslandGeometry(
-                Width: 416,
-                Height: 82,
-                CornerRadius: 28),
+            IslandState.Notification => new IslandGeometry(416, 82, R(28)),
+            IslandState.ExpandedHub => new IslandGeometry(484, 282, R(30)),
+            IslandState.Media => new IslandGeometry(468, 224, R(32)),
+            IslandState.Calendar => new IslandGeometry(472, 460, R(30)),
+            IslandState.SystemStatus => new IslandGeometry(476, 372, R(30)),
+            IslandState.LiveActivity => new IslandGeometry(468, 196, R(30)),
+            IslandState.AgentActivity => new IslandGeometry(496, 432, R(30)),
+            IslandState.Intelligence => new IslandGeometry(492, 360, R(30)),
+            IslandState.DailyCompanion => new IslandGeometry(492, 428, R(30)),
+            IslandState.ControlCentre => new IslandGeometry(492, 424, R(30)),
+            IslandState.MiniTools => new IslandGeometry(472, 428, R(30)),
+            IslandState.FileDrop => new IslandGeometry(472, 320, R(30)),
 
-            IslandState.ExpandedHub => new IslandGeometry(
-                Width: 484,
-                Height: 282,
-                CornerRadius: 30),
-
-            IslandState.Media => new IslandGeometry(
-                Width: 468,
-                Height: 224,
-                CornerRadius: 32),
-
-            IslandState.Calendar => new IslandGeometry(
-                Width: 472,
-                Height: 460,
-                CornerRadius: 30),
-
-            IslandState.SystemStatus => new IslandGeometry(
-                Width: 476,
-                Height: 372,
-                CornerRadius: 30),
-
-            IslandState.LiveActivity => new IslandGeometry(
-                Width: 468,
-                Height: 196,
-                CornerRadius: 30),
-
-            IslandState.AgentActivity => new IslandGeometry(
-                Width: 496,
-                Height: 432,
-                CornerRadius: 30),
-
-            IslandState.Intelligence => new IslandGeometry(
-                Width: 492,
-                Height: 360,
-                CornerRadius: 30),
-
-            IslandState.DailyCompanion => new IslandGeometry(
-                Width: 492,
-                Height: 428,
-                CornerRadius: 30),
-
-            IslandState.ControlCentre => new IslandGeometry(
-                Width: 492,
-                Height: 424,
-                CornerRadius: 30),
-
-            IslandState.MiniTools => new IslandGeometry(
-                Width: 472,
-                Height: 428,
-                CornerRadius: 30),
-
-            IslandState.FileDrop => new IslandGeometry(
-                Width: 472,
-                Height: 320,
-                CornerRadius: 30),
-
-            _ => new IslandGeometry(settings.CompactWidth, settings.CompactHeight, settings.CompactHeight / 2.0)
+            _ => new IslandGeometry(settings.CompactWidth, settings.CompactHeight, compactRadius)
         };
     }
 }

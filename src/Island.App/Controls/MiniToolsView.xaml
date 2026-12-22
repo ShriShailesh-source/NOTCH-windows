@@ -91,7 +91,7 @@
             </StackPanel>
 
             <!-- Result Surface (Visually distinct read-only output) -->
-            <Border Grid.Row="1" Background="{DynamicResource Brush.SurfaceCard}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="10" Padding="10,7" Margin="0,0,0,7">
+            <Border Grid.Row="1" Background="{DynamicResource Brush.SurfaceCard}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="{DynamicResource Radius.Control}" Padding="10,7" Margin="0,0,0,7">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -223,7 +223,7 @@
             </Grid>
 
             <!-- Converted Output -->
-            <Border Grid.Row="2" Background="{DynamicResource Brush.SurfaceCard}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="12" Padding="12,10" Margin="0,2,0,8">
+            <Border Grid.Row="2" Background="{DynamicResource Brush.SurfaceCard}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="{DynamicResource Radius.Card}" Padding="12,10" Margin="0,2,0,8">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -300,7 +300,7 @@
             </Grid>
 
             <!-- Result Box -->
-            <Border Grid.Row="2" Background="{DynamicResource Brush.SurfaceCard}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="12" Padding="12,9" Margin="0,0,0,8">
+            <Border Grid.Row="2" Background="{DynamicResource Brush.SurfaceCard}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="{DynamicResource Radius.Card}" Padding="12,9" Margin="0,0,0,8">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>

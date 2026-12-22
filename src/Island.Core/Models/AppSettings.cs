@@ -42,11 +42,13 @@ public sealed class AppSettings
 
     public bool AnimationsEnabled { get; set; } = true;
     public bool ReducedMotion { get; set; } = false;
+    public AnimationIntensity AnimationIntensity { get; set; } = AnimationIntensity.Balanced;
     public double AnimationSpeed { get; set; } = 1.0; // 0.5x .. 2.0x
-    public double Opacity { get; set; } = 0.98;       // 0.72 .. 1.0
+    public double Opacity { get; set; } = 0.96;       // 0.72 .. 1.0
+    public CompactAppearanceStyle CompactStyle { get; set; } = CompactAppearanceStyle.Ambient;
 
     public IslandThemeId Theme { get; set; } = IslandThemeId.ObsidianGlass;
-    public IslandAccentId Accent { get; set; } = IslandAccentId.Silver;
+    public IslandAccentId Accent { get; set; } = IslandAccentId.IceBlue;
 
     public bool MediaIntegrationEnabled { get; set; } = true;
     public bool CalendarEnabled { get; set; } = true;
@@ -94,7 +96,7 @@ public sealed class AppSettings
     public string DesktopMemoryExcludedApps { get; set; } = string.Empty;
     public string CommandCentreHotkey { get; set; } = "Ctrl+Alt+Space";
 
-    // v8.0 Universal Desktop Companion Settings (migrated non-destructively from v7.x)
+    // v9.0 Visual Evolution & Universal Companion Settings
     public int SettingsSchemaVersion { get; set; } = 8;
     public bool OnboardingCompleted { get; set; } = true; // True on upgraded installs; first-run helper sets false on fresh file
     public string ActivePersonaId { get; set; } = "developer";
@@ -161,6 +163,10 @@ public sealed class AppSettings
         SettingsSchemaVersion = Math.Max(8, SettingsSchemaVersion);
         CornerRadiusScale = Math.Clamp(CornerRadiusScale, 0.8, 1.25);
         FontScale = Math.Clamp(FontScale, 0.9, 1.15);
+        if (!Enum.IsDefined(AnimationIntensity))
+            AnimationIntensity = AnimationIntensity.Balanced;
+        if (!Enum.IsDefined(CompactStyle))
+            CompactStyle = CompactAppearanceStyle.Ambient;
         ChatGptBrowserBridgePort = Math.Clamp(ChatGptBrowserBridgePort, 1024, 65535);
         if (!string.Equals(WeatherTemperatureUnit, "F", StringComparison.OrdinalIgnoreCase))
             WeatherTemperatureUnit = "C";
@@ -185,7 +191,7 @@ public sealed class AppSettings
         if (!Enum.IsDefined(Theme))
             Theme = IslandThemeId.ObsidianGlass;
         if (!Enum.IsDefined(Accent))
-            Accent = IslandAccentId.Silver;
+            Accent = IslandAccentId.IceBlue;
     }
 
     public AppSettings Clone() => new()
@@ -217,8 +223,10 @@ public sealed class AppSettings
         ShowDateInCompact = ShowDateInCompact,
         AnimationsEnabled = AnimationsEnabled,
         ReducedMotion = ReducedMotion,
+        AnimationIntensity = AnimationIntensity,
         AnimationSpeed = AnimationSpeed,
         Opacity = Opacity,
+        CompactStyle = CompactStyle,
         Theme = Theme,
         Accent = Accent,
         MediaIntegrationEnabled = MediaIntegrationEnabled,

@@ -58,7 +58,7 @@
                         <RadioButton x:Name="NavPrivacy" Style="{StaticResource SidebarNavButtonStyle}" Content="Privacy" Checked="OnNavCategoryChecked" />
                     </StackPanel>
 
-                    <TextBlock Grid.Row="3" Text="ISLAND · v8.0" Style="{StaticResource Type.MicroSection}" Margin="8,0,0,2" />
+                    <TextBlock Grid.Row="3" Text="ISLAND · v9.0" Style="{StaticResource Type.MicroSection}" Margin="8,0,0,2" />
                 </Grid>
             </Border>
 
@@ -93,11 +93,17 @@
                             <Border Style="{StaticResource AuroraSurfaceCardStyle}" Padding="16,12" Margin="0,0,0,12">
                                 <StackPanel>
                                     <Grid Margin="0,4">
-                                        <StackPanel>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="14" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
                                             <TextBlock Text="Theme" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Select dark or light surface material" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Select dark, light, or Windows system theme" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
-                                        <ComboBox x:Name="ThemeCombo" Width="178" HorizontalAlignment="Right" VerticalAlignment="Center" SelectionChanged="OnComboSelectionChanged">
+                                        <ComboBox x:Name="ThemeCombo" Grid.Column="2" Width="188" VerticalAlignment="Center" SelectionChanged="OnComboSelectionChanged">
+                                            <ComboBoxItem Content="System (Follow Windows)" Tag="System" />
                                             <ComboBoxItem Content="Obsidian (Dark)" Tag="ObsidianGlass" />
                                             <ComboBoxItem Content="Charcoal Minimal" Tag="CharcoalMinimal" />
                                             <ComboBoxItem Content="Dusk Rose" Tag="DuskRose" />
@@ -108,15 +114,41 @@
                                     <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,10" />
 
                                     <Grid Margin="0,4">
-                                        <StackPanel>
-                                            <TextBlock Text="Accent Tone" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Restrained highlight color across controls" Style="{StaticResource Type.Caption}" />
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="14" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Accent Colour" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="Restrained highlight colour with instant live preview" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
-                                        <ComboBox x:Name="AccentCombo" Width="178" HorizontalAlignment="Right" VerticalAlignment="Center" SelectionChanged="OnComboSelectionChanged">
-                                            <ComboBoxItem Content="Monochrome Silver" Tag="Silver" />
+                                        <ComboBox x:Name="AccentCombo" Grid.Column="2" Width="188" VerticalAlignment="Center" SelectionChanged="OnComboSelectionChanged">
+                                            <ComboBoxItem Content="Ice Blue (Default)" Tag="IceBlue" />
+                                            <ComboBoxItem Content="Muted Violet" Tag="Violet" />
+                                            <ComboBoxItem Content="Slate Blue" Tag="SlateBlue" />
                                             <ComboBoxItem Content="Warm Champagne" Tag="Champagne" />
                                             <ComboBoxItem Content="Dusk Rose" Tag="DuskRose" />
-                                            <ComboBoxItem Content="Slate Blue" Tag="SlateBlue" />
+                                            <ComboBoxItem Content="Monochrome Silver" Tag="Silver" />
+                                        </ComboBox>
+                                    </Grid>
+
+                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,10" />
+
+                                    <Grid Margin="0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="14" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Animation Intensity" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="Tunes Liquid Morph spring cushion and Aurora Edge glow" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <ComboBox x:Name="AnimIntensityCombo" Grid.Column="2" Width="188" VerticalAlignment="Center" SelectionChanged="OnComboSelectionChanged">
+                                            <ComboBoxItem Content="Subtle" Tag="Subtle" />
+                                            <ComboBoxItem Content="Balanced" Tag="Balanced" />
+                                            <ComboBoxItem Content="Expressive" Tag="Expressive" />
                                         </ComboBox>
                                     </Grid>
 
@@ -128,16 +160,54 @@
                                             <ColumnDefinition Width="150" />
                                             <ColumnDefinition Width="46" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="Surface Opacity" Style="{StaticResource Type.Body}" VerticalAlignment="Center" />
+                                        <TextBlock Text="Transparency" Style="{StaticResource Type.Body}" VerticalAlignment="Center" />
                                         <Slider x:Name="OpacitySlider" Grid.Column="1" Minimum="0.72" Maximum="1.0" TickFrequency="0.02" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnSliderChanged" />
-                                        <TextBlock x:Name="OpacityValueText" Grid.Column="2" Text="98%" HorizontalAlignment="Right" Style="{StaticResource Type.Caption}" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="OpacityValueText" Grid.Column="2" Text="96%" HorizontalAlignment="Right" Style="{StaticResource Type.Caption}" VerticalAlignment="Center" />
+                                    </Grid>
+
+                                    <Grid Margin="0,8,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="150" />
+                                            <ColumnDefinition Width="46" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Corner Radius" Style="{StaticResource Type.Body}" VerticalAlignment="Center" />
+                                        <Slider x:Name="CornerRadiusSlider" Grid.Column="1" Minimum="0.80" Maximum="1.25" TickFrequency="0.05" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnSliderChanged" />
+                                        <TextBlock x:Name="CornerRadiusValueText" Grid.Column="2" Text="1.00x" HorizontalAlignment="Right" Style="{StaticResource Type.Caption}" VerticalAlignment="Center" />
+                                    </Grid>
+
+                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,10" />
+
+                                    <Grid Margin="0,4">
+                                        <StackPanel>
+                                            <TextBlock Text="Reduced Motion" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="Replaces spring bounce with gentle fades (also follows Windows)" Style="{StaticResource Type.Caption}" />
+                                        </StackPanel>
+                                        <CheckBox x:Name="AppearanceReducedMotionCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAppearanceReducedMotionChanged" Unchecked="OnAppearanceReducedMotionChanged" />
                                     </Grid>
                                 </StackPanel>
                             </Border>
 
                             <Border Style="{StaticResource AuroraSurfaceCardStyle}" Padding="16,12" Margin="0,0,0,12">
                                 <StackPanel>
-                                    <TextBlock Text="ISLAND DIMENSIONS" Style="{StaticResource Type.MicroSection}" Margin="0,0,0,8" />
+                                    <TextBlock Text="COMPACT APPEARANCE &amp; DIMENSIONS" Style="{StaticResource Type.MicroSection}" Margin="0,0,0,8" />
+
+                                    <Grid Margin="0,4,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="14" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Compact Style" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="Show date alongside clock or keep a minimal time pill" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <ComboBox x:Name="CompactStyleCombo" Grid.Column="2" Width="188" VerticalAlignment="Center" SelectionChanged="OnComboSelectionChanged">
+                                            <ComboBoxItem Content="Ambient (Clock + Date)" Tag="Ambient" />
+                                            <ComboBoxItem Content="Minimal (Clock Only)" Tag="Minimal" />
+                                        </ComboBox>
+                                    </Grid>
+
                                     <Grid Margin="0,4">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -163,13 +233,23 @@
                             </Border>
 
                             <Border Style="{StaticResource AuroraSurfaceCardStyle}" Padding="16,12">
-                                <Grid>
-                                    <StackPanel>
-                                        <TextBlock Text="Desktop Wallpapers" Style="{StaticResource Type.Body}" />
-                                        <TextBlock Text="Browse 5 original 2560×1600 minimalist landscapes" Style="{StaticResource Type.Caption}" />
-                                    </StackPanel>
-                                    <Button Style="{StaticResource SecondaryGlassButtonStyle}" HorizontalAlignment="Right" Padding="14,7" Content="Open Gallery" Click="OnWallpapersClicked" />
-                                </Grid>
+                                <StackPanel>
+                                    <Grid Margin="0,2">
+                                        <StackPanel>
+                                            <TextBlock Text="Desktop Wallpapers" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="Browse 5 original 2560×1600 minimalist landscapes" Style="{StaticResource Type.Caption}" />
+                                        </StackPanel>
+                                        <Button Style="{StaticResource SecondaryGlassButtonStyle}" HorizontalAlignment="Right" Padding="14,7" Content="Open Gallery" Click="OnWallpapersClicked" />
+                                    </Grid>
+                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,10" />
+                                    <Grid Margin="0,2">
+                                        <StackPanel>
+                                            <TextBlock Text="Restore Appearance Defaults" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="Reset theme, ice blue accent, balanced motion, opacity and corner radius" Style="{StaticResource Type.Caption}" />
+                                        </StackPanel>
+                                        <Button x:Name="RestoreAppearanceDefaultsBtn" Style="{StaticResource SecondaryGlassButtonStyle}" HorizontalAlignment="Right" Padding="14,7" Content="Restore Defaults" Click="OnRestoreAppearanceDefaultsClicked" />
+                                    </Grid>
+                                </StackPanel>
                             </Border>
                         </StackPanel>
 

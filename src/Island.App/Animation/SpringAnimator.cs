@@ -50,6 +50,7 @@ public sealed class SpringAnimator : IDisposable
     public double SpeedMultiplier { get; set; } = 1.0;
     public bool AnimationsEnabled { get; set; } = true;
     public bool ReducedMotion { get; set; } = false;
+    public Island.Core.Models.AnimationIntensity Intensity { get; set; } = Island.Core.Models.AnimationIntensity.Balanced;
     public bool IsAnimating => _isRunning;
 
     public SpringStateSnapshot CurrentSnapshot => new(_width, _height, _radius, _scale, _opacity, _shadow);
@@ -173,7 +174,7 @@ public sealed class SpringAnimator : IDisposable
 
     internal void StepPhysics(double dt)
     {
-        var p = GetParameters(_activeProfile, ReducedMotion);
+        var p = GetParameters(_activeProfile, ReducedMotion, Intensity);
 
         // 2x symplectic Euler sub-steps keep phase accuracy locked across 60Hz–240Hz displays
         double subDt = dt * 0.5;
@@ -213,24 +214,39 @@ public sealed class SpringAnimator : IDisposable
            IsAxisSettled(_opacity, _vOpacity, _tOpacity, 0.008, 0.05) &&
            IsAxisSettled(_shadow, _vShadow, _tShadow, 0.012, 0.06);
 
-    private static SpringParameters GetParameters(MotionProfile profile, bool reducedMotion)
+    private static SpringParameters GetParameters(MotionProfile profile, bool reducedMotion, Island.Core.Models.AnimationIntensity intensity)
     {
         if (reducedMotion)
             return new SpringParameters(360.0, 40.0, 1.0, 400.0, 40.0);
 
-        return profile switch
+        var baseParams = profile switch
         {
-            // Calm, gentle critically damped wake-up (~240ms)
             MotionProfile.Emergence => new SpringParameters(195.0, 29.0, 1.15, 225.0, 30.5),
-            // Smooth Apple-inspired unfold (~380-420ms settle, ~1% subtle organic cushion)
             MotionProfile.Expansion => new SpringParameters(215.0, 28.2, 1.08, 250.0, 32.0),
-            // Clean critically damped contraction back to compact pill (~340ms)
             MotionProfile.Collapse => new SpringParameters(305.0, 34.2, 0.95, 340.0, 36.8),
-            // Measured glide when switching between Media / Calendar / System / Agents
             MotionProfile.StateMorph => new SpringParameters(255.0, 31.2, 1.0, 290.0, 34.5),
-            // Soft exhale back behind foreground window
             MotionProfile.Disappearance => new SpringParameters(280.0, 34.5, 0.95, 300.0, 35.0),
             _ => new SpringParameters(215.0, 28.2, 1.08, 250.0, 32.0)
+        };
+
+        return intensity switch
+        {
+            // Tighter critical damping, faster calm transitions
+            Island.Core.Models.AnimationIntensity.Subtle => baseParams with
+            {
+                Stiffness = baseParams.Stiffness * 1.18,
+                Damping = baseParams.Damping * 1.16,
+                OpacityStiffness = baseParams.OpacityStiffness * 1.15,
+                OpacityDamping = baseParams.OpacityDamping * 1.12
+            },
+            // Expressive Liquid Morph cushion with responsive acceleration
+            Island.Core.Models.AnimationIntensity.Expressive => baseParams with
+            {
+                Stiffness = baseParams.Stiffness * 1.08,
+                Damping = baseParams.Damping * 0.90,
+                Mass = Math.Max(0.85, baseParams.Mass * 0.96)
+            },
+            _ => baseParams
         };
     }
 

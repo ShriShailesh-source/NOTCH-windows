@@ -66,12 +66,23 @@
                                   Color="#000000" />
             </Border.Effect>
 
-            <!-- Subtle 1px top specular hairline -->
-            <Border VerticalAlignment="Top"
-                    Height="1"
-                    Margin="22,0"
-                    Background="{DynamicResource Brush.TopHairline}"
-                    IsHitTestVisible="False" />
+            <Grid>
+                <!-- Subtle 1px top specular hairline -->
+                <Border VerticalAlignment="Top"
+                        Height="1"
+                        Margin="22,0"
+                        Background="{DynamicResource Brush.TopHairline}"
+                        IsHitTestVisible="False" />
+
+                <!-- Signature Aurora Edge rim glow (activity-aware, fades cleanly to 0 when idle) -->
+                <Border x:Name="AuroraEdgeBorder"
+                        Margin="-1"
+                        BorderThickness="1.35"
+                        CornerRadius="{Binding CornerRadius, ElementName=CapsuleRoot}"
+                        BorderBrush="{DynamicResource Brush.AuroraEdge}"
+                        Opacity="0"
+                        IsHitTestVisible="False" />
+            </Grid>
         </Border>
 
         <!-- Layer 2: Stationary fixed stage clipped cleanly to current capsule bounds -->
@@ -105,7 +116,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                    <StackPanel x:Name="CompactContentLeftStack" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
                         <Border x:Name="CompactAgentBadge"
                                 Width="18" Height="18"
                                 CornerRadius="9"
@@ -361,7 +372,7 @@
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <Path Grid.Column="0" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center"
-                                          Fill="{DynamicResource Brush.AccentPrimary}"
+                                          Fill="{DynamicResource Brush.ActivityAgent}"
                                           Data="M12,2L14.5,9.5L22,12L14.5,14.5L12,22L9.5,14.5L2,12L9.5,9.5L12,2Z" />
                                     <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                         <TextBlock Text="Agents" Style="{StaticResource Type.Headline}" FontSize="13.5" />
@@ -418,7 +429,7 @@
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <Path Grid.Column="0" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center"
-                                          Fill="{DynamicResource Brush.AccentPrimary}"
+                                          Fill="{DynamicResource Brush.ActivitySystem}"
                                           Data="M17,17H7V7H17M21,11V9H19V7A2,2 0 0,0 17,5H15V3H13V5H11V3H9V5H7A2,2 0 0,0 5,7V9H3V11H5V13H3V15H5V17A2,2 0 0,0 7,19H9V21H11V19H13V21H15V19H17A2,2 0 0,0 19,17V15H21V13H19V11H21Z" />
                                     <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                         <TextBlock Text="System" Style="{StaticResource Type.Headline}" FontSize="13.5" />

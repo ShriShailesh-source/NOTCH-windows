@@ -71,6 +71,9 @@ public partial class IslandWindow : Window
     private DateTimeOffset _lastDownloadFinishedUtc = DateTimeOffset.MinValue;
     private bool _hadActiveDownloads;
     private string _lastLoggedDownloadSummary = string.Empty;
+    private string _lastCompactVisualKey = string.Empty;
+    private double _lastCompactProgressWidth;
+    private bool _hadCompletedCompactDownload;
     private int _downloadRefreshInFlight;
 
     private IntPtr _ownHwnd;
@@ -948,13 +951,15 @@ public partial class IslandWindow : Window
         _settings = settings;
         _targetMonitor = _monitorService.ResolveTargetMonitor(settings.SelectedMonitorDeviceName);
 
+        bool effectiveReducedMotion = settings.ReducedMotion || ThemePalette.IsSystemReducedMotionEnabled();
         var palette = ThemePalette.ForTheme(settings.Theme, settings.Accent, settings.Opacity);
-        palette.ApplyToResourceDictionary(Application.Current.Resources);
+        palette.ApplyToResourceDictionary(Application.Current.Resources, settings.CornerRadiusScale);
         _baseShadowOpacity = palette.ShadowOpacity;
         CapsuleShadow.Opacity = _baseShadowOpacity * Math.Clamp(_animator.CurrentSnapshot.ShadowStrength, 0.0, 1.0);
 
         _animator.AnimationsEnabled = settings.AnimationsEnabled;
-        _animator.ReducedMotion = settings.ReducedMotion;
+        _animator.ReducedMotion = effectiveReducedMotion;
+        _animator.Intensity = settings.AnimationIntensity;
         _animator.SpeedMultiplier = settings.AnimationSpeed;
 
         var align = settings.PositionAnchor switch
@@ -999,6 +1004,7 @@ public partial class IslandWindow : Window
 
         RepositionFixedHost();
         UpdatePinIndicators();
+        UpdateCompactDisplay();
 
         if (!settings.AutoCollapseOnOutsideClick)
             _outsideClickMonitor.Stop();
@@ -1986,16 +1992,20 @@ public partial class IslandWindow : Window
 
     private void OnWindowMouseEnter(object sender, MouseEventArgs e)
     {
-        if (_settings.HoverHighlightEnabled && _stateMachine.CurrentState == IslandState.Compact)
+        if (_settings.HoverHighlightEnabled)
         {
             var accent = (SolidColorBrush)Application.Current.Resources["Brush.AccentPrimary"];
             var c = accent.Color;
-            CapsuleRoot.BorderBrush = new SolidColorBrush(Color.FromArgb(100, c.R, c.G, c.B));
+            CapsuleRoot.BorderBrush = new SolidColorBrush(Color.FromArgb(115, c.R, c.G, c.B));
+            CapsuleShadow.BlurRadius = 28.0;
         }
     }
 
     private void OnWindowMouseLeave(object sender, MouseEventArgs e)
-        => CapsuleRoot.SetResourceReference(Border.BorderBrushProperty, "Brush.GlassBorder");
+    {
+        CapsuleRoot.SetResourceReference(Border.BorderBrushProperty, "Brush.GlassBorder");
+        CapsuleShadow.BlurRadius = 18.0 + (22.0 * Math.Clamp(_animator.CurrentSnapshot.ShadowStrength, 0.0, 1.0));
+    }
 
     private void OnClipLayerPreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
@@ -2170,6 +2180,7 @@ public partial class IslandWindow : Window
 
     private void UpdateCompactDisplay()
     {
+        bool effectiveReducedMotion = _settings.ReducedMotion || ThemePalette.IsSystemReducedMotionEnabled();
         var allSessions = _agentRouter.GetSessionsSnapshot();
         var downloads = _intelligence.Downloads.GetActiveDownloads();
         var recentDownloads = _intelligence.Downloads.GetRecentDownloads(3);
@@ -2195,6 +2206,7 @@ public partial class IslandWindow : Window
         {
             CompactLiveActivityBadge.Visibility = Visibility.Visible;
             CompactLiveTimerText.Text = _latestLiveActivity.FormattedRemaining;
+            CompactLiveTimerText.Foreground = SignatureMotionEffects.ResolveActivityBrush(ActivityVisualKind.System);
         }
         else
         {
@@ -2208,6 +2220,39 @@ public partial class IslandWindow : Window
         // Priority: Waiting Agent OR Explorer/Transfer/Build/Download live desktop operation OR Working Agent
         bool urgentAgentWaiting = _primaryAgentSession is { IsWaiting: true };
         int liveCount = unified.Count(u => u.IsLive);
+
+        void ApplyActivityChrome(ActivityVisualKind kind, bool isLivePulse, string nextVisualKey)
+        {
+            bool visualSwitched = !string.IsNullOrEmpty(_lastCompactVisualKey) && !string.Equals(_lastCompactVisualKey, nextVisualKey, StringComparison.Ordinal);
+            _lastCompactVisualKey = nextVisualKey;
+
+            var accent = SignatureMotionEffects.ResolveActivityBrush(kind);
+            CompactStatusDot.Fill = kind == ActivityVisualKind.Neutral
+                ? (Brush)Application.Current.Resources["Brush.AccentPrimary"]
+                : accent;
+            CompactDownloadIcon.Fill = accent;
+            CompactProgressFill.Background = accent;
+
+            bool auroraActive = isLivePulse || kind != ActivityVisualKind.Neutral;
+            SignatureMotionEffects.ApplyAuroraEdge(
+                AuroraEdgeBorder,
+                kind,
+                auroraActive,
+                _settings.AnimationsEnabled,
+                effectiveReducedMotion,
+                _settings.AnimationIntensity);
+
+            bool shouldPulse = isLivePulse && _motionPhase is not (IslandMotionPhase.HiddenBehind or IslandMotionPhase.RetreatingBehind);
+            SignatureMotionEffects.SetFocusPulse(
+                CompactStatusDot.Visibility == Visibility.Visible ? CompactStatusDot : CompactAgentBadge,
+                shouldPulse,
+                _settings.AnimationsEnabled,
+                effectiveReducedMotion,
+                _settings.AnimationIntensity);
+
+            if (visualSwitched && IsLoaded && Visibility == Visibility.Visible)
+                ContentTransitionHelper.CrossfadeElement(CompactContentLeftStack, _settings.AnimationsEnabled, effectiveReducedMotion, _settings.AnimationSpeed);
+        }
 
         if (!urgentAgentWaiting && primaryUnified is not null &&
             primaryUnified.Category is Island.Core.Activity.UnifiedActivityCategory.FileTransfer
@@ -2224,6 +2269,18 @@ public partial class IslandWindow : Window
             CompactEqualizer.IsPlaying = false;
             CompactAgentBadge.Visibility = Visibility.Collapsed;
 
+            ActivityVisualKind kind = isDl
+                ? (activeDl?.Status switch
+                {
+                    DownloadStatus.Failed or DownloadStatus.Interrupted => ActivityVisualKind.Error,
+                    DownloadStatus.Paused => ActivityVisualKind.Warning,
+                    DownloadStatus.Completed => ActivityVisualKind.System,
+                    _ => ActivityVisualKind.Download
+                })
+                : ActivityVisualKind.System;
+
+            ApplyActivityChrome(kind, isLivePulse: isDl ? (activeDl?.IsActive == true) : primaryUnified.IsLive, $"unified:{primaryUnified.Category}");
+
             CompactPrimaryText.MaxWidth = 178;
             CompactPrimaryText.Text = primaryUnified.Title;
 
@@ -2232,11 +2289,12 @@ public partial class IslandWindow : Window
 
             if (isDl && activeDl is not null && activeDl.Status == DownloadStatus.Paused)
             {
+                _hadCompletedCompactDownload = false;
                 CompactSecondaryText.Text = pct.HasValue ? $"{pct.Value:0}% · Paused" : "Paused";
                 CompactProgressTrack.Visibility = Visibility.Visible;
-                CompactProgressFill.Width = pct.HasValue
-                    ? Math.Clamp(pct.Value / 100.0, 0.04, 1.0) * trackWidth
-                    : 52.0;
+                double w = pct.HasValue ? Math.Clamp(pct.Value / 100.0, 0.04, 1.0) * trackWidth : 52.0;
+                SignatureMotionEffects.AnimateWidthSmooth(CompactProgressFill, _lastCompactProgressWidth, w, _settings.AnimationsEnabled, effectiveReducedMotion, _settings.AnimationIntensity);
+                _lastCompactProgressWidth = w;
             }
             else if (isDl && activeDl is not null && !activeDl.IsActive)
             {
@@ -2251,17 +2309,27 @@ public partial class IslandWindow : Window
                 if (activeDl.Status == DownloadStatus.Completed)
                 {
                     CompactProgressTrack.Visibility = Visibility.Visible;
-                    CompactProgressFill.Width = trackWidth;
+                    SignatureMotionEffects.AnimateWidthSmooth(CompactProgressFill, _lastCompactProgressWidth, trackWidth, _settings.AnimationsEnabled, effectiveReducedMotion, _settings.AnimationIntensity);
+                    _lastCompactProgressWidth = trackWidth;
+                    if (!_hadCompletedCompactDownload)
+                    {
+                        _hadCompletedCompactDownload = true;
+                        SignatureMotionEffects.TriggerCompletionSweep(CompactProgressFill, _settings.AnimationsEnabled, effectiveReducedMotion, _settings.AnimationIntensity);
+                    }
                 }
             }
             else if (pct.HasValue)
             {
+                _hadCompletedCompactDownload = false;
                 CompactSecondaryText.Text = $"{pct.Value:0}%";
                 CompactProgressTrack.Visibility = Visibility.Visible;
-                CompactProgressFill.Width = Math.Clamp(pct.Value / 100.0, 0.02, 1.0) * trackWidth;
+                double targetW = Math.Clamp(pct.Value / 100.0, 0.02, 1.0) * trackWidth;
+                SignatureMotionEffects.AnimateWidthSmooth(CompactProgressFill, _lastCompactProgressWidth, targetW, _settings.AnimationsEnabled, effectiveReducedMotion, _settings.AnimationIntensity);
+                _lastCompactProgressWidth = targetW;
             }
             else if (isDl && activeDl is not null)
             {
+                _hadCompletedCompactDownload = false;
                 // Total size unknown: show authentic downloaded bytes + animated indeterminate progress strip (never fake %)
                 CompactSecondaryText.Text = DownloadItem.FormatBytes(activeDl.BytesDownloaded);
                 CompactProgressTrack.Visibility = Visibility.Visible;
@@ -2272,6 +2340,7 @@ public partial class IslandWindow : Window
             }
             else
             {
+                _hadCompletedCompactDownload = false;
                 CompactSecondaryText.Text = (DateTimeOffset.UtcNow - primaryUnified.CreatedUtc).ToString(@"mm\:ss");
                 CompactProgressTrack.Visibility = Visibility.Visible;
                 double shimmerW = 54.0;
@@ -2293,6 +2362,9 @@ public partial class IslandWindow : Window
             return;
         }
 
+        _hadCompletedCompactDownload = false;
+        _lastCompactProgressWidth = 0;
+
         if (showAgent && _primaryAgentSession is not null)
         {
             CompactArtBorder.Visibility = Visibility.Collapsed;
@@ -2303,6 +2375,15 @@ public partial class IslandWindow : Window
             CompactAgentBadge.Visibility = Visibility.Visible;
             CompactAgentIcon.Data = GetAgentGeometry(_primaryAgentSession.Agent);
             CompactAgentIcon.Fill = GetAgentStateBrush(_primaryAgentSession.State);
+
+            ActivityVisualKind agentKind = _primaryAgentSession.State switch
+            {
+                AgentActivityState.WaitingForApproval or AgentActivityState.WaitingForUserInput => ActivityVisualKind.Warning,
+                AgentActivityState.Failed => ActivityVisualKind.Error,
+                AgentActivityState.Completed => ActivityVisualKind.System,
+                _ => ActivityVisualKind.Agent
+            };
+            ApplyActivityChrome(agentKind, _primaryAgentSession.IsActivelyWorking, $"agent:{_primaryAgentSession.Agent}");
 
             int totalActivities = Math.Max(1, liveCount);
             string currentAction = !string.IsNullOrWhiteSpace(_primaryAgentSession.LastActionLabel)
@@ -2329,7 +2410,9 @@ public partial class IslandWindow : Window
             {
                 CompactProgressTrack.Visibility = Visibility.Visible;
                 double trackWidth = Math.Max(140.0, GetTargetGeometry(IslandState.Compact).Width - 40.0);
-                CompactProgressFill.Width = Math.Clamp(agentProg.Percent.Value / 100.0, 0.04, 1.0) * trackWidth;
+                double w = Math.Clamp(agentProg.Percent.Value / 100.0, 0.04, 1.0) * trackWidth;
+                SignatureMotionEffects.AnimateWidthSmooth(CompactProgressFill, _lastCompactProgressWidth, w, _settings.AnimationsEnabled, effectiveReducedMotion, _settings.AnimationIntensity);
+                _lastCompactProgressWidth = w;
             }
             else if (_primaryAgentSession.IsActivelyWorking)
             {
@@ -2362,6 +2445,8 @@ public partial class IslandWindow : Window
                 CompactArtBorder.Visibility = Visibility.Collapsed;
                 CompactStatusDot.Visibility = Visibility.Visible;
             }
+
+            ApplyActivityChrome(ActivityVisualKind.Neutral, isLivePulse: false, "media");
         }
         else
         {
@@ -2375,7 +2460,7 @@ public partial class IslandWindow : Window
                 ? now.ToString("HH:mm")
                 : now.ToString("h:mm tt");
 
-            if (!showLive && _settings.ShowDateInCompact)
+            if (!showLive && _settings.ShowDateInCompact && _settings.CompactStyle == CompactAppearanceStyle.Ambient)
             {
                 CompactSecondaryText.Text = now.ToString("ddd d");
                 CompactSecondaryText.Visibility = Visibility.Visible;
@@ -2384,6 +2469,8 @@ public partial class IslandWindow : Window
             {
                 CompactSecondaryText.Visibility = Visibility.Collapsed;
             }
+
+            ApplyActivityChrome(showLive ? ActivityVisualKind.System : ActivityVisualKind.Neutral, isLivePulse: showLive, showLive ? "livefocus" : "idle");
         }
     }
 
@@ -3569,11 +3656,11 @@ public partial class IslandWindow : Window
         {
             var barColor = dl.Status switch
             {
-                DownloadStatus.Completed => new SolidColorBrush(Color.FromRgb(102, 212, 132)),
-                DownloadStatus.Paused => new SolidColorBrush(Color.FromRgb(245, 185, 66)),
-                DownloadStatus.Failed or DownloadStatus.Interrupted => new SolidColorBrush(Color.FromRgb(229, 115, 115)),
+                DownloadStatus.Completed => (Brush)Application.Current.Resources["Brush.StatusSuccess"],
+                DownloadStatus.Paused => (Brush)Application.Current.Resources["Brush.StatusWarning"],
+                DownloadStatus.Failed or DownloadStatus.Interrupted => (Brush)Application.Current.Resources["Brush.StatusError"],
                 DownloadStatus.Cancelled => (Brush)Application.Current.Resources["Brush.TextMuted"],
-                _ => (Brush)Application.Current.Resources["Brush.AccentPrimary"]
+                _ => (Brush)Application.Current.Resources["Brush.ActivityDownload"]
             };
 
             string dlModeLabel = dl.Status switch
@@ -3681,9 +3768,9 @@ public partial class IslandWindow : Window
             bool expanded = _expandedSystemGroups.Contains(grp.GroupKey);
             var statusColor = grp.Status switch
             {
-                DesktopActivityStatus.Completed => new SolidColorBrush(Color.FromRgb(102, 212, 132)),
-                DesktopActivityStatus.Failed => new SolidColorBrush(Color.FromRgb(229, 115, 115)),
-                _ => (Brush)Application.Current.Resources["Brush.AccentPrimary"]
+                DesktopActivityStatus.Completed => (Brush)Application.Current.Resources["Brush.StatusSuccess"],
+                DesktopActivityStatus.Failed => (Brush)Application.Current.Resources["Brush.StatusError"],
+                _ => (Brush)Application.Current.Resources["Brush.ActivitySystem"]
             };
 
             var card = new Border
@@ -3955,14 +4042,28 @@ public partial class IslandWindow : Window
             barGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(clamped, 2.0), GridUnitType.Star) });
             barGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.001, 100.0 - clamped), GridUnitType.Star) });
 
+            Brush fillBrush = accentBrush;
+            if (accentBrush is SolidColorBrush sc && isActive)
+            {
+                var c = sc.Color;
+                var highlight = Color.FromRgb(
+                    (byte)Math.Min(255, c.R + 28),
+                    (byte)Math.Min(255, c.G + 28),
+                    (byte)Math.Min(255, c.B + 28));
+                fillBrush = new LinearGradientBrush(c, highlight, 0);
+            }
+
             var fill = new Border
             {
                 CornerRadius = new CornerRadius(2),
-                Background = accentBrush
+                Background = fillBrush
             };
             Grid.SetColumn(fill, 0);
             barGrid.Children.Add(fill);
             track.Child = barGrid;
+
+            if (clamped >= 100.0 && !isActive)
+                SignatureMotionEffects.TriggerCompletionSweep(fill, _settings.AnimationsEnabled, _settings.ReducedMotion || ThemePalette.IsSystemReducedMotionEnabled(), _settings.AnimationIntensity);
 
             Grid.SetColumn(track, 0);
             row.Children.Add(track);
@@ -4914,16 +5015,16 @@ public partial class IslandWindow : Window
         return state switch
         {
             AgentActivityState.WaitingForApproval or AgentActivityState.WaitingForUserInput
-                => new SolidColorBrush(Color.FromRgb(232, 184, 109)),
+                => (Brush)Application.Current.Resources["Brush.StatusWarning"],
             AgentActivityState.Failed
-                => new SolidColorBrush(Color.FromRgb(229, 115, 115)),
+                => (Brush)Application.Current.Resources["Brush.StatusError"],
             AgentActivityState.Completed
-                => new SolidColorBrush(Color.FromRgb(111, 207, 133)),
+                => (Brush)Application.Current.Resources["Brush.StatusSuccess"],
             AgentActivityState.Discovered
-                => (Brush)Application.Current.Resources["Brush.AccentSecondary"],
+                => (Brush)Application.Current.Resources["Brush.TextSecondary"],
             AgentActivityState.Unknown or AgentActivityState.Disconnected or AgentActivityState.Idle
                 => (Brush)Application.Current.Resources["Brush.TextMuted"],
-            _ => (Brush)Application.Current.Resources["Brush.AccentPrimary"]
+            _ => (Brush)Application.Current.Resources["Brush.ActivityAgent"]
         };
     }
 
@@ -5013,6 +5114,12 @@ public partial class IslandWindow : Window
         NotifThumbImage.Visibility = Visibility.Collapsed;
         NotifThumbImage.Source = null;
         NotifGlyphPath.Visibility = Visibility.Visible;
+
+        NotifGlyphPath.Fill = SignatureMotionEffects.ResolveActivityBrush(kind switch
+        {
+            NotificationKind.Battery or NotificationKind.System => ActivityVisualKind.System,
+            _ => ActivityVisualKind.Notification
+        });
 
         NotifGlyphPath.Data = Geometry.Parse(kind switch
         {

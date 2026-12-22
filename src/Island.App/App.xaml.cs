@@ -1113,6 +1113,45 @@ public partial class App : Application
                 throw new InvalidOperationException("WS_EX_NOACTIVATE was not restored after collapsing to Compact!");
             log.AppendLine("MINITOOLS_INTERACTION_PASS: Calc editable+replace, Units 8-category editable, Currency FX, and Win32 WS_EX_NOACTIVATE toggle verified in IslandWindow.");
 
+            // TEST 7: Appearance v9 live SettingsWindow controls, restart reload & Restore Defaults
+            var swQa = new SettingsWindow(
+                settingsSvc,
+                new StartupService(),
+                monitorSvc,
+                new AgentHookInstallerService(System.IO.Path.Combine(tempQaDir, "diag.json")),
+                histSvc,
+                router,
+                intelligence: tempIntel)
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = -5000,
+                Top = -5000,
+                ShowActivated = false,
+                ShowInTaskbar = false
+            };
+            swQa.Show();
+            PumpFrames(60);
+            swQa.AccentCombo.SelectedIndex = 1; // Violet
+            swQa.AnimIntensityCombo.SelectedIndex = 2; // Expressive
+            swQa.CompactStyleCombo.SelectedIndex = 1; // Minimal
+            swQa.CornerRadiusSlider.Value = 1.15;
+            PumpFrames(40);
+            var reloadedAfterSave = new SettingsService(tempSettings).Current;
+            if (reloadedAfterSave.Accent != IslandAccentId.Violet ||
+                reloadedAfterSave.AnimationIntensity != AnimationIntensity.Expressive ||
+                reloadedAfterSave.CompactStyle != CompactAppearanceStyle.Minimal ||
+                Math.Abs(reloadedAfterSave.CornerRadiusScale - 1.15) > 0.01)
+            {
+                throw new InvalidOperationException($"Appearance settings failed to persist: Accent={reloadedAfterSave.Accent}, Intensity={reloadedAfterSave.AnimationIntensity}");
+            }
+            swQa.RestoreAppearanceDefaultsBtn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            PumpFrames(30);
+            var restored = new SettingsService(tempSettings).Current;
+            if (restored.Accent != IslandAccentId.IceBlue || restored.AnimationIntensity != AnimationIntensity.Balanced || restored.CornerRadiusScale != 1.0)
+                throw new InvalidOperationException($"RestoreAppearanceDefaults failed: Accent={restored.Accent}, Intensity={restored.AnimationIntensity}");
+            swQa.Close();
+            log.AppendLine("APPEARANCE_V9_PASS: Appearance Accent/Intensity/CornerRadius/CompactStyle live preview, JSON persistence & Restore Defaults verified.");
+
             island.Close();
             if (System.IO.File.Exists(tempSettings)) System.IO.File.Delete(tempSettings);
             if (System.IO.File.Exists(tempHist)) System.IO.File.Delete(tempHist);

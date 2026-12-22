@@ -18,43 +18,7 @@ namespace Island.Tests;
 public sealed class MiniToolsInteractionTests
 {
     private static void RunOnStaWithAppResources(Action action)
-    {
-        Exception? captured = null;
-        using var done = new ManualResetEventSlim(false);
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                if (Application.Current is null)
-                {
-                    var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-                    app.Resources.MergedDictionaries.Add(new ResourceDictionary
-                    {
-                        Source = new Uri("pack://application:,,,/ISLAND;component/Themes/SharedStyles.xaml", UriKind.Absolute)
-                    });
-                    var def = new AppSettings();
-                    ThemePalette.ForTheme(def.Theme, def.Accent, def.Opacity)
-                        .ApplyToResourceDictionary(app.Resources);
-                }
-
-                action();
-            }
-            catch (Exception ex)
-            {
-                captured = ex;
-            }
-            finally
-            {
-                Dispatcher.CurrentDispatcher.InvokeShutdown();
-                done.Set();
-            }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        Assert.True(done.Wait(TimeSpan.FromSeconds(20)), "STA UI test timed out");
-        if (captured is not null)
-            throw new InvalidOperationException("STA UI test failed", captured);
-    }
+        => WpfTestHost.Run(action);
 
     private static void ClickButton(Button btn)
         => btn.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));

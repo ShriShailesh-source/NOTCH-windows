@@ -2,23 +2,36 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
 
-    <!-- Aurora Design System Tokens (updated dynamically by ThemePalette) -->
-    <SolidColorBrush x:Key="Brush.CapsuleBg" Color="#FA090A0D" />
-    <SolidColorBrush x:Key="Brush.DialogBg" Color="#FA0C0D11" />
-    <SolidColorBrush x:Key="Brush.SurfaceCard" Color="#FF14161C" />
-    <SolidColorBrush x:Key="Brush.ElevatedCard" Color="#FF1D2028" />
-    <SolidColorBrush x:Key="Brush.GlassBorder" Color="#22FFFFFF" />
-    <SolidColorBrush x:Key="Brush.TopHairline" Color="#16FFFFFF" />
-    <SolidColorBrush x:Key="Brush.TextPrimary" Color="#FFF5F5F7" />
-    <SolidColorBrush x:Key="Brush.TextSecondary" Color="#FFA1A6B3" />
-    <SolidColorBrush x:Key="Brush.TextMuted" Color="#FF6E7380" />
-    <SolidColorBrush x:Key="Brush.AccentPrimary" Color="#FFE0E4EC" />
-    <SolidColorBrush x:Key="Brush.AccentSecondary" Color="#FFA6AEBC" />
-    <SolidColorBrush x:Key="Brush.AccentForeground" Color="#FF0C0D10" />
+    <!-- v9 Visual Design System Tokens (updated dynamically by ThemePalette) -->
+    <SolidColorBrush x:Key="Brush.CapsuleBg" Color="#F50A0B0F" />
+    <SolidColorBrush x:Key="Brush.DialogBg" Color="#FC0C0E13" />
+    <SolidColorBrush x:Key="Brush.SurfaceCard" Color="#FF14171E" />
+    <SolidColorBrush x:Key="Brush.SurfaceSubtle" Color="#FF0F1117" />
+    <SolidColorBrush x:Key="Brush.ElevatedCard" Color="#FF1E222C" />
+    <SolidColorBrush x:Key="Brush.GlassBorder" Color="#24FFFFFF" />
+    <SolidColorBrush x:Key="Brush.TopHairline" Color="#1CFFFFFF" />
+    <SolidColorBrush x:Key="Brush.AuroraEdge" Color="#877CC4FF" />
+    <SolidColorBrush x:Key="Brush.TextPrimary" Color="#FFF5F7FA" />
+    <SolidColorBrush x:Key="Brush.TextSecondary" Color="#FFC2C8D6" />
+    <SolidColorBrush x:Key="Brush.TextMuted" Color="#FF969DAE" />
+    <SolidColorBrush x:Key="Brush.AccentPrimary" Color="#FF7CC4FF" />
+    <SolidColorBrush x:Key="Brush.AccentSecondary" Color="#FF9D84F6" />
+    <SolidColorBrush x:Key="Brush.AccentForeground" Color="#FF0A0E16" />
+    <SolidColorBrush x:Key="Brush.ActivityDownload" Color="#FF7CC4FF" />
+    <SolidColorBrush x:Key="Brush.ActivityAgent" Color="#FF9D84F6" />
+    <SolidColorBrush x:Key="Brush.ActivitySystem" Color="#FF5CD69C" />
+    <SolidColorBrush x:Key="Brush.ActivityNotification" Color="#FFF0F3F9" />
+    <SolidColorBrush x:Key="Brush.StatusSuccess" Color="#FF5CD69C" />
+    <SolidColorBrush x:Key="Brush.StatusWarning" Color="#FFF2B45C" />
+    <SolidColorBrush x:Key="Brush.StatusError" Color="#FFEB7A7A" />
     <SolidColorBrush x:Key="Brush.ControlFill" Color="#14FFFFFF" />
-    <SolidColorBrush x:Key="Brush.ControlHover" Color="#26FFFFFF" />
-    <SolidColorBrush x:Key="Brush.ProgressTrack" Color="#26FFFFFF" />
-    <sys:Double x:Key="Value.ShadowOpacity">0.54</sys:Double>
+    <SolidColorBrush x:Key="Brush.ControlHover" Color="#28FFFFFF" />
+    <SolidColorBrush x:Key="Brush.ProgressTrack" Color="#28FFFFFF" />
+    <sys:Double x:Key="Value.ShadowOpacity">0.56</sys:Double>
+    <CornerRadius x:Key="Radius.Card">14</CornerRadius>
+    <CornerRadius x:Key="Radius.Control">10</CornerRadius>
+    <CornerRadius x:Key="Radius.Badge">8</CornerRadius>
+    <CornerRadius x:Key="Radius.Pill">14</CornerRadius>
 
     <!-- Aurora Typography System (Audited High-Legibility Scale) -->
     <FontFamily x:Key="Font.Display">Segoe UI Variable Display, Segoe UI, Arial</FontFamily>
@@ -82,7 +95,7 @@
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="10"
+                            CornerRadius="{DynamicResource Radius.Control}"
                             Padding="{TemplateBinding Padding}">
                         <ScrollViewer x:Name="PART_ContentHost"
                                       VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
@@ -103,7 +116,7 @@
         <Setter Property="Background" Value="{DynamicResource Brush.SurfaceCard}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brush.GlassBorder}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="14" />
+        <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
     </Style>
 
     <!-- Circular Icon Button -->
@@ -184,7 +197,7 @@
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Root"
                             Background="{TemplateBinding Background}"
-                            CornerRadius="14"
+                            CornerRadius="{DynamicResource Radius.Pill}"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
@@ -217,7 +230,7 @@
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Root"
                             Background="{TemplateBinding Background}"
-                            CornerRadius="10"
+                            CornerRadius="{DynamicResource Radius.Control}"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
@@ -254,7 +267,7 @@
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="14"
+                            CornerRadius="{DynamicResource Radius.Card}"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
@@ -262,6 +275,7 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Root" Property="Background" Value="{DynamicResource Brush.ElevatedCard}" />
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Brush.AccentPrimary}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="Root" Property="Opacity" Value="0.76" />

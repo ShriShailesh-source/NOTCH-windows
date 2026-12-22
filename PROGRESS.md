@@ -1,10 +1,14 @@
 # PROGRESS.md — ISLAND Project Progress Log
 
 ## Current Development Phase
-Completed — **P0 Mini Tools Interaction Repair + Currency FX + 8-Category Unit Converter** Verified (`135 / 135` tests, Live FX API, UI QA, Installed Runtime, Local Only)
+Completed — **ISLAND v9.0 Visual Evolution Master Implementation** Verified (`138 / 138` tests, Before/After Benchmarks & Screenshots, `--qa-verify-ui`, Installed Runtime `PID 34436`, Local Only)
 
 ## Completed Tasks
 - Preserved previous verified Release backups at `dist/ISLAND-v5.5-backup/` and `dist/ISLAND-v7.1-backup/`.
+- **ISLAND v9.0 Visual Evolution (`V9_VISUAL_EVOLUTION_REPORT.md`)**:
+  - **Unified Design System (`ThemePalette.cs`, `SharedStyles.xaml`)**: Layered graphite/charcoal surfaces, `IslandThemeId.System` OS theme following, new default `IceBlue` (`#7CC4FF`) + Muted `Violet` (`#9D84F6`) accent pairing, full activity/status semantic brushes (`ActivityDownload`, `ActivityAgent`, `ActivitySystem`, `ActivityNotification`, `StatusSuccess`, `StatusWarning`, `StatusError`), and dynamic scaled corner-radius tokens (`Radius.Card`, `Radius.Control`, `Radius.Badge`, `Radius.Pill`).
+  - **Rebuilt Animation Language (`SpringAnimator.cs`, `SignatureMotionEffects.cs`, `ContentTransitionHelper.cs`)**: Added `AnimationIntensity` (`Subtle`, `Balanced`, `Expressive`), OS `SystemParameters.ClientAreaAnimation` reduced-motion sync, **Liquid Morph** scaled radii, restrained **Aurora Edge** activity border lighting, idle-safe **Focus Pulse**, smooth progress interpolation, **Completion Sweep**, and compact activity crossfades with `0.0000%` idle CPU.
+  - **Evolved Appearance Settings (`SettingsWindow.xaml`, `SettingsWindow.xaml.cs`)**: Added `Theme` (`System` + 4 themes), `Accent Colour` (6 options), `Animation Intensity`, `Transparency`, `Corner Radius`, `Reduced Motion`, `Compact Style` (`Ambient`/`Minimal`), and `Restore Defaults` with instant preview and restart persistence.
 - **P0 Mini Tools Interaction Repair (Calculator, 8-Category Units, Currency FX, Win32 Focus Fix)**:
   - **Root-Cause Win32 Focus & Popup Fix (`IslandWindow.xaml.cs`, `NativeMethods.cs`)**: Fixed why `CalcInputBox` / `UnitValueBox` / `QrInputBox` failed to accept typing: `IslandWindow` now clears `WS_EX_NOACTIVATE` dynamically on `WM_MOUSEACTIVATE` (`MA_ACTIVATE`) / click / keyboard focus inside `TextBoxBase`, `PasswordBox`, `ComboBox`, or `MiniToolsPanel` and restores `WS_EX_NOACTIVATE` (`Keyboard.ClearFocus()`) on collapse. Fixed `OutsideClickMonitor` (`IsScreenPointInsideCapsule`) and `OnHoverGraceExpired` so open `ComboBox` dropdown popups and active typing (`4s` window) never abruptly collapse the Island while idle pointer-leave auto-collapse stays intact.
   - **Editable Calculator (`MiniToolsView`, `MiniToolsEngine`)**: Fixed `AuroraTextBoxStyle` (`Padding="10,4"`, `VerticalContentAlignment="Center"`, `TextElement.Foreground`), full keyboard typing/editing/Backspace/Delete/Ctrl+A/Enter/Escape, full interactive keypad (`(`, `)`, `√`, `xʸ`, `%`, `⌫`, `C`, `0–9`, `.`, `sin`, `π`, `÷`, `×`, `−`, `+`, `=`), and safe recursive-descent evaluator with scientific functions (`sqrt`, `cbrt`, `abs`, `sin/cos/tan`, `sind/cosd/tand`, `asin/acos/atan`, `ln`, `log/log2`, `exp`, `floor/ceil/round`, `min/max`), constants (`pi`, `e`, `tau`), postfix `%` vs modulo `%`, implicit multiplication, and descriptive error feedback (zero `eval()`).
@@ -23,9 +27,10 @@ Completed — **P0 Mini Tools Interaction Repair + Currency FX + 8-Category Unit
   - **Verification**: Passed `124 / 124` xUnit tests (`0` failed, `0` skipped, `0` warnings), `--qa-verify-ui` (ExitCode `0`), `--qa-profile` (`1,399 ms` startup, `0.0000%` avg CPU over `12.01s`, `80.15 MB` Private / `160.21 MB` Working Set), visual inspection of `artifacts/qa_diag_v8/*.png`, live upgraded install (`PID 44768` receiving live `Antigravity` bridge events), and live Windows + HTTP `127.0.0.1:47639` loopback security/isolation probe.
 
 ## Test Results
-- `135 / 135` xUnit tests passing (`0 failed, 0 skipped`), including `+4` comprehensive suites in `MiniToolsInteractionTests.cs` (Calculator math/functions/errors, all 8 Unit categories + SI/IEC storage, `CurrencyExchangeService` live/stale/offline/manual fallback, and real STA WPF `MiniToolsView` editable controls & reopen persistence).
-- `--qa-verify-ui`: ExitCode `0` (`ANIM_PASS`, `RAPID_TOGGLE_PASS`, `CALENDAR_CREATE_EDIT_PASS`, `CALENDAR_DELETE_PASS`, `HOVER_ROUNDTRIP_PASS`, `CURSOR_LEAVE_AFTER_CLICK_PASS`, `INTERRUPT_MOTION_PASS`, and `MINITOOLS_INTERACTION_PASS` verifying editable Calc/Units/FX + Win32 `WS_EX_NOACTIVATE` dynamic toggle).
-- Visual QA (`artifacts/qa_minitools_v8/qa8_minitools.png`, `qa8_minitools_units.png`, `qa8_minitools_fx.png`): verified clean text visibility, unclipped `Copy` buttons, and readable unit/currency dropdown labels.
+- `138 / 138` xUnit tests passing (`0 failed, 0 skipped`), including `+3` v9 suites in `VisualEvolutionV9Tests.cs`.
+- `--qa-verify-ui`: ExitCode `0` (`ANIM_PASS`, `RAPID_TOGGLE_PASS`, `CALENDAR_CREATE_EDIT_PASS`, `CALENDAR_DELETE_PASS`, `HOVER_ROUNDTRIP_PASS`, `CURSOR_LEAVE_AFTER_CLICK_PASS`, `INTERRUPT_MOTION_PASS` `CenterDrift=0.000px`, `MINITOOLS_INTERACTION_PASS`, and `APPEARANCE_V9_PASS`).
+- `--qa-profile`: `StartupMs=1573` (vs baseline `2054`), `AvgCpuPercent=0.0000` over `12.00s`, `PrivateMb=83.45`, `WorkingSetMb=166.57`.
+- Visual QA (`artifacts/v9_baseline/*.png` vs `artifacts/v9_after/*.png`): verified activity accents, Aurora Edge, Mini Tools, and fixed Settings column wrapping.
 
 ## Known Limitations (Documented Honestly)
 - Standalone `ChatGPT.exe` (non-`OpenAI.Codex`) exposes no official Windows hook API; ChatGPT Web UI telemetry requires optional user-loaded MV3 extension `extensions/island-chatgpt-bridge/`.
@@ -36,4 +41,4 @@ Completed — **P0 Mini Tools Interaction Repair + Currency FX + 8-Category Unit
 - CPU ACPI thermal sensors remain `Unavailable` without elevation.
 
 ## Exact Next Action
-- Mini Tools interaction repair, 8-category unit conversion, and currency FX conversion are verified and installed locally on `main` (not pushed to GitHub).
+- Review `V9_VISUAL_EVOLUTION_REPORT.md` and `artifacts/v9_after/`; v9.0 changes are verified, installed (`PID 34436`), and committed locally on `main` (not pushed to GitHub).

@@ -58,7 +58,8 @@ public enum IslandThemeId
     ObsidianGlass = 0,
     CharcoalMinimal = 1,
     DuskRose = 2,
-    PearlLight = 3
+    PearlLight = 3,
+    System = 4
 }
 
 public enum IslandAccentId
@@ -66,7 +67,22 @@ public enum IslandAccentId
     Silver = 0,
     Champagne = 1,
     DuskRose = 2,
-    SlateBlue = 3
+    SlateBlue = 3,
+    IceBlue = 4,
+    Violet = 5
+}
+
+public enum AnimationIntensity
+{
+    Subtle = 0,
+    Balanced = 1,
+    Expressive = 2
+}
+
+public enum CompactAppearanceStyle
+{
+    Ambient = 0,
+    Minimal = 1
 }
 
 public readonly record struct IslandGeometry(double Width, double Height, double CornerRadius)

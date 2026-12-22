@@ -217,7 +217,7 @@ public partial class MiniToolsView : UserControl
         CalcResultText.Text = res.Success ? res.Display : res.Display;
         CalcResultText.Foreground = res.Success || string.IsNullOrWhiteSpace(expr)
             ? (Brush)Application.Current.Resources["Brush.TextPrimary"]
-            : new SolidColorBrush(Color.FromRgb(255, 179, 64));
+            : (Brush)Application.Current.Resources["Brush.StatusWarning"];
 
         if (persist && !_isUpdatingUi)
             _engine?.MiniToolsState.Update(s => s.LastCalcExpression = expr);
@@ -487,7 +487,7 @@ public partial class MiniToolsView : UserControl
             CurrResultText.Text = "Rate unavailable";
             CurrRateLineText.Text = $"No live or cached rate for {from} → {to}";
             CurrStatusText.Text = conv.StatusBanner;
-            CurrResultText.Foreground = new SolidColorBrush(Color.FromRgb(255, 179, 64));
+            CurrResultText.Foreground = (Brush)Application.Current.Resources["Brush.StatusWarning"];
         }
         else
         {
@@ -500,7 +500,7 @@ public partial class MiniToolsView : UserControl
                 ? $"{conv.StatusBanner} (uncheck Manual rate or click Refresh Live to resume API rates)"
                 : conv.StatusBanner;
             CurrStatusText.Foreground = conv.IsManualRate
-                ? new SolidColorBrush(Color.FromRgb(255, 179, 64))
+                ? (Brush)Application.Current.Resources["Brush.StatusWarning"]
                 : (Brush)Application.Current.Resources["Brush.TextMuted"];
         }
 

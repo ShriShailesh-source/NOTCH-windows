@@ -98,6 +98,8 @@ public partial class SettingsWindow : Window
 
             SelectComboByTag(ThemeCombo, s.Theme.ToString());
             SelectComboByTag(AccentCombo, s.Accent.ToString());
+            SelectComboByTag(AnimIntensityCombo, s.AnimationIntensity.ToString());
+            SelectComboByTag(CompactStyleCombo, s.CompactStyle.ToString());
             SelectComboByTag(AnchorCombo, s.PositionAnchor.ToString());
             SelectComboByTag(PositionPresetCombo, s.PositionPreset.ToString());
 
@@ -106,9 +108,11 @@ public partial class SettingsWindow : Window
             TopMarginSlider.Value = s.TopMarginPx;
             OffsetSlider.Value = s.HorizontalOffsetPx;
             OpacitySlider.Value = s.Opacity;
+            CornerRadiusSlider.Value = s.CornerRadiusScale;
 
             AnimationsCheck.IsChecked = s.AnimationsEnabled;
             ReducedMotionCheck.IsChecked = s.ReducedMotion;
+            AppearanceReducedMotionCheck.IsChecked = s.ReducedMotion;
             AnimSpeedSlider.Value = s.AnimationSpeed;
 
             MediaCheck.IsChecked = s.MediaIntegrationEnabled;
@@ -189,6 +193,7 @@ public partial class SettingsWindow : Window
         TopMarginValueText.Text = $"{TopMarginSlider.Value:0}";
         OffsetValueText.Text = $"{OffsetSlider.Value:0}";
         OpacityValueText.Text = $"{OpacitySlider.Value * 100:0}%";
+        CornerRadiusValueText.Text = $"{CornerRadiusSlider.Value:0.00}x";
         HoverCollapseDelayText.Text = $"{HoverCollapseDelaySlider.Value:0}ms";
         HoverZoneWidthText.Text = $"{HoverZoneWidthSlider.Value:0}px";
         HoverZoneHeightText.Text = $"{HoverZoneHeightSlider.Value:0}px";
@@ -252,7 +257,15 @@ public partial class SettingsWindow : Window
 
         var selectedAccent = Enum.TryParse<IslandAccentId>(
             (AccentCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString(),
-            out var ac) ? ac : IslandAccentId.Silver;
+            out var ac) ? ac : IslandAccentId.IceBlue;
+
+        var selectedIntensity = Enum.TryParse<AnimationIntensity>(
+            (AnimIntensityCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString(),
+            out var ai) ? ai : AnimationIntensity.Balanced;
+
+        var selectedCompactStyle = Enum.TryParse<CompactAppearanceStyle>(
+            (CompactStyleCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString(),
+            out var cs) ? cs : CompactAppearanceStyle.Ambient;
 
         var selectedAnchor = Enum.TryParse<IslandPositionAnchor>(
             (AnchorCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString(),
@@ -286,6 +299,8 @@ public partial class SettingsWindow : Window
         updated.SelectedMonitorDeviceName = monitorTag;
         updated.Theme = selectedTheme;
         updated.Accent = selectedAccent;
+        updated.AnimationIntensity = selectedIntensity;
+        updated.CompactStyle = selectedCompactStyle;
         updated.PositionAnchor = selectedAnchor;
         updated.PositionPreset = posPreset;
         updated.CompactWidth = WidthSlider.Value;
@@ -293,8 +308,9 @@ public partial class SettingsWindow : Window
         updated.TopMarginPx = (int)TopMarginSlider.Value;
         updated.HorizontalOffsetPx = (int)OffsetSlider.Value;
         updated.Use24HourClock = Clock24Check.IsChecked == true;
-        updated.ShowDateInCompact = ShowDateCheck.IsChecked == true;
+        updated.ShowDateInCompact = ShowDateCheck.IsChecked == true && selectedCompactStyle == CompactAppearanceStyle.Ambient;
         updated.Opacity = OpacitySlider.Value;
+        updated.CornerRadiusScale = CornerRadiusSlider.Value;
         updated.AnimationsEnabled = AnimationsCheck.IsChecked == true;
         updated.ReducedMotion = ReducedMotionCheck.IsChecked == true;
         updated.AnimationSpeed = AnimSpeedSlider.Value;
@@ -320,6 +336,38 @@ public partial class SettingsWindow : Window
         updated.WeatherLocationQuery = SettingsWeatherCityBox.Text?.Trim() ?? string.Empty;
 
         _settingsService.Update(updated);
+        Themes.ThemePalette.ForTheme(updated.Theme, updated.Accent, updated.Opacity)
+            .ApplyToResourceDictionary(Application.Current.Resources, updated.CornerRadiusScale);
+    }
+
+    private void OnAppearanceReducedMotionChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isLoading || !IsInitialized) return;
+        _isLoading = true;
+        ReducedMotionCheck.IsChecked = AppearanceReducedMotionCheck.IsChecked == true;
+        _isLoading = false;
+        PersistFromControls();
+    }
+
+    private void OnRestoreAppearanceDefaultsClicked(object sender, RoutedEventArgs e)
+    {
+        var def = AppSettings.Default;
+        var updated = _settingsService.Current.Clone();
+        updated.Theme = def.Theme;
+        updated.Accent = def.Accent;
+        updated.Opacity = def.Opacity;
+        updated.CornerRadiusScale = def.CornerRadiusScale;
+        updated.AnimationIntensity = def.AnimationIntensity;
+        updated.ReducedMotion = def.ReducedMotion;
+        updated.AnimationSpeed = def.AnimationSpeed;
+        updated.CompactStyle = def.CompactStyle;
+        updated.CompactWidth = def.CompactWidth;
+        updated.CompactHeight = def.CompactHeight;
+        updated.ShowDateInCompact = def.ShowDateInCompact;
+        _settingsService.Update(updated);
+        Themes.ThemePalette.ForTheme(updated.Theme, updated.Accent, updated.Opacity)
+            .ApplyToResourceDictionary(Application.Current.Resources, updated.CornerRadiusScale);
+        LoadControlsFromSettings(updated);
     }
 
     private void OnPersonaSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -361,7 +409,17 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void OnAnySettingChanged(object sender, RoutedEventArgs e) => PersistFromControls();
+    private void OnAnySettingChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isLoading || !IsInitialized) return;
+        if (ReferenceEquals(sender, ReducedMotionCheck))
+        {
+            _isLoading = true;
+            AppearanceReducedMotionCheck.IsChecked = ReducedMotionCheck.IsChecked == true;
+            _isLoading = false;
+        }
+        PersistFromControls();
+    }
     private void OnTextSettingChanged(object sender, TextChangedEventArgs e) => PersistFromControls();
     private void OnClearDesktopMemoryClicked(object sender, RoutedEventArgs e)
         => ClearDesktopMemoryRequested?.Invoke(this, EventArgs.Empty);
