@@ -67,6 +67,11 @@ public partial class IslandWindow : Window
     private readonly DispatcherTimer _agentElapsedTimer;
     private readonly DispatcherTimer _gamingModeTimer;
     private readonly DispatcherTimer _notificationTimer;
+    private readonly DispatcherTimer _downloadRefreshTimer;
+    private DateTimeOffset _lastDownloadFinishedUtc = DateTimeOffset.MinValue;
+    private bool _hadActiveDownloads;
+    private string _lastLoggedDownloadSummary = string.Empty;
+    private int _downloadRefreshInFlight;
 
     private IntPtr _ownHwnd;
     private AppSettings _settings;
@@ -305,6 +310,9 @@ public partial class IslandWindow : Window
             AdvanceOrCloseNotification();
         };
 
+        _downloadRefreshTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(500) };
+        _downloadRefreshTimer.Tick += (_, _) => OnDownloadRefreshTick();
+
         DailyCompanionPanel.Initialize(_intelligence, _calendarService, _settingsService, _liveActivityService);
         DailyCompanionPanel.BackRequested += (_, _) => _stateMachine.TransitionTo(IslandState.ExpandedHub);
         DailyCompanionPanel.CollapseRequested += (_, _) => _stateMachine.TransitionTo(IslandState.Compact);
@@ -491,13 +499,7 @@ public partial class IslandWindow : Window
             else if (_stateMachine.CurrentState == IslandState.ExpandedHub)
                 UpdateExpandedHubSummaries();
         });
-        EventHandler onDownloads = (_, _) => Dispatcher.BeginInvoke(() =>
-        {
-            if (_stateMachine.CurrentState == IslandState.AgentActivity)
-                RenderAgentActivityView();
-            else if (_stateMachine.CurrentState == IslandState.ExpandedHub)
-                UpdateExpandedHubSummaries();
-        });
+        EventHandler onDownloads = (_, _) => Dispatcher.BeginInvoke(() => HandleDownloadsChanged());
         EventHandler<AgentNotification> onAgentNotif = (_, n) => Dispatcher.BeginInvoke(() => OnAgentNotificationReady(n));
         EventHandler onCalEvents = (_, _) => Dispatcher.BeginInvoke(async () =>
         {
@@ -615,6 +617,7 @@ public partial class IslandWindow : Window
             _agentPresenceTimer.Stop();
             _gamingModeTimer.Stop();
             _notificationTimer.Stop();
+            _downloadRefreshTimer.Stop();
             _animator.Dispose();
             _intelligence.Dispose();
             SystemEvents.DisplaySettingsChanged -= OnSystemDisplayChanged;
@@ -755,7 +758,8 @@ public partial class IslandWindow : Window
     private void ExpandToContextualTarget(MotionProfile profile)
     {
         bool hasMedia = IsActivelyPlayingMedia;
-        bool hasAgent = _settings.AgentIntelligenceEnabled && (_primaryAgentSession?.IsActive == true);
+        bool hasAgent = (_settings.AgentIntelligenceEnabled && (_primaryAgentSession?.IsActive == true))
+            || _intelligence.Downloads.GetActiveDownloads().Any();
         _stateMachine.ToggleCompactOrHub(hasMedia, _latestLiveActivity.IsActive, hasAgent);
 
         // ToggleCompactOrHub synchronously transitions state & fires AnimateToState; ensure requested profile
@@ -1039,6 +1043,105 @@ public partial class IslandWindow : Window
         return IslandStateMachine.GetTargetGeometry(state, _settings, hasMedia, _latestLiveActivity.IsActive, hasAgent);
     }
 
+    private bool HasAutoRevealDownloadActivity()
+    {
+        if (_suppressEnvironmentHooks || _isFullscreenBlocked || !_settings.ActivityRadarEnabled || !_settings.RadarMonitorDownloads)
+            return false;
+
+        if (_intelligence.Downloads.GetActiveDownloads().Count > 0)
+            return true;
+
+        // Keep brief 4-second completion transition visible before smoothly retreating behind active apps
+        return _lastDownloadFinishedUtc != DateTimeOffset.MinValue &&
+               (DateTimeOffset.UtcNow - _lastDownloadFinishedUtc) < TimeSpan.FromSeconds(4);
+    }
+
+    private void HandleDownloadsChanged()
+    {
+        int activeCount = _intelligence.Downloads.GetActiveDownloads().Count;
+        if (activeCount > 0)
+        {
+            _hadActiveDownloads = true;
+            if (!_downloadRefreshTimer.IsEnabled)
+                _downloadRefreshTimer.Start();
+            if (!_agentElapsedTimer.IsEnabled)
+                _agentElapsedTimer.Start();
+
+            // Immediately sample BITS/disk in background when a new temp transfer appears
+            if (_settings.ActivityRadarEnabled && _settings.RadarMonitorDownloads &&
+                Interlocked.CompareExchange(ref _downloadRefreshInFlight, 1, 0) == 0)
+            {
+                _ = Task.Run(() =>
+                {
+                    try { _intelligence.RefreshAllDownloads(); }
+                    finally { Interlocked.Exchange(ref _downloadRefreshInFlight, 0); }
+                });
+            }
+        }
+        else if (_hadActiveDownloads)
+        {
+            _hadActiveDownloads = false;
+            _lastDownloadFinishedUtc = DateTimeOffset.UtcNow;
+            if (!_downloadRefreshTimer.IsEnabled)
+                _downloadRefreshTimer.Start();
+        }
+
+        UpdateCompactDisplay();
+        EvaluateAndApplyWindowLayer(allowBackgroundTransition: true);
+
+        if (_stateMachine.CurrentState == IslandState.Compact)
+            AnimateToState(IslandState.Compact);
+        else if (_stateMachine.CurrentState == IslandState.AgentActivity)
+            RenderAgentActivityView();
+        else if (_stateMachine.CurrentState == IslandState.ExpandedHub)
+            UpdateExpandedHubSummaries();
+
+        var topDl = _intelligence.Downloads.GetActiveDownloads().FirstOrDefault();
+        if (topDl is not null)
+        {
+            string summary = $"count={activeCount} top='{topDl.FileName}' ({topDl.SourceApplication}) compact='{CompactPrimaryText.Text} | {CompactSecondaryText.Text}' layer={_currentLayer} pct={(topDl.ProgressPercent.HasValue ? $"{topDl.ProgressPercent.Value:F0}%" : "indeterminate")}";
+            if (!string.Equals(summary, _lastLoggedDownloadSummary, StringComparison.Ordinal))
+            {
+                _lastLoggedDownloadSummary = summary;
+                AppLogger.Info($"UI Download Live: {summary} bytes={topDl.BytesDownloaded}/{topDl.TotalBytes?.ToString() ?? "?"}");
+            }
+        }
+        else
+        {
+            _lastLoggedDownloadSummary = string.Empty;
+        }
+    }
+
+    private void OnDownloadRefreshTick()
+    {
+        if (_settings.ActivityRadarEnabled && _settings.RadarMonitorDownloads &&
+            Interlocked.CompareExchange(ref _downloadRefreshInFlight, 1, 0) == 0)
+        {
+            _ = Task.Run(() =>
+            {
+                try { _intelligence.RefreshAllDownloads(); }
+                finally { Interlocked.Exchange(ref _downloadRefreshInFlight, 0); }
+            });
+        }
+
+        int activeCount = _intelligence.Downloads.GetActiveDownloads().Count;
+        bool inFinishGrace = _lastDownloadFinishedUtc != DateTimeOffset.MinValue &&
+                             (DateTimeOffset.UtcNow - _lastDownloadFinishedUtc) < TimeSpan.FromSeconds(4);
+
+        UpdateCompactDisplay();
+        if (_stateMachine.CurrentState == IslandState.AgentActivity)
+            RenderAgentActivityView();
+        else if (_stateMachine.CurrentState == IslandState.ExpandedHub)
+            UpdateExpandedHubSummaries();
+
+        if (activeCount == 0 && !inFinishGrace)
+        {
+            _downloadRefreshTimer.Stop();
+            _lastDownloadFinishedUtc = DateTimeOffset.MinValue;
+            EvaluateAndApplyWindowLayer(allowBackgroundTransition: true);
+        }
+    }
+
     private void EvaluateAndApplyWindowLayer(bool allowBackgroundTransition)
     {
         if (_suppressEnvironmentHooks)
@@ -1053,7 +1156,8 @@ public partial class IslandWindow : Window
             _isSessionPinned,
             _isHoverRevealed,
             _interactiveSession,
-            _isFullscreenBlocked);
+            _isFullscreenBlocked,
+            hasAutoRevealActivity: HasAutoRevealDownloadActivity());
 
         // Wait until spring contraction settles before stepping behind active apps to avoid mid-collapse flicker
         if (desired is IslandWindowLayer.Background or IslandWindowLayer.FullscreenHidden && !allowBackgroundTransition)
@@ -1888,10 +1992,14 @@ public partial class IslandWindow : Window
     {
         var allSessions = _agentRouter.GetSessionsSnapshot();
         var downloads = _intelligence.Downloads.GetActiveDownloads();
+        var recentDownloads = _intelligence.Downloads.GetRecentDownloads(3);
+        var downloadsForSnapshot = downloads.Count > 0
+            ? downloads
+            : recentDownloads.Where(d => d.CompletedUtc.HasValue && (DateTimeOffset.UtcNow - d.CompletedUtc.Value) < TimeSpan.FromSeconds(4)).ToList();
         var radarActive = _intelligence.Radar.GetActiveActivities();
         var unified = _intelligence.UnifiedActivity.BuildSnapshot(
             allSessions,
-            downloads,
+            downloadsForSnapshot,
             _latestLiveActivity,
             _latestMedia,
             radarActive);
@@ -1899,8 +2007,9 @@ public partial class IslandWindow : Window
         bool showAgent = _settings.AgentIntelligenceEnabled && (_primaryAgentSession?.HasConfirmedTaskActivity == true);
         bool showMedia = IsActivelyPlayingMedia;
         bool showLive = _latestLiveActivity.IsActive;
-        var activeDl = downloads.FirstOrDefault();
-        var primaryUnified = unified.FirstOrDefault(u => u.IsLive && u.Category != Island.Core.Activity.UnifiedActivityCategory.Media);
+        var activeDl = downloads.FirstOrDefault() ?? downloadsForSnapshot.FirstOrDefault();
+        var primaryUnified = unified.FirstOrDefault(u => (u.IsLive || u.Category == Island.Core.Activity.UnifiedActivityCategory.Download && u.IsRecentCompletion()) &&
+                                                         u.Category != Island.Core.Activity.UnifiedActivityCategory.Media);
 
         if (showLive)
         {
@@ -1913,6 +2022,8 @@ public partial class IslandWindow : Window
         }
 
         CompactProgressTrack.Visibility = Visibility.Collapsed;
+        CompactProgressFill.RenderTransform = Transform.Identity;
+        CompactDownloadIcon.Visibility = Visibility.Collapsed;
 
         // Priority: Waiting Agent OR Explorer/Transfer/Build/Download live desktop operation OR Working Agent
         bool urgentAgentWaiting = _primaryAgentSession is { IsWaiting: true };
@@ -1926,7 +2037,9 @@ public partial class IslandWindow : Window
                 or Island.Core.Activity.UnifiedActivityCategory.BackgroundOperation)
         {
             CompactArtBorder.Visibility = Visibility.Collapsed;
-            CompactStatusDot.Visibility = Visibility.Visible;
+            bool isDl = primaryUnified.Category == Island.Core.Activity.UnifiedActivityCategory.Download;
+            CompactDownloadIcon.Visibility = isDl ? Visibility.Visible : Visibility.Collapsed;
+            CompactStatusDot.Visibility = isDl ? Visibility.Collapsed : Visibility.Visible;
             CompactEqualizer.Visibility = Visibility.Collapsed;
             CompactEqualizer.IsPlaying = false;
             CompactAgentBadge.Visibility = Visibility.Collapsed;
@@ -1934,21 +2047,57 @@ public partial class IslandWindow : Window
             CompactPrimaryText.MaxWidth = 178;
             CompactPrimaryText.Text = primaryUnified.Title;
 
+            double trackWidth = Math.Max(140.0, GetTargetGeometry(IslandState.Compact).Width - 40.0);
             double? pct = primaryUnified.SafeProgressPercent;
-            if (pct.HasValue)
+
+            if (isDl && activeDl is not null && activeDl.Status == DownloadStatus.Paused)
+            {
+                CompactSecondaryText.Text = pct.HasValue ? $"{pct.Value:0}% · Paused" : "Paused";
+                CompactProgressTrack.Visibility = Visibility.Visible;
+                CompactProgressFill.Width = pct.HasValue
+                    ? Math.Clamp(pct.Value / 100.0, 0.04, 1.0) * trackWidth
+                    : 52.0;
+            }
+            else if (isDl && activeDl is not null && !activeDl.IsActive)
+            {
+                CompactSecondaryText.Text = activeDl.Status switch
+                {
+                    DownloadStatus.Completed => "Done",
+                    DownloadStatus.Cancelled => "Cancelled",
+                    DownloadStatus.Interrupted => "Interrupted",
+                    DownloadStatus.Failed => "Failed",
+                    _ => activeDl.Status.ToString()
+                };
+                if (activeDl.Status == DownloadStatus.Completed)
+                {
+                    CompactProgressTrack.Visibility = Visibility.Visible;
+                    CompactProgressFill.Width = trackWidth;
+                }
+            }
+            else if (pct.HasValue)
             {
                 CompactSecondaryText.Text = $"{pct.Value:0}%";
                 CompactProgressTrack.Visibility = Visibility.Visible;
-                double trackWidth = Math.Max(140.0, GetTargetGeometry(IslandState.Compact).Width - 40.0);
                 CompactProgressFill.Width = Math.Clamp(pct.Value / 100.0, 0.02, 1.0) * trackWidth;
             }
-            else if (primaryUnified.Category == Island.Core.Activity.UnifiedActivityCategory.Download && activeDl is not null)
+            else if (isDl && activeDl is not null)
             {
-                CompactSecondaryText.Text = activeDl.FormattedSizeProgress;
+                // Total size unknown: show authentic downloaded bytes + animated indeterminate progress strip (never fake %)
+                CompactSecondaryText.Text = DownloadItem.FormatBytes(activeDl.BytesDownloaded);
+                CompactProgressTrack.Visibility = Visibility.Visible;
+                double shimmerW = 54.0;
+                double phase = (Environment.TickCount64 % 1300) / 1300.0;
+                CompactProgressFill.Width = shimmerW;
+                CompactProgressFill.RenderTransform = new TranslateTransform(phase * Math.Max(40.0, trackWidth - shimmerW), 0);
             }
             else
             {
                 CompactSecondaryText.Text = (DateTimeOffset.UtcNow - primaryUnified.CreatedUtc).ToString(@"mm\:ss");
+                CompactProgressTrack.Visibility = Visibility.Visible;
+                double shimmerW = 54.0;
+                double phase = (Environment.TickCount64 % 1300) / 1300.0;
+                CompactProgressFill.Width = shimmerW;
+                CompactProgressFill.RenderTransform = new TranslateTransform(phase * Math.Max(40.0, trackWidth - shimmerW), 0);
             }
             CompactSecondaryText.Visibility = Visibility.Visible;
 
@@ -2765,9 +2914,8 @@ public partial class IslandWindow : Window
                 {
                     var exChanges = _intelligence.Radar.SampleExplorerOperations();
                     var procChanges = _intelligence.Radar.SampleActiveBuildAndToolProcesses();
-                    if (_settings.RadarMonitorDownloads)
-                        _intelligence.Downloads.RefreshActiveDownloads();
-                    radarChanged = exChanges.Count > 0 || procChanges.Count > 0;
+                    bool dlChanged = _settings.RadarMonitorDownloads && _intelligence.RefreshAllDownloads();
+                    radarChanged = exChanges.Count > 0 || procChanges.Count > 0 || dlChanged;
                 }
 
                 if (radarChanged)
@@ -3242,9 +3390,20 @@ public partial class IslandWindow : Window
             var barColor = dl.Status switch
             {
                 DownloadStatus.Completed => new SolidColorBrush(Color.FromRgb(102, 212, 132)),
+                DownloadStatus.Paused => new SolidColorBrush(Color.FromRgb(245, 185, 66)),
                 DownloadStatus.Failed or DownloadStatus.Interrupted => new SolidColorBrush(Color.FromRgb(229, 115, 115)),
                 DownloadStatus.Cancelled => (Brush)Application.Current.Resources["Brush.TextMuted"],
                 _ => (Brush)Application.Current.Resources["Brush.AccentPrimary"]
+            };
+
+            string dlModeLabel = dl.Status switch
+            {
+                DownloadStatus.Paused => dl.ProgressPercent.HasValue ? $"{dl.ProgressPercent.Value:0}% · Paused" : "Paused",
+                DownloadStatus.Completed => "100%",
+                DownloadStatus.Cancelled => "Cancelled",
+                DownloadStatus.Interrupted => "Interrupted",
+                DownloadStatus.Failed => "Failed",
+                _ => dl.ProgressPercent.HasValue ? $"{dl.ProgressPercent.Value:0}%" : "Downloading"
             };
 
             var card = new Border
@@ -3290,7 +3449,7 @@ public partial class IslandWindow : Window
             }
             stack.Children.Add(topGrid);
 
-            stack.Children.Add(BuildProgressBarElement(dl.ProgressPercent, barColor, isActive: dl.IsActive));
+            stack.Children.Add(BuildProgressBarElement(dl.ProgressPercent, barColor, isActive: dl.Status == DownloadStatus.Downloading, statusModeLabel: dlModeLabel));
 
             var sizeRow = new Grid { Margin = new Thickness(0, 5, 0, 1) };
             sizeRow.Children.Add(new TextBlock

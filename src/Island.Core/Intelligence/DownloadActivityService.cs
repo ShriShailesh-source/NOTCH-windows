@@ -1,12 +1,18 @@
 using System.Diagnostics;
 using System.IO;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Island.Core.Services;
 
 namespace Island.Core.Intelligence;
 
 /// <summary>
-/// Dedicated download intelligence service aggregating browser/app downloads,
-/// NTFS Zone.Identifier domain metadata (host only, never sensitive URLs),
-/// real byte-rate speed (EMA), ETA when total size is known, and interruption/cancellation states.
+/// Dedicated download intelligence service aggregating:
+/// 1) Multi-directory FileSystemWatcher tracking partial (.crdownload/.part/.opdownload/...) & direct downloads
+/// 2) Win32 Restart Manager open-handle PID attribution (Chrome/Edge/Brave/Firefox/curl/PowerShell/winget)
+/// 3) Optional browser extension WebExtension events (/api/v1/downloads) merged without duplicates
+/// 4) Official Windows BITS (IBackgroundCopyManager COM) job transfers
+/// 5) NTFS Zone.Identifier safe hostname extraction, real EMA byte speed, and honest ETA/confidence.
 /// </summary>
 public sealed class DownloadActivityService : IDisposable
 {
@@ -17,11 +23,15 @@ public sealed class DownloadActivityService : IDisposable
         public DateTimeOffset LastSampleUtc { get; set; }
         public DateTimeOffset LastGrowthUtc { get; set; }
         public int GrowthSamples { get; set; }
+        public bool IsExplicitExternalFeed { get; set; }
+        public bool HasConfirmedOwner { get; set; }
+        public bool IsOpaqueTempName { get; set; }
+        public string? CompanionTempPath { get; set; }
     }
 
     private static readonly HashSet<string> PartialExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".crdownload", ".part", ".tmp", ".partial", ".opdownload", ".download", ".!qb"
+        ".crdownload", ".part", ".tmp", ".partial", ".opdownload", ".download", ".!qb", ".aria2", ".fdmdownload", ".idm"
     };
 
     private static readonly HashSet<string> IgnoredHiddenPrefixes = new(StringComparer.Ordinal)
@@ -31,12 +41,18 @@ public sealed class DownloadActivityService : IDisposable
 
     private readonly object _sync = new();
     private readonly Dictionary<string, DownloadTrackerState> _byPath = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, DownloadStatus> _knownBitsStates = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<DownloadItem> _completedRecent = new();
+    private readonly List<FileSystemWatcher> _watchers = new();
+    private readonly List<string> _watchedDirectories = new();
+
     private readonly Func<string> _browserDetector;
     private readonly Func<string, string> _zoneDomainReader;
+    private readonly Func<string, string> _fileOwnerDetector;
+    private readonly Func<IReadOnlyList<BitsDownloadSnapshot>> _bitsProvider;
+    private readonly Func<IReadOnlyList<string>> _directoryDiscoverer;
 
-    private FileSystemWatcher? _watcher;
-    private string _watchedDirectory = string.Empty;
+    private string _primaryWatchedDirectory = string.Empty;
     private bool _enabled = true;
     private bool _disposed;
 
@@ -45,10 +61,16 @@ public sealed class DownloadActivityService : IDisposable
 
     public DownloadActivityService(
         Func<string>? customBrowserDetector = null,
-        Func<string, string>? customZoneDomainReader = null)
+        Func<string, string>? customZoneDomainReader = null,
+        Func<string, string>? customFileOwnerDetector = null,
+        Func<IReadOnlyList<BitsDownloadSnapshot>>? customBitsProvider = null,
+        Func<IReadOnlyList<string>>? customDirectoryDiscoverer = null)
     {
         _browserDetector = customBrowserDetector ?? DetectRunningBrowserName;
         _zoneDomainReader = customZoneDomainReader ?? ReadZoneHostDomainSafe;
+        _fileOwnerDetector = customFileOwnerDetector ?? WindowsNativeDownloadHelper.TryIdentifyOwningApplication;
+        _bitsProvider = customBitsProvider ?? WindowsNativeDownloadHelper.QueryCurrentUserBitsDownloads;
+        _directoryDiscoverer = customDirectoryDiscoverer ?? DiscoverBrowserDownloadDirectories;
     }
 
     public bool IsEnabled
@@ -57,89 +79,200 @@ public sealed class DownloadActivityService : IDisposable
         set { lock (_sync) _enabled = value; }
     }
 
+    public IReadOnlyList<string> WatchedDirectories
+    {
+        get { lock (_sync) return _watchedDirectories.ToList(); }
+    }
+
     public void StartMonitoring(string? downloadsDirectory = null)
     {
         StopMonitoring();
 
-        var folder = string.IsNullOrWhiteSpace(downloadsDirectory)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads")
-            : downloadsDirectory;
+        var dirs = new List<string>();
+        if (!string.IsNullOrWhiteSpace(downloadsDirectory))
+        {
+            if (Directory.Exists(downloadsDirectory))
+                dirs.Add(downloadsDirectory);
+        }
+        else
+        {
+            var defaultDownloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            if (Directory.Exists(defaultDownloads))
+                dirs.Add(defaultDownloads);
 
-        if (!Directory.Exists(folder))
+            foreach (var extra in _directoryDiscoverer())
+            {
+                if (!string.IsNullOrWhiteSpace(extra) &&
+                    Directory.Exists(extra) &&
+                    !dirs.Contains(extra, StringComparer.OrdinalIgnoreCase))
+                {
+                    dirs.Add(extra);
+                }
+            }
+        }
+
+        if (dirs.Count == 0)
             return;
 
-        _watchedDirectory = folder;
-        ScanExistingPartialDownloads(folder);
-
-        try
+        _primaryWatchedDirectory = dirs[0];
+        lock (_sync)
         {
-            var watcher = new FileSystemWatcher(folder)
-            {
-                IncludeSubdirectories = false,
-                NotifyFilter = NotifyFilters.FileName | NotifyFilters.Size | NotifyFilters.LastWrite,
-                EnableRaisingEvents = true
-            };
-            watcher.Created += OnWatcherChanged;
-            watcher.Changed += OnWatcherChanged;
-            watcher.Renamed += OnWatcherRenamed;
-            watcher.Deleted += OnWatcherDeleted;
-            _watcher = watcher;
+            _watchedDirectories.Clear();
+            _watchedDirectories.AddRange(dirs);
         }
-        catch
+
+        foreach (var folder in dirs)
         {
-            // Directory access may be restricted; degrade gracefully without errors
+            ScanExistingPartialDownloads(folder);
+            try
+            {
+                var watcher = new FileSystemWatcher(folder)
+                {
+                    IncludeSubdirectories = false,
+                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.Size | NotifyFilters.LastWrite,
+                    InternalBufferSize = 32768,
+                    EnableRaisingEvents = true
+                };
+                watcher.Created += OnWatcherChanged;
+                watcher.Changed += OnWatcherChanged;
+                watcher.Renamed += OnWatcherRenamed;
+                watcher.Deleted += OnWatcherDeleted;
+                _watchers.Add(watcher);
+            }
+            catch
+            {
+                // Directory access may be restricted; degrade gracefully without errors
+            }
         }
     }
 
     public void StopMonitoring()
     {
-        if (_watcher is null)
-            return;
-
-        try
+        foreach (var watcher in _watchers)
         {
-            _watcher.EnableRaisingEvents = false;
-            _watcher.Created -= OnWatcherChanged;
-            _watcher.Changed -= OnWatcherChanged;
-            _watcher.Renamed -= OnWatcherRenamed;
-            _watcher.Deleted -= OnWatcherDeleted;
-            _watcher.Dispose();
+            try
+            {
+                watcher.EnableRaisingEvents = false;
+                watcher.Created -= OnWatcherChanged;
+                watcher.Changed -= OnWatcherChanged;
+                watcher.Renamed -= OnWatcherRenamed;
+                watcher.Deleted -= OnWatcherDeleted;
+                watcher.Dispose();
+            }
+            catch
+            {
+            }
         }
-        catch
+        _watchers.Clear();
+        lock (_sync)
         {
-        }
-        finally
-        {
-            _watcher = null;
+            _watchedDirectories.Clear();
         }
     }
 
     public void ScanExistingPartialDownloads(string? folder = null, DateTimeOffset? nowUtc = null)
     {
-        var dir = folder ?? _watchedDirectory;
-        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
-            return;
+        var dirs = !string.IsNullOrWhiteSpace(folder)
+            ? new[] { folder }
+            : (_watchedDirectories.Count > 0
+                ? _watchedDirectories.ToArray()
+                : (!string.IsNullOrWhiteSpace(_primaryWatchedDirectory) ? new[] { _primaryWatchedDirectory } : Array.Empty<string>()));
 
         var now = nowUtc ?? DateTimeOffset.UtcNow;
-        try
+        foreach (var dir in dirs)
         {
-            foreach (var path in Directory.EnumerateFiles(dir))
+            if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+                continue;
+
+            try
             {
-                var name = Path.GetFileName(path);
-                if (PartialExtensions.Contains(Path.GetExtension(name)))
+                foreach (var path in Directory.EnumerateFiles(dir))
                 {
-                    long bytes = TryReadFileLength(path) ?? 0;
-                    HandleFileActivity(path, name, bytes, isPartialOverride: true, nowUtc: now);
+                    var name = Path.GetFileName(path);
+                    if (PartialExtensions.Contains(Path.GetExtension(name)))
+                    {
+                        long bytes = TryReadFileLength(path) ?? 0;
+                        HandleFileActivity(path, name, bytes, isPartialOverride: true, nowUtc: now);
+                    }
                 }
             }
-        }
-        catch
-        {
+            catch
+            {
+            }
         }
     }
 
     /// <summary>
+    /// Samples Windows BITS background transfer jobs owned by the current user (zero elevation needed).
+    /// Reports new active/paused jobs and tracks transitions to Completed/Cancelled/Failed.
+    /// </summary>
+    public bool SyncBitsDownloads(DateTimeOffset? nowUtc = null)
+    {
+        lock (_sync)
+        {
+            if (!_enabled)
+                return false;
+        }
+
+        IReadOnlyList<BitsDownloadSnapshot> jobs;
+        try
+        {
+            jobs = _bitsProvider();
+        }
+        catch
+        {
+            return false;
+        }
+
+        if (jobs.Count == 0)
+            return false;
+
+        var now = nowUtc ?? DateTimeOffset.UtcNow;
+        bool anyUpdated = false;
+        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var job in jobs)
+        {
+            seenIds.Add(job.JobId);
+            bool alreadyTracked;
+            DownloadStatus prevStatus;
+            lock (_sync)
+            {
+                alreadyTracked = _knownBitsStates.TryGetValue(job.JobId, out prevStatus);
+            }
+
+            if (!alreadyTracked && job.Status is DownloadStatus.Completed or DownloadStatus.Cancelled)
+                continue;
+
+            lock (_sync)
+            {
+                _knownBitsStates[job.JobId] = job.Status;
+            }
+
+            string key = string.IsNullOrWhiteSpace(job.TargetPath) ? $"bits:{job.JobId}" : job.TargetPath;
+            var emitted = ReportApplicationDownload(
+                keyOrPath: key,
+                fileName: job.FileName,
+                sourceApplication: "Windows BITS",
+                bytesDownloaded: job.BytesTransferred,
+                totalBytes: job.TotalBytes,
+                status: job.Status,
+                safeDomain: job.SafeDomain,
+                errorReason: job.ErrorReason,
+                destinationPath: job.TargetPath,
+                nowUtc: now);
+
+            if (emitted is not null && (!alreadyTracked || prevStatus != job.Status || job.Status == DownloadStatus.Downloading))
+                anyUpdated = true;
+        }
+
+        return anyUpdated;
+    }
+
+    /// <summary>
     /// Explicit application/browser/agent download feed where source, total size, or domain are known reliably.
+    /// Correlates automatically with any FileSystemWatcher partial/final tracker for the same destination path
+    /// so browser WebExtension API events enrich disk downloads rather than creating duplicate entries.
     /// </summary>
     public DownloadItem? ReportApplicationDownload(
         string keyOrPath,
@@ -150,7 +283,8 @@ public sealed class DownloadActivityService : IDisposable
         DownloadStatus status = DownloadStatus.Downloading,
         string? safeDomain = null,
         string? errorReason = null,
-        DateTimeOffset? nowUtc = null)
+        DateTimeOffset? nowUtc = null,
+        string? destinationPath = null)
     {
         lock (_sync)
         {
@@ -163,37 +297,56 @@ public sealed class DownloadActivityService : IDisposable
 
         var now = nowUtc ?? DateTimeOffset.UtcNow;
         string cleanDomain = SanitizeDomain(safeDomain);
-        string destLabel = Path.GetDirectoryName(keyOrPath) is { Length: > 0 } dir
+        string resolvedDestPath = !string.IsNullOrWhiteSpace(destinationPath) ? destinationPath : keyOrPath;
+        string destLabel = Path.GetDirectoryName(resolvedDestPath) is { Length: > 0 } dir && Path.IsPathRooted(resolvedDestPath)
             ? Path.GetFileName(dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
             : "Downloads";
         if (string.IsNullOrWhiteSpace(destLabel)) destLabel = "Downloads";
 
         DownloadItem result;
         bool shouldEmit = false;
+        bool logTransition = false;
 
         lock (_sync)
         {
-            if (_byPath.TryGetValue(keyOrPath, out var existing))
+            string lookupKey = ResolveCorrelatedTrackerKeyLocked(keyOrPath, destinationPath, fileName, sourceApplication) ?? keyOrPath;
+
+            if (_byPath.TryGetValue(lookupKey, out var existing))
             {
                 var dt = Math.Max(0.1, (now - existing.LastSampleUtc).TotalSeconds);
                 long delta = Math.Max(0, bytesDownloaded - existing.LastSampleBytes);
-                double? speed = existing.Item.SpeedBytesPerSecond;
+                double? speed = status == DownloadStatus.Paused ? null : existing.Item.SpeedBytesPerSecond;
                 if (delta > 0 && status == DownloadStatus.Downloading)
                 {
                     double instant = delta / dt;
                     speed = speed.HasValue ? (0.35 * instant + 0.65 * speed.Value) : instant;
                     existing.LastGrowthUtc = now;
                 }
+                else if (status == DownloadStatus.Downloading && existing.Item.Status == DownloadStatus.Paused)
+                {
+                    // Resumed from Pause -> reset growth baseline cleanly so it doesn't stall out
+                    existing.LastGrowthUtc = now;
+                    existing.LastSampleUtc = now;
+                    existing.LastSampleBytes = bytesDownloaded;
+                }
 
-                long? effectiveTotal = totalBytes ?? existing.Item.TotalBytes;
-                TimeSpan? eta = ComputeEta(bytesDownloaded, effectiveTotal, speed, status);
+                long? effectiveTotal = totalBytes is > 0 ? totalBytes : existing.Item.TotalBytes;
+                long effectiveBytes = existing.IsExplicitExternalFeed && effectiveTotal.HasValue
+                    ? (status == DownloadStatus.Downloading ? Math.Max(bytesDownloaded, existing.Item.BytesDownloaded) : bytesDownloaded)
+                    : Math.Max(bytesDownloaded, status == DownloadStatus.Downloading ? existing.Item.BytesDownloaded : bytesDownloaded);
+                if (!effectiveTotal.HasValue && lookupKey != keyOrPath && status == DownloadStatus.Downloading && File.Exists(lookupKey))
+                    effectiveBytes = Math.Max(effectiveBytes, TryReadFileLength(lookupKey) ?? 0);
+
+                TimeSpan? eta = ComputeEta(effectiveBytes, effectiveTotal, speed, status);
 
                 var updated = existing.Item with
                 {
-                    FileName = fileName,
+                    DownloadId = existing.IsExplicitExternalFeed ? existing.Item.DownloadId : $"dl:{keyOrPath}",
+                    FileName = string.IsNullOrWhiteSpace(fileName) ? existing.Item.FileName : fileName,
+                    DestinationPath = !string.IsNullOrWhiteSpace(destinationPath) ? destinationPath : existing.Item.DestinationPath,
                     SourceApplication = string.IsNullOrWhiteSpace(sourceApplication) ? existing.Item.SourceApplication : sourceApplication,
                     SafeDomain = string.IsNullOrWhiteSpace(cleanDomain) ? existing.Item.SafeDomain : cleanDomain,
-                    BytesDownloaded = bytesDownloaded,
+                    BytesDownloaded = effectiveBytes,
                     TotalBytes = effectiveTotal,
                     SpeedBytesPerSecond = status == DownloadStatus.Downloading ? speed : null,
                     EstimatedRemaining = eta,
@@ -201,26 +354,45 @@ public sealed class DownloadActivityService : IDisposable
                     ErrorReason = errorReason ?? string.Empty,
                     IsConfirmedDownload = true,
                     LastUpdatedUtc = now,
-                    CompletedUtc = status is DownloadStatus.Downloading ? null : now
+                    CompletedUtc = status is DownloadStatus.Downloading or DownloadStatus.Paused ? null : now
                 };
 
-                // Skip redundant duplicate update within 150ms if bytes/status unchanged
+                // Skip redundant duplicate update within 120ms if bytes/status/total unchanged
                 if (updated.BytesDownloaded == existing.Item.BytesDownloaded &&
                     updated.Status == existing.Item.Status &&
-                    (now - existing.Item.LastUpdatedUtc).TotalMilliseconds < 150)
+                    updated.TotalBytes == existing.Item.TotalBytes &&
+                    string.Equals(updated.FileName, existing.Item.FileName, StringComparison.Ordinal) &&
+                    (now - existing.Item.LastUpdatedUtc).TotalMilliseconds < 120)
                 {
                     return existing.Item;
                 }
 
+                logTransition = updated.Status != existing.Item.Status || !string.Equals(updated.FileName, existing.Item.FileName, StringComparison.Ordinal);
+
                 existing.Item = updated;
-                existing.LastSampleBytes = bytesDownloaded;
+                existing.IsExplicitExternalFeed = true;
+                existing.IsOpaqueTempName = false;
+                existing.LastSampleBytes = effectiveBytes;
                 existing.LastSampleUtc = now;
+                if (status == DownloadStatus.Paused)
+                    existing.LastGrowthUtc = now;
+
+                // Re-key temp watcher entry cleanly under stable external ID so subsequent extension/temp ticks stay 1:1
+                if (!string.Equals(lookupKey, keyOrPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (string.IsNullOrWhiteSpace(existing.CompanionTempPath) && Path.IsPathRooted(lookupKey))
+                        existing.CompanionTempPath = lookupKey;
+                    _byPath.Remove(lookupKey);
+                    _byPath[keyOrPath] = existing;
+                    lookupKey = keyOrPath;
+                }
+
                 result = updated;
                 shouldEmit = true;
 
                 if (!updated.IsActive)
                 {
-                    _byPath.Remove(keyOrPath);
+                    _byPath.Remove(lookupKey);
                     ArchiveFinishedLocked(updated);
                 }
             }
@@ -230,18 +402,18 @@ public sealed class DownloadActivityService : IDisposable
                 {
                     DownloadId = $"dl:{keyOrPath}",
                     FileName = fileName,
-                    DestinationPath = keyOrPath,
+                    DestinationPath = resolvedDestPath,
                     DestinationLabel = destLabel,
                     SourceApplication = string.IsNullOrWhiteSpace(sourceApplication) ? "App" : sourceApplication,
                     SafeDomain = cleanDomain,
                     BytesDownloaded = bytesDownloaded,
-                    TotalBytes = totalBytes,
+                    TotalBytes = totalBytes is > 0 ? totalBytes : null,
                     Status = status,
                     ErrorReason = errorReason ?? string.Empty,
                     IsConfirmedDownload = true,
                     StartedUtc = now,
                     LastUpdatedUtc = now,
-                    CompletedUtc = status == DownloadStatus.Downloading ? null : now
+                    CompletedUtc = status is DownloadStatus.Downloading or DownloadStatus.Paused ? null : now
                 };
 
                 if (item.IsActive)
@@ -252,7 +424,8 @@ public sealed class DownloadActivityService : IDisposable
                         LastSampleBytes = bytesDownloaded,
                         LastSampleUtc = now,
                         LastGrowthUtc = now,
-                        GrowthSamples = 2
+                        GrowthSamples = 2,
+                        IsExplicitExternalFeed = true
                     };
                 }
                 else
@@ -262,15 +435,103 @@ public sealed class DownloadActivityService : IDisposable
 
                 result = item;
                 shouldEmit = true;
+                logTransition = true;
             }
         }
 
         if (shouldEmit)
         {
+            if (logTransition)
+            {
+                AppLogger.Info($"Download[{result.SourceApplication}]: status={result.Status} file='{result.FileName}' bytes={result.BytesDownloaded}/{result.TotalBytes?.ToString() ?? "?"} pct={(result.ProgressPercent.HasValue ? $"{result.ProgressPercent.Value:F1}%" : "unknown")}");
+            }
             DownloadUpdated?.Invoke(this, result);
             DownloadsChanged?.Invoke(this, EventArgs.Empty);
         }
         return result;
+    }
+
+    public DownloadItem? IngestBrowserDownloadPayload(string payloadJson, DateTimeOffset? nowUtc = null)
+    {
+        if (string.IsNullOrWhiteSpace(payloadJson))
+            return null;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(payloadJson);
+            var root = doc.RootElement;
+            if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("events", out var arr) && arr.ValueKind == JsonValueKind.Array)
+            {
+                DownloadItem? last = null;
+                foreach (var el in arr.EnumerateArray())
+                    last = IngestBrowserDownloadElement(el, nowUtc) ?? last;
+                return last;
+            }
+            if (root.ValueKind == JsonValueKind.Array)
+            {
+                DownloadItem? last = null;
+                foreach (var el in root.EnumerateArray())
+                    last = IngestBrowserDownloadElement(el, nowUtc) ?? last;
+                return last;
+            }
+            return IngestBrowserDownloadElement(root, nowUtc);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private DownloadItem? IngestBrowserDownloadElement(JsonElement root, DateTimeOffset? nowUtc)
+    {
+        string rawId = AgentJsonHelper.GetString(root, "downloadId", "id");
+        string fullPath = AgentJsonHelper.GetString(root, "filename", "fullPath", "destinationPath");
+        string fileName = AgentJsonHelper.GetString(root, "fileName", "displayName");
+        if (string.IsNullOrWhiteSpace(fileName) && !string.IsNullOrWhiteSpace(fullPath))
+            fileName = Path.GetFileName(fullPath);
+
+        if (string.IsNullOrWhiteSpace(fileName))
+            return null;
+
+        string browser = AgentJsonHelper.GetString(root, "browser", "sourceApplication");
+        if (string.IsNullOrWhiteSpace(browser)) browser = "Browser";
+
+        long bytesReceived = AgentJsonHelper.GetLong(root, "bytesReceived", "bytesDownloaded") ?? 0;
+        long? totalBytes = AgentJsonHelper.GetLong(root, "totalBytes");
+        if (totalBytes is <= 0) totalBytes = null;
+
+        string stateRaw = AgentJsonHelper.GetString(root, "state", "status").ToLowerInvariant();
+        bool paused = AgentJsonHelper.GetBool(root, "paused");
+        string error = AgentJsonHelper.GetString(root, "error", "errorReason");
+        string safeDomain = AgentJsonHelper.GetString(root, "safeDomain", "domain", "host");
+
+        var status = stateRaw switch
+        {
+            "complete" or "completed" => DownloadStatus.Completed,
+            "cancelled" or "canceled" or "erased" => DownloadStatus.Cancelled,
+            "paused" => DownloadStatus.Paused,
+            "interrupted" => error.Contains("CANCEL", StringComparison.OrdinalIgnoreCase)
+                ? DownloadStatus.Cancelled
+                : (!string.IsNullOrWhiteSpace(error) ? DownloadStatus.Failed : DownloadStatus.Interrupted),
+            "failed" or "error" => DownloadStatus.Failed,
+            _ => paused ? DownloadStatus.Paused : DownloadStatus.Downloading
+        };
+
+        string stableKey = !string.IsNullOrWhiteSpace(rawId)
+            ? $"ext:{browser.ToLowerInvariant()}:{rawId}"
+            : (!string.IsNullOrWhiteSpace(fullPath) ? fullPath : $"ext:{browser.ToLowerInvariant()}:{fileName}");
+
+        return ReportApplicationDownload(
+            keyOrPath: stableKey,
+            fileName: fileName,
+            sourceApplication: browser,
+            bytesDownloaded: bytesReceived,
+            totalBytes: totalBytes,
+            status: status,
+            safeDomain: safeDomain,
+            errorReason: error,
+            nowUtc: nowUtc,
+            destinationPath: !string.IsNullOrWhiteSpace(fullPath) ? fullPath : null);
     }
 
     public DownloadItem? HandleFileActivity(
@@ -298,11 +559,20 @@ public sealed class DownloadActivityService : IDisposable
         bool isPartial = isPartialOverride ?? PartialExtensions.Contains(ext);
         long bytes = observedBytes ?? TryReadFileLength(fullPath) ?? 0;
 
-        string displayFileName = isPartial ? StripPartialExtension(fileName) : fileName;
-        string sourceApp = !string.IsNullOrWhiteSpace(knownSourceApp)
-            ? knownSourceApp
-            : InferSourceApp(ext, _browserDetector);
+        string rawStrippedName = isPartial ? StripPartialExtension(fileName) : fileName;
+        bool isOpaqueTemp = isPartial && IsOpaqueTempDownloadName(rawStrippedName);
+        bool isBitsTemp = isPartial && Regex.IsMatch(rawStrippedName, @"^BIT[0-9A-F]{3,5}$", RegexOptions.IgnoreCase);
+        string displayFileName = FormatFriendlyDownloadName(rawStrippedName);
         string domain = _zoneDomainReader(fullPath);
+
+        string sourceApp = !string.IsNullOrWhiteSpace(knownSourceApp) ? knownSourceApp : string.Empty;
+        if (string.IsNullOrWhiteSpace(sourceApp) && File.Exists(fullPath))
+            sourceApp = _fileOwnerDetector(fullPath);
+        if (string.IsNullOrWhiteSpace(sourceApp) && isBitsTemp)
+            sourceApp = "Windows BITS";
+        bool hasDirectDownloaderOwner = !string.IsNullOrWhiteSpace(sourceApp);
+        if (string.IsNullOrWhiteSpace(sourceApp))
+            sourceApp = isOpaqueTemp ? "Browser" : InferSourceApp(ext, _browserDetector);
 
         DownloadItem? emitted = null;
 
@@ -310,14 +580,15 @@ public sealed class DownloadActivityService : IDisposable
         {
             if (_byPath.TryGetValue(fullPath, out var tracker))
             {
-                // Deduplicate rapid FS changed burst within 250ms if size hasn't grown
-                if (bytes == tracker.Item.BytesDownloaded &&
-                    (now - tracker.Item.LastUpdatedUtc).TotalMilliseconds < 250)
+                long monotonicBytes = Math.Max(bytes, tracker.Item.BytesDownloaded);
+                if (monotonicBytes == tracker.Item.BytesDownloaded &&
+                    string.Equals(displayFileName, tracker.Item.FileName, StringComparison.Ordinal) &&
+                    (now - tracker.Item.LastUpdatedUtc).TotalMilliseconds < 200)
                 {
                     return tracker.Item;
                 }
 
-                bool grew = bytes > tracker.LastSampleBytes;
+                bool grew = monotonicBytes > tracker.LastSampleBytes;
                 if (grew)
                 {
                     tracker.GrowthSamples++;
@@ -328,46 +599,114 @@ public sealed class DownloadActivityService : IDisposable
                 double? speed = tracker.Item.SpeedBytesPerSecond;
                 if (grew)
                 {
-                    double instant = (bytes - tracker.LastSampleBytes) / dt;
+                    double instant = (monotonicBytes - tracker.LastSampleBytes) / dt;
                     speed = speed.HasValue ? (0.35 * instant + 0.65 * speed.Value) : instant;
                 }
 
-                bool confirmed = tracker.Item.IsConfirmedDownload || isPartial || tracker.GrowthSamples >= 2;
-                TimeSpan? eta = ComputeEta(bytes, tracker.Item.TotalBytes, speed, DownloadStatus.Downloading);
+                bool confirmed = tracker.Item.IsConfirmedDownload || isPartial || hasDirectDownloaderOwner || tracker.GrowthSamples >= 2;
+                TimeSpan? eta = ComputeEta(monotonicBytes, tracker.Item.TotalBytes, speed, DownloadStatus.Downloading);
+
+                // Keep better real name if incoming is still an opaque temp placeholder
+                string resolvedName = !isOpaqueTemp
+                    ? displayFileName
+                    : tracker.Item.FileName;
+
+                if (hasDirectDownloaderOwner)
+                    tracker.HasConfirmedOwner = true;
+
+                // Always allow a real RestartManager PID lock to upgrade an earlier browser-process guess
+                string resolvedSource = hasDirectDownloaderOwner && (!tracker.HasConfirmedOwner || tracker.Item.SourceApplication is "Downloads" or "Browser" or "")
+                    ? sourceApp
+                    : (hasDirectDownloaderOwner && !string.Equals(tracker.Item.SourceApplication, sourceApp, StringComparison.Ordinal) && tracker.Item.SourceApplication is "Chrome" or "Edge" or "Brave" or "Firefox"
+                        ? sourceApp
+                        : (!isOpaqueTemp && tracker.Item.SourceApplication == "Browser" ? InferSourceApp(ext, _browserDetector) : tracker.Item.SourceApplication));
 
                 var updated = tracker.Item with
                 {
-                    BytesDownloaded = bytes,
+                    FileName = resolvedName,
+                    BytesDownloaded = Math.Max(monotonicBytes, tracker.IsExplicitExternalFeed ? tracker.Item.BytesDownloaded : monotonicBytes),
                     SpeedBytesPerSecond = speed,
                     EstimatedRemaining = eta,
                     SafeDomain = string.IsNullOrEmpty(domain) ? tracker.Item.SafeDomain : domain,
-                    SourceApplication = tracker.Item.SourceApplication == "Downloads" ? sourceApp : tracker.Item.SourceApplication,
-                    Status = DownloadStatus.Downloading,
+                    SourceApplication = resolvedSource,
+                    Status = grew ? DownloadStatus.Downloading : tracker.Item.Status,
                     IsConfirmedDownload = confirmed,
                     LastUpdatedUtc = now
                 };
 
                 tracker.Item = updated;
-                tracker.LastSampleBytes = bytes;
+                tracker.IsOpaqueTempName = isOpaqueTemp && tracker.IsOpaqueTempName;
+                tracker.LastSampleBytes = updated.BytesDownloaded;
                 tracker.LastSampleUtc = now;
                 if (confirmed)
                     emitted = updated;
             }
             else
             {
-                // Non-partial newly touched file: start unconfirmed until sustained growth or rename-completion proves download
+                if (isPartial)
+                {
+                    string strippedTargetPath = Path.Combine(Path.GetDirectoryName(fullPath) ?? string.Empty, rawStrippedName);
+                    string? correlatedKey = FindExplicitTrackerByDestinationLocked(strippedTargetPath);
+                    if (correlatedKey is not null && _byPath.TryGetValue(correlatedKey, out var existingExplicit))
+                    {
+                        existingExplicit.CompanionTempPath = fullPath;
+                        var updatedExplicit = existingExplicit.Item with
+                        {
+                            BytesDownloaded = existingExplicit.Item.TotalBytes.HasValue
+                                ? existingExplicit.Item.BytesDownloaded
+                                : Math.Max(bytes, existingExplicit.Item.BytesDownloaded),
+                            SafeDomain = string.IsNullOrEmpty(domain) ? existingExplicit.Item.SafeDomain : domain,
+                            LastUpdatedUtc = now
+                        };
+                        existingExplicit.Item = updatedExplicit;
+                        emitted = updatedExplicit;
+                        goto DoneLock;
+                    }
+
+                    // Bidirectional dedup: if explicit extension/BITS tracker is already tracking this folder (e.g., before GUID.tmp appeared), link it!
+                    if (isOpaqueTemp)
+                    {
+                        string? dir = Path.GetDirectoryName(fullPath);
+                        var linkedExplicit = _byPath.Values.FirstOrDefault(v =>
+                            v.IsExplicitExternalFeed &&
+                            (string.IsNullOrEmpty(v.CompanionTempPath) ||
+                             string.Equals(v.CompanionTempPath, fullPath, StringComparison.OrdinalIgnoreCase) ||
+                             !File.Exists(v.CompanionTempPath)) &&
+                            (string.IsNullOrWhiteSpace(v.Item.DestinationPath) ||
+                             !Path.IsPathRooted(v.Item.DestinationPath) ||
+                             string.Equals(Path.GetDirectoryName(v.Item.DestinationPath), dir, StringComparison.OrdinalIgnoreCase)) &&
+                            (!hasDirectDownloaderOwner ||
+                             string.Equals(v.Item.SourceApplication, sourceApp, StringComparison.OrdinalIgnoreCase)));
+
+                        if (linkedExplicit is not null)
+                        {
+                            linkedExplicit.CompanionTempPath = fullPath;
+                            var updatedLinked = linkedExplicit.Item with
+                            {
+                                SafeDomain = string.IsNullOrEmpty(domain) ? linkedExplicit.Item.SafeDomain : domain,
+                                LastUpdatedUtc = now
+                            };
+                            linkedExplicit.Item = updatedLinked;
+                            emitted = updatedLinked;
+                            goto DoneLock;
+                        }
+                    }
+                }
+
+                // Confirm immediately for partial extensions or live downloader PID handles
+                bool instantConfirm = isPartial || hasDirectDownloaderOwner;
                 var initial = new DownloadItem
                 {
                     DownloadId = $"dl:{fullPath}",
                     FileName = displayFileName,
                     DestinationPath = fullPath,
-                    DestinationLabel = "Downloads",
+                    DestinationLabel = Path.GetDirectoryName(fullPath) is { Length: > 0 } d ? Path.GetFileName(d) : "Downloads",
                     SourceApplication = sourceApp,
                     SafeDomain = domain,
                     BytesDownloaded = bytes,
                     TotalBytes = null,
                     Status = DownloadStatus.Downloading,
-                    IsConfirmedDownload = isPartial,
+                    IsConfirmedDownload = instantConfirm,
                     StartedUtc = now,
                     LastUpdatedUtc = now
                 };
@@ -378,18 +717,23 @@ public sealed class DownloadActivityService : IDisposable
                     LastSampleBytes = bytes,
                     LastSampleUtc = now,
                     LastGrowthUtc = now,
-                    GrowthSamples = isPartial ? 2 : 1
+                    GrowthSamples = instantConfirm ? 2 : 1,
+                    HasConfirmedOwner = hasDirectDownloaderOwner,
+                    IsOpaqueTempName = isOpaqueTemp
                 };
 
-                if (isPartial)
+                if (instantConfirm)
                     emitted = initial;
             }
+        DoneLock:;
         }
 
         if (emitted is not null)
         {
             DownloadUpdated?.Invoke(this, emitted);
             DownloadsChanged?.Invoke(this, EventArgs.Empty);
+            if (isBitsTemp)
+                _ = Task.Run(() => { try { SyncBitsDownloads(); } catch { } });
         }
 
         return emitted;
@@ -415,7 +759,6 @@ public sealed class DownloadActivityService : IDisposable
         var ext = Path.GetExtension(newFileName);
         if (PartialExtensions.Contains(ext))
         {
-            // Renamed between temporary names; preserve tracking state
             lock (_sync)
             {
                 if (_byPath.Remove(oldPath, out var t))
@@ -426,19 +769,27 @@ public sealed class DownloadActivityService : IDisposable
 
         long bytes = observedBytes ?? TryReadFileLength(newPath) ?? 0;
         string domain = _zoneDomainReader(newPath);
+        string owner = File.Exists(newPath) ? _fileOwnerDetector(newPath) : string.Empty;
         DownloadItem completed;
 
         lock (_sync)
         {
-            if (_byPath.Remove(oldPath, out var prev))
+            string? companionMatchKey = _byPath
+                .FirstOrDefault(kv => string.Equals(kv.Value.CompanionTempPath, oldPath, StringComparison.OrdinalIgnoreCase) ||
+                                      string.Equals(kv.Value.Item.DestinationPath, newPath, StringComparison.OrdinalIgnoreCase))
+                .Key;
+
+            if (_byPath.Remove(oldPath, out var prev) ||
+                (!string.IsNullOrEmpty(companionMatchKey) && _byPath.Remove(companionMatchKey, out prev)))
             {
                 long finalBytes = Math.Max(bytes, prev.Item.BytesDownloaded);
                 completed = prev.Item with
                 {
-                    DownloadId = $"dl:{newPath}",
+                    DownloadId = prev.IsExplicitExternalFeed ? prev.Item.DownloadId : $"dl:{newPath}",
                     FileName = newFileName,
                     DestinationPath = newPath,
                     SafeDomain = string.IsNullOrEmpty(domain) ? prev.Item.SafeDomain : domain,
+                    SourceApplication = !string.IsNullOrEmpty(owner) ? owner : prev.Item.SourceApplication,
                     BytesDownloaded = finalBytes,
                     TotalBytes = prev.Item.TotalBytes ?? (finalBytes > 0 ? finalBytes : null),
                     SpeedBytesPerSecond = null,
@@ -473,8 +824,8 @@ public sealed class DownloadActivityService : IDisposable
                     DownloadId = $"dl:{newPath}",
                     FileName = newFileName,
                     DestinationPath = newPath,
-                    DestinationLabel = "Downloads",
-                    SourceApplication = _browserDetector(),
+                    DestinationLabel = Path.GetDirectoryName(newPath) is { Length: > 0 } d ? Path.GetFileName(d) : "Downloads",
+                    SourceApplication = !string.IsNullOrEmpty(owner) ? owner : _browserDetector(),
                     SafeDomain = domain,
                     BytesDownloaded = bytes,
                     TotalBytes = bytes > 0 ? bytes : null,
@@ -489,6 +840,7 @@ public sealed class DownloadActivityService : IDisposable
             ArchiveFinishedLocked(completed);
         }
 
+        AppLogger.Info($"Download[{completed.SourceApplication}]: status={completed.Status} file='{completed.FileName}' bytes={completed.BytesDownloaded}/{completed.TotalBytes?.ToString() ?? "?"}");
         DownloadUpdated?.Invoke(this, completed);
         DownloadsChanged?.Invoke(this, EventArgs.Empty);
         return completed;
@@ -500,12 +852,33 @@ public sealed class DownloadActivityService : IDisposable
             return null;
 
         var now = nowUtc ?? DateTimeOffset.UtcNow;
-        DownloadItem? cancelled = null;
+        var fileName = Path.GetFileName(fullPath);
+        var ext = Path.GetExtension(fileName);
 
+        // Firefox / curl / aria2 replace-on-complete race: .part is deleted right after the final file is populated
+        if (PartialExtensions.Contains(ext))
+        {
+            string strippedName = StripPartialExtension(fileName);
+            string strippedPath = Path.Combine(Path.GetDirectoryName(fullPath) ?? string.Empty, strippedName);
+            long? finalLen = TryReadFileLength(strippedPath);
+            if (finalLen is > 0)
+            {
+                return HandleFileRenamed(fullPath, strippedPath, strippedName, finalLen, now);
+            }
+        }
+
+        DownloadItem? cancelled = null;
         lock (_sync)
         {
             if (_byPath.Remove(fullPath, out var tracker) && tracker.Item.IsConfirmedDownload)
             {
+                if (tracker.IsExplicitExternalFeed)
+                {
+                    // Explicit browser extension feed owns cancellation/completion transitions cleanly
+                    _byPath[fullPath] = tracker;
+                    return null;
+                }
+
                 cancelled = tracker.Item with
                 {
                     Status = DownloadStatus.Cancelled,
@@ -527,8 +900,8 @@ public sealed class DownloadActivityService : IDisposable
     }
 
     /// <summary>
-    /// Samples active partial downloads on disk (even when FileSystemWatcher misses buffered OS size writes)
-    /// and detects stalled/interrupted downloads cleanly without false alerts.
+    /// Samples active downloads on disk (even when FileSystemWatcher misses buffered OS size writes),
+    /// transitions Paused <-> Downloading on disk changes, and detects stalled/interrupted downloads cleanly.
     /// </summary>
     public bool RefreshActiveDownloads(DateTimeOffset? nowUtc = null, TimeSpan? interruptionTimeout = null)
     {
@@ -543,7 +916,7 @@ public sealed class DownloadActivityService : IDisposable
                 var path = kv.Key;
                 var tracker = kv.Value;
 
-                if (File.Exists(path))
+                if (!tracker.IsExplicitExternalFeed && File.Exists(path))
                 {
                     long? currentLen = TryReadFileLength(path);
                     if (currentLen.HasValue && currentLen.Value > tracker.LastSampleBytes)
@@ -565,6 +938,7 @@ public sealed class DownloadActivityService : IDisposable
                             BytesDownloaded = currentLen.Value,
                             SpeedBytesPerSecond = speed,
                             EstimatedRemaining = ComputeEta(currentLen.Value, tracker.Item.TotalBytes, speed, DownloadStatus.Downloading),
+                            Status = DownloadStatus.Downloading,
                             IsConfirmedDownload = confirmed,
                             LastUpdatedUtc = now
                         };
@@ -574,9 +948,50 @@ public sealed class DownloadActivityService : IDisposable
                         continue;
                     }
                 }
+                else if (tracker.IsExplicitExternalFeed &&
+                         !string.IsNullOrWhiteSpace(tracker.Item.DestinationPath) &&
+                         tracker.Item.Status == DownloadStatus.Downloading)
+                {
+                    // Check companion disk bytes so speed updates even if extension reports coarse ticks
+                    long? diskBytes = TryReadFileLength(tracker.Item.DestinationPath);
+                    if (!diskBytes.HasValue)
+                    {
+                        foreach (var pext in new[] { ".crdownload", ".part" })
+                        {
+                            diskBytes = TryReadFileLength(tracker.Item.DestinationPath + pext);
+                            if (diskBytes.HasValue) break;
+                        }
+                    }
 
-                // Check stalled / interrupted threshold
-                if (tracker.Item.IsConfirmedDownload &&
+                    if (diskBytes.HasValue && diskBytes.Value > tracker.Item.BytesDownloaded)
+                    {
+                        double dt = Math.Max(0.25, (now - tracker.LastSampleUtc).TotalSeconds);
+                        double instant = (diskBytes.Value - tracker.Item.BytesDownloaded) / dt;
+                        double speed = tracker.Item.SpeedBytesPerSecond.HasValue
+                            ? (0.35 * instant + 0.65 * tracker.Item.SpeedBytesPerSecond.Value)
+                            : instant;
+
+                        tracker.LastSampleBytes = diskBytes.Value;
+                        tracker.LastSampleUtc = now;
+                        tracker.LastGrowthUtc = now;
+                        tracker.Item = tracker.Item with
+                        {
+                            BytesDownloaded = diskBytes.Value,
+                            SpeedBytesPerSecond = speed,
+                            EstimatedRemaining = ComputeEta(diskBytes.Value, tracker.Item.TotalBytes, speed, DownloadStatus.Downloading),
+                            LastUpdatedUtc = now
+                        };
+                        updates.Add(tracker.Item);
+                        continue;
+                    }
+                }
+
+                // Paused downloads do NOT time out as Interrupted
+                if (tracker.Item.Status == DownloadStatus.Paused)
+                    continue;
+
+                if (!tracker.IsExplicitExternalFeed &&
+                    tracker.Item.IsConfirmedDownload &&
                     (now - tracker.LastGrowthUtc) >= timeout)
                 {
                     var interrupted = tracker.Item with
@@ -593,7 +1008,6 @@ public sealed class DownloadActivityService : IDisposable
                 else if (!tracker.Item.IsConfirmedDownload &&
                          (now - tracker.LastGrowthUtc) >= TimeSpan.FromSeconds(10))
                 {
-                    // Drop unconfirmed transient non-download file touches quietly
                     _byPath.Remove(path);
                 }
             }
@@ -616,7 +1030,8 @@ public sealed class DownloadActivityService : IDisposable
             return _byPath.Values
                 .Where(t => t.Item.IsConfirmedDownload && t.Item.IsActive)
                 .Select(t => t.Item)
-                .OrderByDescending(d => d.LastUpdatedUtc)
+                .OrderByDescending(d => d.Status == DownloadStatus.Downloading)
+                .ThenByDescending(d => d.LastUpdatedUtc)
                 .ToList();
         }
     }
@@ -639,6 +1054,75 @@ public sealed class DownloadActivityService : IDisposable
             _completedRecent.Clear();
         }
         DownloadsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private string? ResolveCorrelatedTrackerKeyLocked(string keyOrPath, string? destinationPath, string fileName, string sourceApplication)
+    {
+        if (_byPath.ContainsKey(keyOrPath))
+            return keyOrPath;
+
+        if (!string.IsNullOrWhiteSpace(destinationPath))
+        {
+            if (_byPath.ContainsKey(destinationPath))
+                return destinationPath;
+
+            foreach (var suffix in PartialExtensions)
+            {
+                string withPartial = destinationPath + suffix;
+                if (_byPath.ContainsKey(withPartial))
+                    return withPartial;
+            }
+        }
+
+        // Match matching target filename OR single matching opaque temp file (GUID.tmp / BITxxxx.tmp) in the same folder
+        if (!string.IsNullOrWhiteSpace(destinationPath))
+        {
+            string? dir = Path.GetDirectoryName(destinationPath);
+            if (!string.IsNullOrWhiteSpace(dir))
+            {
+                foreach (var kv in _byPath)
+                {
+                    if (!kv.Value.IsExplicitExternalFeed &&
+                        string.Equals(Path.GetDirectoryName(kv.Value.Item.DestinationPath), dir, StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(kv.Value.Item.FileName, fileName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return kv.Key;
+                    }
+                }
+
+                var opaqueCandidates = _byPath
+                    .Where(kv => !kv.Value.IsExplicitExternalFeed &&
+                                 kv.Value.IsOpaqueTempName &&
+                                 string.Equals(Path.GetDirectoryName(kv.Value.Item.DestinationPath), dir, StringComparison.OrdinalIgnoreCase) &&
+                                 (!kv.Value.HasConfirmedOwner ||
+                                  string.Equals(kv.Value.Item.SourceApplication, sourceApplication, StringComparison.OrdinalIgnoreCase) ||
+                                  (sourceApplication == "Windows BITS" && Path.GetFileName(kv.Key).StartsWith("BIT", StringComparison.OrdinalIgnoreCase))))
+                    .Select(kv => kv.Key)
+                    .ToList();
+
+                if (opaqueCandidates.Count >= 1)
+                {
+                    var exactOwner = opaqueCandidates.FirstOrDefault(k =>
+                        string.Equals(_byPath[k].Item.SourceApplication, sourceApplication, StringComparison.OrdinalIgnoreCase));
+                    return exactOwner ?? opaqueCandidates[0];
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private string? FindExplicitTrackerByDestinationLocked(string strippedDestinationPath)
+    {
+        foreach (var kv in _byPath)
+        {
+            if (kv.Value.IsExplicitExternalFeed &&
+                string.Equals(kv.Value.Item.DestinationPath, strippedDestinationPath, StringComparison.OrdinalIgnoreCase))
+            {
+                return kv.Key;
+            }
+        }
+        return null;
     }
 
     private void ArchiveFinishedLocked(DownloadItem item)
@@ -672,6 +1156,24 @@ public sealed class DownloadActivityService : IDisposable
         return fileName;
     }
 
+    private static bool IsOpaqueTempDownloadName(string strippedName)
+    {
+        if (string.IsNullOrWhiteSpace(strippedName)) return false;
+        if (strippedName.StartsWith("Unconfirmed ", StringComparison.OrdinalIgnoreCase)) return true;
+        if (Regex.IsMatch(strippedName, @"^BIT[0-9A-F]{3,5}$", RegexOptions.IgnoreCase)) return true;
+        if (Guid.TryParse(strippedName, out _)) return true;
+        return false;
+    }
+
+    private static string FormatFriendlyDownloadName(string strippedName)
+    {
+        if (string.IsNullOrWhiteSpace(strippedName)) return "Downloading...";
+        if (Regex.IsMatch(strippedName, @"^BIT[0-9A-F]{3,5}$", RegexOptions.IgnoreCase)) return "Windows Transfer";
+        if (Guid.TryParse(strippedName, out _)) return "Browser Download";
+        if (strippedName.StartsWith("Unconfirmed ", StringComparison.OrdinalIgnoreCase)) return "Preparing download...";
+        return strippedName;
+    }
+
     private static string InferSourceApp(string ext, Func<string> browserDetector)
     {
         if (ext.Equals(".part", StringComparison.OrdinalIgnoreCase))
@@ -680,9 +1182,76 @@ public sealed class DownloadActivityService : IDisposable
             return "Opera";
         if (ext.Equals(".!qb", StringComparison.OrdinalIgnoreCase))
             return "qBittorrent";
+        if (ext.Equals(".aria2", StringComparison.OrdinalIgnoreCase))
+            return "aria2";
+        if (ext.Equals(".fdmdownload", StringComparison.OrdinalIgnoreCase))
+            return "FDM";
+        if (ext.Equals(".idm", StringComparison.OrdinalIgnoreCase))
+            return "IDM";
 
         var detected = browserDetector();
         return string.IsNullOrWhiteSpace(detected) ? "Browser" : detected;
+    }
+
+    private static IReadOnlyList<string> DiscoverBrowserDownloadDirectories()
+    {
+        var discovered = new List<string>();
+        try
+        {
+            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string[] chromiumPrefs =
+            {
+                Path.Combine(localAppData, @"Google\Chrome\User Data\Default\Preferences"),
+                Path.Combine(localAppData, @"Microsoft\Edge\User Data\Default\Preferences"),
+                Path.Combine(localAppData, @"BraveSoftware\Brave-Browser\User Data\Default\Preferences")
+            };
+
+            foreach (var prefPath in chromiumPrefs)
+            {
+                if (!File.Exists(prefPath)) continue;
+                try
+                {
+                    using var doc = JsonDocument.Parse(File.ReadAllText(prefPath));
+                    if (doc.RootElement.TryGetProperty("download", out var dl) &&
+                        dl.TryGetProperty("default_directory", out var dirProp) &&
+                        dirProp.ValueKind == JsonValueKind.String)
+                    {
+                        string? dir = dirProp.GetString();
+                        if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir) && !discovered.Contains(dir, StringComparer.OrdinalIgnoreCase))
+                            discovered.Add(dir);
+                    }
+                }
+                catch { }
+            }
+
+            string ffProfilesDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Mozilla\Firefox\Profiles");
+            if (Directory.Exists(ffProfilesDir))
+            {
+                foreach (var profileDir in Directory.EnumerateDirectories(ffProfilesDir))
+                {
+                    string prefsJs = Path.Combine(profileDir, "prefs.js");
+                    if (!File.Exists(prefsJs)) continue;
+                    try
+                    {
+                        foreach (var line in File.ReadLines(prefsJs))
+                        {
+                            var m = Regex.Match(line, @"user_pref\(""browser\.download\.dir"",\s*""([^""]+)""\)");
+                            if (m.Success)
+                            {
+                                string dir = m.Groups[1].Value.Replace(@"\\", @"\");
+                                if (Directory.Exists(dir) && !discovered.Contains(dir, StringComparer.OrdinalIgnoreCase))
+                                    discovered.Add(dir);
+                            }
+                        }
+                    }
+                    catch { }
+                }
+            }
+        }
+        catch
+        {
+        }
+        return discovered;
     }
 
     private static string DetectRunningBrowserName()
@@ -714,7 +1283,6 @@ public sealed class DownloadActivityService : IDisposable
     {
         try
         {
-            // Read Windows NTFS Zone.Identifier stream cleanly, keeping ONLY host domain (never query/path tokens)
             var adsPath = $"{fullPath}:Zone.Identifier";
             if (!File.Exists(adsPath))
                 return string.Empty;
@@ -739,8 +1307,12 @@ public sealed class DownloadActivityService : IDisposable
         if (string.IsNullOrWhiteSpace(raw))
             return string.Empty;
 
-        if (Uri.TryCreate(raw.Trim(), UriKind.Absolute, out var uri) && !string.IsNullOrWhiteSpace(uri.Host))
+        var trimmed = raw.Trim();
+        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) && !string.IsNullOrWhiteSpace(uri.Host))
             return uri.Host;
+
+        if (!trimmed.Contains('/') && !trimmed.Contains(' ') && trimmed.Contains('.'))
+            return trimmed;
 
         return string.Empty;
     }

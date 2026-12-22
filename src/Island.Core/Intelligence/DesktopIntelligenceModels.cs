@@ -278,7 +278,8 @@ public enum DownloadStatus
     Completed = 1,
     Cancelled = 2,
     Interrupted = 3,
-    Failed = 4
+    Failed = 4,
+    Paused = 5
 }
 
 public sealed record DownloadItem
@@ -302,12 +303,14 @@ public sealed record DownloadItem
 
     [JsonIgnore]
     public double? ProgressPercent =>
-        TotalBytes.HasValue && TotalBytes.Value > 0
-            ? Math.Clamp(BytesDownloaded * 100.0 / TotalBytes.Value, 0.0, 100.0)
-            : (Status == DownloadStatus.Completed ? 100.0 : null);
+        Status == DownloadStatus.Completed
+            ? 100.0
+            : (TotalBytes.HasValue && TotalBytes.Value > 0
+                ? Math.Clamp(BytesDownloaded * 100.0 / TotalBytes.Value, 0.0, 99.4)
+                : null);
 
     [JsonIgnore]
-    public bool IsActive => Status == DownloadStatus.Downloading;
+    public bool IsActive => Status is DownloadStatus.Downloading or DownloadStatus.Paused;
 
     [JsonIgnore]
     public string FormattedSizeProgress =>
@@ -322,6 +325,8 @@ public sealed record DownloadItem
         {
             if (Status == DownloadStatus.Completed)
                 return $"{SourceApplication} · Completed";
+            if (Status == DownloadStatus.Paused)
+                return $"{SourceApplication} · Paused";
             if (Status == DownloadStatus.Cancelled)
                 return $"{SourceApplication} · Cancelled";
             if (Status == DownloadStatus.Interrupted)

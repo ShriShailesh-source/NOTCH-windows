@@ -260,6 +260,7 @@ public sealed class UnifiedActivityEngine : IDisposable
                 var state = dl.Status switch
                 {
                     DownloadStatus.Completed => UnifiedActivityState.Completed,
+                    DownloadStatus.Paused => UnifiedActivityState.Waiting,
                     DownloadStatus.Cancelled => UnifiedActivityState.Cancelled,
                     DownloadStatus.Interrupted or DownloadStatus.Failed => UnifiedActivityState.Failed,
                     _ => UnifiedActivityState.Active
@@ -280,7 +281,7 @@ public sealed class UnifiedActivityEngine : IDisposable
                         : UnifiedProgressMode.Indeterminate,
                     ProgressValue = dl.ProgressPercent,
                     EstimatedRemaining = dl.EstimatedRemaining,
-                    Priority = 80,
+                    Priority = 88,
                     Actions = new[] { "Open", "Show in Explorer" },
                     DetailKey = dl.DownloadId,
                     TargetPath = dl.DestinationPath,
@@ -296,7 +297,7 @@ public sealed class UnifiedActivityEngine : IDisposable
         {
             foreach (var ev in radarEvents)
             {
-                if (!ev.IsActive || ev.Kind == DesktopActivityKind.Download)
+                if (!ev.IsActive || (ev.Kind == DesktopActivityKind.Download && string.Equals(ev.SourceSignal, "DownloadIntelligence", StringComparison.OrdinalIgnoreCase)))
                     continue;
 
                 var cat = ev.Kind switch
@@ -321,7 +322,9 @@ public sealed class UnifiedActivityEngine : IDisposable
                     UpdatedUtc = ev.LastUpdatedAtUtc,
                     ProgressMode = ev.ProgressPercent.HasValue ? UnifiedProgressMode.Determinate : UnifiedProgressMode.Indeterminate,
                     ProgressValue = ev.ProgressPercent,
-                    Priority = cat == UnifiedActivityCategory.FileTransfer ? 86 : 78,
+                    Priority = cat == UnifiedActivityCategory.FileTransfer
+                        ? (ev.TelemetryAccuracy == TelemetryAccuracy.ExactTelemetry ? 90 : 80)
+                        : 84,
                     DetailKey = ev.ActivityId,
                     TargetPath = ev.TargetPath,
                     Accuracy = ev.TelemetryAccuracy

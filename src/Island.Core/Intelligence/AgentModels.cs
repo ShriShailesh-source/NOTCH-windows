@@ -560,6 +560,23 @@ internal static class AgentJsonHelper
         return null;
     }
 
+    public static long? GetLong(JsonElement root, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty(name, out var prop))
+            {
+                if (prop.ValueKind == JsonValueKind.Number && prop.TryGetInt64(out long n))
+                    return n;
+                if (prop.ValueKind == JsonValueKind.Number && prop.TryGetDouble(out double d) && d >= 0 && d <= long.MaxValue)
+                    return (long)d;
+                if (prop.ValueKind == JsonValueKind.String && long.TryParse(prop.GetString(), out long ns))
+                    return ns;
+            }
+        }
+        return null;
+    }
+
     public static IReadOnlyList<string> GetStringArray(JsonElement root, params string[] names)
     {
         foreach (var name in names)

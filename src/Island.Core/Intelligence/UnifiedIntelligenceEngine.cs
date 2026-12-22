@@ -69,7 +69,7 @@ public sealed class UnifiedIntelligenceEngine : IDisposable
         _personas = new PersonaAndRecapService(baseDir is null ? null : Path.Combine(baseDir, "personas.json"));
         _fileDrop = new FileDropService(baseDir is null ? null : Path.Combine(baseDir, "filedrop-history.json"));
         _miniToolsState = new MiniToolsStateStore(baseDir is null ? null : Path.Combine(baseDir, "mini-tools-state.json"));
-        _chatGptBridge = new ChatGptLoopbackBridgeServer(_agentRouter, () => _settings);
+        _chatGptBridge = new ChatGptLoopbackBridgeServer(_agentRouter, () => _settings, json => _downloads.IngestBrowserDownloadPayload(json));
 
         ApplySettings(settings);
         _radar.ActivityObserved += OnRadarActivityObserved;
@@ -135,9 +135,18 @@ public sealed class UnifiedIntelligenceEngine : IDisposable
             ExcludedFolders = SplitCommaList(settings.DesktopMemoryExcludedFolders),
             ExcludedApps = SplitCommaList(settings.DesktopMemoryExcludedApps)
         };
+        bool needLoopbackBridge = (settings.AgentIntelligenceEnabled && settings.AgentEnableChatGPT && settings.ChatGptBrowserBridgeEnabled)
+            || (settings.ActivityRadarEnabled && settings.RadarMonitorDownloads);
         _chatGptBridge.StartOrRestart(
             settings.ChatGptBrowserBridgePort,
-            settings.AgentIntelligenceEnabled && settings.AgentEnableChatGPT && settings.ChatGptBrowserBridgeEnabled);
+            needLoopbackBridge);
+    }
+
+    public bool RefreshAllDownloads(DateTimeOffset? nowUtc = null)
+    {
+        bool fsChanged = _downloads.RefreshActiveDownloads(nowUtc);
+        bool bitsChanged = _downloads.SyncBitsDownloads(nowUtc);
+        return fsChanged || bitsChanged;
     }
 
     public void SetFocusSession(bool active, string? label = "Deep Work")

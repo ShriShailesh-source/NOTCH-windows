@@ -202,10 +202,15 @@ public static class WindowsOperationMonitorService
 
         if (name is "winget" or "choco")
         {
+            if (lower.Contains("download"))
+                return MakeProcEvent(proc, DesktopActivityKind.Download, $"{proc.ProcessName} downloading package", cmd, nowUtc);
             if (lower.Contains("install") || lower.Contains("upgrade") || lower.Contains("update"))
                 return MakeProcEvent(proc, DesktopActivityKind.Install, $"{proc.ProcessName} installing package", cmd, nowUtc);
             return null;
         }
+
+        if (name is "curl" or "wget" or "aria2c" or "bitsadmin" or "yt-dlp")
+            return MakeProcEvent(proc, DesktopActivityKind.Download, $"{proc.ProcessName} download", cmd, nowUtc);
 
         if (name == "msiexec")
         {
@@ -240,6 +245,8 @@ public static class WindowsOperationMonitorService
             if (lower.Contains("compress-archive")) return MakeProcEvent(proc, DesktopActivityKind.ArchiveCreate, "Creating ZIP archive", cmd, nowUtc);
             if (lower.Contains("copy-item")) return MakeProcEvent(proc, DesktopActivityKind.FileCopy, "Copying files (PowerShell)", cmd, nowUtc);
             if (lower.Contains("move-item")) return MakeProcEvent(proc, DesktopActivityKind.FileMove, "Moving files (PowerShell)", cmd, nowUtc);
+            if (lower.Contains("invoke-webrequest") || lower.Contains("start-bitstransfer") || lower.Contains("downloadfile"))
+                return MakeProcEvent(proc, DesktopActivityKind.Download, "PowerShell web download", cmd, nowUtc);
         }
 
         return null;
@@ -254,6 +261,7 @@ public static class WindowsOperationMonitorService
                 "SELECT ProcessId, Name, CommandLine, CreationDate FROM Win32_Process WHERE " +
                 "Name='dotnet.exe' OR Name='MSBuild.exe' OR Name='node.exe' OR Name='npm.exe' OR " +
                 "Name='python.exe' OR Name='py.exe' OR Name='git.exe' OR Name='winget.exe' OR " +
+                "Name='curl.exe' OR Name='wget.exe' OR Name='aria2c.exe' OR Name='bitsadmin.exe' OR Name='yt-dlp.exe' OR " +
                 "Name='msiexec.exe' OR Name='robocopy.exe' OR Name='xcopy.exe' OR Name='7z.exe' OR " +
                 "Name='7zG.exe' OR Name='tar.exe' OR Name='ffmpeg.exe' OR Name='blender.exe' OR " +
                 "Name='HandBrakeCLI.exe' OR Name='cargo.exe' OR Name='rustc.exe' OR Name='pwsh.exe' OR Name='powershell.exe'");

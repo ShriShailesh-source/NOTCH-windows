@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "ISLAND Downloads Bridge (Optional)",
+  "version": "1.0.0",
+  "description": "Local-only observer relaying active download progress, total size, pause/resume, cancel, and safe hostname (no full URLs or browsing history) to ISLAND.",
+  "permissions": [
+    "downloads"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
+}

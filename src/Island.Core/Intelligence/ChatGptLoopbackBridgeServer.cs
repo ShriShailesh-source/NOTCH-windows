@@ -16,6 +16,7 @@ public sealed class ChatGptLoopbackBridgeServer : IDisposable
 {
     private readonly AgentEventRouter _router;
     private readonly Func<AppSettings> _settingsProvider;
+    private readonly Action<string>? _onDownloadJson;
     private readonly object _sync = new();
     private HttpListener? _listener;
     private CancellationTokenSource? _cts;
@@ -28,11 +29,16 @@ public sealed class ChatGptLoopbackBridgeServer : IDisposable
     public DateTimeOffset? LastActivityUtc { get; private set; }
     public string LastStateText { get; private set; } = "Disconnected";
     public long TotalBrowserEvents { get; private set; }
+    public long TotalDownloadBridgeEvents { get; private set; }
 
-    public ChatGptLoopbackBridgeServer(AgentEventRouter router, Func<AppSettings> settingsProvider)
+    public ChatGptLoopbackBridgeServer(
+        AgentEventRouter router,
+        Func<AppSettings> settingsProvider,
+        Action<string>? onDownloadJson = null)
     {
         _router = router;
         _settingsProvider = settingsProvider;
+        _onDownloadJson = onDownloadJson;
     }
 
     public void StartOrRestart(int port, bool enabled)
@@ -169,10 +175,48 @@ public sealed class ChatGptLoopbackBridgeServer : IDisposable
             var path = ctx.Request.Url?.AbsolutePath ?? "/";
             if (path.Equals("/api/v1/health", StringComparison.OrdinalIgnoreCase))
             {
-                var body = Encoding.UTF8.GetBytes("""{"ok":true,"app":"ISLAND","bridge":"chatgpt-local-ui"}""");
+                var body = Encoding.UTF8.GetBytes("""{"ok":true,"app":"ISLAND","bridge":"local-companion","chatgptBridge":true,"downloadsBridge":true}""");
                 ctx.Response.ContentType = "application/json";
                 ctx.Response.StatusCode = 200;
                 await ctx.Response.OutputStream.WriteAsync(body).ConfigureAwait(false);
+                ctx.Response.Close();
+                return;
+            }
+
+            if (path.Equals("/api/v1/downloads", StringComparison.OrdinalIgnoreCase) && ctx.Request.HttpMethod == "POST")
+            {
+                var contentType = ctx.Request.ContentType ?? string.Empty;
+                if (!string.IsNullOrWhiteSpace(contentType) &&
+                    !contentType.Contains("application/json", StringComparison.OrdinalIgnoreCase) &&
+                    !contentType.Contains("text/plain", StringComparison.OrdinalIgnoreCase))
+                {
+                    ctx.Response.StatusCode = 415;
+                    ctx.Response.Close();
+                    return;
+                }
+
+                if (!IsTrustedDownloadBridgeOrigin(origin, ctx.Request.RemoteEndPoint?.Address))
+                {
+                    ctx.Response.StatusCode = 403;
+                    ctx.Response.Close();
+                    return;
+                }
+
+                using var dlReader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8, leaveOpen: false);
+                string dlJson = await dlReader.ReadToEndAsync().ConfigureAwait(false);
+                if (dlJson.Length > 64 * 1024)
+                {
+                    ctx.Response.StatusCode = 413;
+                    ctx.Response.Close();
+                    return;
+                }
+
+                InjectDownloadsJsonPayload(dlJson);
+
+                var dlOk = Encoding.UTF8.GetBytes("""{"accepted":true}""");
+                ctx.Response.ContentType = "application/json";
+                ctx.Response.StatusCode = 200;
+                await ctx.Response.OutputStream.WriteAsync(dlOk).ConfigureAwait(false);
                 ctx.Response.Close();
                 return;
             }
@@ -231,6 +275,29 @@ public sealed class ChatGptLoopbackBridgeServer : IDisposable
         }
     }
 
+    public void InjectDownloadsJsonPayload(string payloadJson)
+    {
+        if (string.IsNullOrWhiteSpace(payloadJson))
+            return;
+
+        TotalDownloadBridgeEvents++;
+        LastActivityUtc = DateTimeOffset.UtcNow;
+        _onDownloadJson?.Invoke(payloadJson);
+    }
+
+    public static bool IsTrustedDownloadBridgeOrigin(string? origin, IPAddress? remoteAddress)
+    {
+        if (remoteAddress is not null && !IPAddress.IsLoopback(remoteAddress))
+            return false;
+
+        if (string.IsNullOrWhiteSpace(origin))
+            return true;
+
+        return origin.StartsWith("chrome-extension://", StringComparison.OrdinalIgnoreCase) ||
+               origin.StartsWith("moz-extension://", StringComparison.OrdinalIgnoreCase) ||
+               origin.StartsWith("extension://", StringComparison.OrdinalIgnoreCase);
+    }
+
     public static bool IsTrustedOriginOrLoopbackClient(string? origin, IPAddress? remoteAddress)
     {
         if (remoteAddress is not null && !IPAddress.IsLoopback(remoteAddress))
@@ -242,7 +309,8 @@ public sealed class ChatGptLoopbackBridgeServer : IDisposable
         return origin.StartsWith("https://chatgpt.com", StringComparison.OrdinalIgnoreCase) ||
                origin.StartsWith("https://chat.openai.com", StringComparison.OrdinalIgnoreCase) ||
                origin.StartsWith("chrome-extension://", StringComparison.OrdinalIgnoreCase) ||
-               origin.StartsWith("moz-extension://", StringComparison.OrdinalIgnoreCase);
+               origin.StartsWith("moz-extension://", StringComparison.OrdinalIgnoreCase) ||
+               origin.StartsWith("extension://", StringComparison.OrdinalIgnoreCase);
     }
 
     private static void ApplySafeCors(HttpListenerRequest req, HttpListenerResponse res)

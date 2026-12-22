@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "ISLAND Downloads Bridge (Optional - Firefox)",
+  "version": "1.0.0",
+  "description": "Local-only observer relaying active download progress, total size, pause/resume, cancel, and safe hostname (no full URLs or browsing history) to ISLAND.",
+  "permissions": [
+    "downloads"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "downloads-bridge@island.local",
+      "strict_min_version": "112.0"
+    }
+  }
+}

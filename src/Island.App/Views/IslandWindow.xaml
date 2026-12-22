@@ -134,6 +134,14 @@
                                  VerticalAlignment="Center"
                                  Fill="{DynamicResource Brush.AccentPrimary}" />
 
+                        <Path x:Name="CompactDownloadIcon"
+                              Visibility="Collapsed"
+                              Width="11" Height="11" Stretch="Uniform"
+                              Margin="0,0,7,0"
+                              VerticalAlignment="Center"
+                              Fill="{DynamicResource Brush.AccentPrimary}"
+                              Data="M11,4H13V13.17L16.59,9.59L18,11L12,17L6,11L7.41,9.59L11,13.17V4M5,19H19V21H5V19Z" />
+
                         <TextBlock x:Name="CompactPrimaryText"
                                    Text="01:12"
                                    MaxWidth="156"

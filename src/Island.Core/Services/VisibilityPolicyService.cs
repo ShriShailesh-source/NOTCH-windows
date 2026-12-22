@@ -29,7 +29,8 @@ public static class VisibilityPolicyService
         bool isSessionPinned,
         bool isHoverActive,
         bool isInteractiveSession,
-        bool isFullscreenBlocked)
+        bool isFullscreenBlocked,
+        bool hasAutoRevealActivity = false)
     {
         if (isFullscreenBlocked)
             return IslandWindowLayer.FullscreenHidden;
@@ -38,7 +39,7 @@ public static class VisibilityPolicyService
         if (isPinnedEffective)
             return IslandWindowLayer.InteractiveOverlay;
 
-        if (currentState != IslandState.Compact || isHoverActive || isInteractiveSession)
+        if (currentState != IslandState.Compact || isHoverActive || isInteractiveSession || hasAutoRevealActivity)
             return IslandWindowLayer.InteractiveOverlay;
 
         return IslandWindowLayer.Background;
