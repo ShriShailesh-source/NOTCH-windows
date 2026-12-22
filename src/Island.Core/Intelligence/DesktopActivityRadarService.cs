@@ -393,9 +393,14 @@ public sealed class DesktopActivityRadarService : IDisposable
                 if (!enabled) continue;
 
                 observedIds.Add(cp.ProcessId);
-                bool alreadyTracked;
-                lock (_sync) alreadyTracked = _trackedProcessActivities.ContainsKey(cp.ProcessId);
-                if (alreadyTracked) continue;
+                DesktopActivityEvent? existingTracked = null;
+                lock (_sync) _trackedProcessActivities.TryGetValue(cp.ProcessId, out existingTracked);
+                if (existingTracked is not null)
+                {
+                    if ((now - existingTracked.LastUpdatedAtUtc).TotalSeconds >= 30.0)
+                        TouchActiveTrackedProcessLocked(existingTracked, now);
+                    continue;
+                }
 
                 lock (_sync) _trackedProcessActivities[cp.ProcessId] = classified;
                 var rec = RecordOrUpdateActivity(classified);
@@ -422,10 +427,13 @@ public sealed class DesktopActivityRadarService : IDisposable
 
                         observedIds.Add(proc.Id);
 
-                        lock (_sync)
+                        DesktopActivityEvent? existingProc = null;
+                        lock (_sync) _trackedProcessActivities.TryGetValue(proc.Id, out existingProc);
+                        if (existingProc is not null)
                         {
-                            if (_trackedProcessActivities.ContainsKey(proc.Id))
-                                continue;
+                            if ((now - existingProc.LastUpdatedAtUtc).TotalSeconds >= 30.0)
+                                TouchActiveTrackedProcessLocked(existingProc, now);
+                            continue;
                         }
 
                         DateTimeOffset started = now;
@@ -555,6 +563,20 @@ public sealed class DesktopActivityRadarService : IDisposable
             _trackedDownloadActivities.Clear();
         }
         ActivitiesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void TouchActiveTrackedProcessLocked(DesktopActivityEvent tracked, DateTimeOffset now)
+    {
+        lock (_sync)
+        {
+            var refreshed = tracked with { LastUpdatedAtUtc = now };
+            if (tracked.ProcessId.HasValue)
+                _trackedProcessActivities[tracked.ProcessId.Value] = refreshed;
+
+            int idx = _activities.FindIndex(a => string.Equals(a.ActivityId, tracked.ActivityId, StringComparison.OrdinalIgnoreCase));
+            if (idx >= 0 && _activities[idx].IsActive)
+                _activities[idx] = _activities[idx] with { LastUpdatedAtUtc = now };
+        }
     }
 
     private DesktopActivityEvent? RecordOrUpdateActivity(DesktopActivityEvent candidate)

@@ -476,14 +476,14 @@ public partial class IslandWindow : Window
 
     private void HookEvents()
     {
-        _settingsService.SettingsChanged += (_, s) => Dispatcher.BeginInvoke(() => ApplyThemeAndSettings(s));
-        _stateMachine.StateChanged += (_, st) => Dispatcher.BeginInvoke(() => OnStateChanged(st));
-        _mediaService.MediaUpdated += (_, m) => Dispatcher.BeginInvoke(() => OnMediaUpdated(m));
-        _mediaService.TrackChanged += (_, m) => Dispatcher.BeginInvoke(() => OnTrackChanged(m));
-        _notificationService.ActiveNotificationChanged += (_, n) => Dispatcher.BeginInvoke(() => OnActiveNotificationChanged(n));
-        _liveActivityService.Updated += (_, snap) => Dispatcher.BeginInvoke(() => OnLiveActivityUpdated(snap));
-        _agentRouter.SessionUpdated += (_, s) => Dispatcher.BeginInvoke(() => OnAgentSessionUpdated(s));
-        _agentRouter.PresenceSynchronized += (_, _) => Dispatcher.BeginInvoke(() =>
+        EventHandler<AppSettings> onSettings = (_, s) => Dispatcher.BeginInvoke(() => ApplyThemeAndSettings(s));
+        EventHandler<IslandState> onState = (_, st) => Dispatcher.BeginInvoke(() => OnStateChanged(st));
+        EventHandler<MediaSessionInfo> onMedia = (_, m) => Dispatcher.BeginInvoke(() => OnMediaUpdated(m));
+        EventHandler<MediaSessionInfo> onTrack = (_, m) => Dispatcher.BeginInvoke(() => OnTrackChanged(m));
+        EventHandler<IslandNotification?> onNotif = (_, n) => Dispatcher.BeginInvoke(() => OnActiveNotificationChanged(n));
+        EventHandler<LiveActivitySnapshot> onLive = (_, snap) => Dispatcher.BeginInvoke(() => OnLiveActivityUpdated(snap));
+        EventHandler<AgentSession> onAgentSess = (_, s) => Dispatcher.BeginInvoke(() => OnAgentSessionUpdated(s));
+        EventHandler onPresence = (_, _) => Dispatcher.BeginInvoke(() =>
         {
             _primaryAgentSession = _agentRouter.GetPrimarySession();
             if (_stateMachine.CurrentState == IslandState.AgentActivity)
@@ -491,21 +491,20 @@ public partial class IslandWindow : Window
             else if (_stateMachine.CurrentState == IslandState.ExpandedHub)
                 UpdateExpandedHubSummaries();
         });
-        _intelligence.Downloads.DownloadsChanged += (_, _) => Dispatcher.BeginInvoke(() =>
+        EventHandler onDownloads = (_, _) => Dispatcher.BeginInvoke(() =>
         {
             if (_stateMachine.CurrentState == IslandState.AgentActivity)
                 RenderAgentActivityView();
             else if (_stateMachine.CurrentState == IslandState.ExpandedHub)
                 UpdateExpandedHubSummaries();
         });
-        _agentRouter.NotificationReady += (_, n) => Dispatcher.BeginInvoke(() => OnAgentNotificationReady(n));
-        _calendarService.EventsChanged += (_, _) => Dispatcher.BeginInvoke(async () =>
+        EventHandler<AgentNotification> onAgentNotif = (_, n) => Dispatcher.BeginInvoke(() => OnAgentNotificationReady(n));
+        EventHandler onCalEvents = (_, _) => Dispatcher.BeginInvoke(async () =>
         {
             if (_stateMachine.CurrentState == IslandState.Calendar)
                 await RefreshCalendarAsync();
         });
-
-        _liveActivityService.Completed += (_, label) => Dispatcher.BeginInvoke(() =>
+        EventHandler<string> onLiveComp = (_, label) => Dispatcher.BeginInvoke(() =>
         {
             if (!_settings.NotificationsEnabled) return;
             _notificationService.Enqueue(new IslandNotification
@@ -517,8 +516,7 @@ public partial class IslandWindow : Window
                 Duration = TimeSpan.FromSeconds(Math.Max(_settings.NotificationDurationSeconds, 5))
             });
         });
-
-        _systemMonitorService.PowerStateChanged += (_, p) => Dispatcher.BeginInvoke(() =>
+        EventHandler<(bool PowerOnline, int BatteryPercent, bool IsCharging)> onPower = (_, p) => Dispatcher.BeginInvoke(() =>
         {
             if (!_settings.NotificationsEnabled || _isFullscreenBlocked) return;
             _notificationService.Enqueue(new IslandNotification
@@ -530,8 +528,7 @@ public partial class IslandWindow : Window
                 Duration = TimeSpan.FromSeconds(_settings.NotificationDurationSeconds)
             });
         });
-
-        _systemMonitorService.LowBatteryThresholdCrossed += (_, pct) => Dispatcher.BeginInvoke(() =>
+        EventHandler<int> onLowBatt = (_, pct) => Dispatcher.BeginInvoke(() =>
         {
             if (!_settings.NotificationsEnabled) return;
             _notificationService.Enqueue(new IslandNotification
@@ -543,6 +540,22 @@ public partial class IslandWindow : Window
                 Duration = TimeSpan.FromSeconds(Math.Max(_settings.NotificationDurationSeconds, 5))
             });
         });
+        EventHandler<IntPtr> onFgChanged = (_, hwnd) => Dispatcher.BeginInvoke(() => OnForegroundWindowChanged(hwnd));
+
+        _settingsService.SettingsChanged += onSettings;
+        _stateMachine.StateChanged += onState;
+        _mediaService.MediaUpdated += onMedia;
+        _mediaService.TrackChanged += onTrack;
+        _notificationService.ActiveNotificationChanged += onNotif;
+        _liveActivityService.Updated += onLive;
+        _agentRouter.SessionUpdated += onAgentSess;
+        _agentRouter.PresenceSynchronized += onPresence;
+        _intelligence.Downloads.DownloadsChanged += onDownloads;
+        _agentRouter.NotificationReady += onAgentNotif;
+        _calendarService.EventsChanged += onCalEvents;
+        _liveActivityService.Completed += onLiveComp;
+        _systemMonitorService.PowerStateChanged += onPower;
+        _systemMonitorService.LowBatteryThresholdCrossed += onLowBatt;
 
         SystemEvents.DisplaySettingsChanged += OnSystemDisplayChanged;
         SystemEvents.PowerModeChanged += OnSystemPowerModeChanged;
@@ -552,7 +565,7 @@ public partial class IslandWindow : Window
             _clockTimer.Start();
             if (!_suppressEnvironmentHooks)
             {
-                _foregroundMonitor.ForegroundWindowChanged += (_, hwnd) => Dispatcher.BeginInvoke(() => OnForegroundWindowChanged(hwnd));
+                _foregroundMonitor.ForegroundWindowChanged += onFgChanged;
                 _foregroundMonitor.Start();
                 _gamingModeTimer.Start();
                 _agentPresenceTimer.Start();
@@ -570,6 +583,22 @@ public partial class IslandWindow : Window
 
         Closed += (_, _) =>
         {
+            _settingsService.SettingsChanged -= onSettings;
+            _stateMachine.StateChanged -= onState;
+            _mediaService.MediaUpdated -= onMedia;
+            _mediaService.TrackChanged -= onTrack;
+            _notificationService.ActiveNotificationChanged -= onNotif;
+            _liveActivityService.Updated -= onLive;
+            _agentRouter.SessionUpdated -= onAgentSess;
+            _agentRouter.PresenceSynchronized -= onPresence;
+            _intelligence.Downloads.DownloadsChanged -= onDownloads;
+            _agentRouter.NotificationReady -= onAgentNotif;
+            _calendarService.EventsChanged -= onCalEvents;
+            _liveActivityService.Completed -= onLiveComp;
+            _systemMonitorService.PowerStateChanged -= onPower;
+            _systemMonitorService.LowBatteryThresholdCrossed -= onLowBatt;
+            _foregroundMonitor.ForegroundWindowChanged -= onFgChanged;
+
             if (_ownHwnd != IntPtr.Zero)
             {
                 if (_hotkeyRegistered) NativeMethods.UnregisterHotKey(_ownHwnd, CommandHotKeyId);
@@ -1277,6 +1306,14 @@ public partial class IslandWindow : Window
             state = IslandState.ExpandedHub;
         if (state == IslandState.AgentActivity && !_settings.AgentIntelligenceEnabled)
             state = IslandState.ExpandedHub;
+        if (state == IslandState.MiniTools && IsModuleDisabled("mini-tools"))
+            state = IslandState.ExpandedHub;
+        if (state == IslandState.FileDrop && IsModuleDisabled("file-drop"))
+            state = IslandState.ExpandedHub;
+        if (state == IslandState.ControlCentre && IsModuleDisabled("audio-control") && IsModuleDisabled("network") && IsModuleDisabled("quick-controls"))
+            state = IslandState.ExpandedHub;
+        if (state == IslandState.DailyCompanion && IsModuleDisabled("weather") && IsModuleDisabled("daily-briefing") && IsModuleDisabled("tasks") && IsModuleDisabled("notes") && IsModuleDisabled("clock"))
+            state = IslandState.ExpandedHub;
 
         _interactiveSession = state != IslandState.Compact;
         _isHoverRevealed = state != IslandState.Compact;
@@ -1289,6 +1326,9 @@ public partial class IslandWindow : Window
 
         _stateMachine.TransitionTo(state);
     }
+
+    private bool IsModuleDisabled(string moduleId)
+        => _settings.ModuleEnabledStates.TryGetValue(moduleId, out bool enabled) && !enabled;
 
     public void ToggleFromTray()
     {
@@ -1954,6 +1994,20 @@ public partial class IslandWindow : Window
 
             CompactSecondaryText.Text = _primaryAgentSession.FormattedElapsed;
             CompactSecondaryText.Visibility = Visibility.Visible;
+
+            var agentProg = _primaryAgentSession.ProgressSnapshot;
+            if (agentProg.Percent.HasValue)
+            {
+                CompactProgressTrack.Visibility = Visibility.Visible;
+                double trackWidth = Math.Max(140.0, GetTargetGeometry(IslandState.Compact).Width - 40.0);
+                CompactProgressFill.Width = Math.Clamp(agentProg.Percent.Value / 100.0, 0.04, 1.0) * trackWidth;
+            }
+            else if (_primaryAgentSession.IsActivelyWorking)
+            {
+                // Subtle visible indeterminate activity bar when task is live without exact step count
+                CompactProgressTrack.Visibility = Visibility.Visible;
+                CompactProgressFill.Width = 56.0;
+            }
             return;
         }
 
@@ -2978,10 +3032,10 @@ public partial class IslandWindow : Window
         }
     }
 
-    private void OnSwitchToCompanionClicked(object sender, RoutedEventArgs e) => _stateMachine.TransitionTo(IslandState.DailyCompanion);
-    private void OnSwitchToControlCentreClicked(object sender, RoutedEventArgs e) => _stateMachine.TransitionTo(IslandState.ControlCentre);
-    private void OnSwitchToMiniToolsClicked(object sender, RoutedEventArgs e) => _stateMachine.TransitionTo(IslandState.MiniTools);
-    private void OnSwitchToFileDropClicked(object sender, RoutedEventArgs e) => _stateMachine.TransitionTo(IslandState.FileDrop);
+    private void OnSwitchToCompanionClicked(object sender, RoutedEventArgs e) => SwitchToState(IslandState.DailyCompanion);
+    private void OnSwitchToControlCentreClicked(object sender, RoutedEventArgs e) => SwitchToState(IslandState.ControlCentre);
+    private void OnSwitchToMiniToolsClicked(object sender, RoutedEventArgs e) => SwitchToState(IslandState.MiniTools);
+    private void OnSwitchToFileDropClicked(object sender, RoutedEventArgs e) => SwitchToState(IslandState.FileDrop);
 
     private void PopulateActiveWorkCards(List<AgentSession> items)
     {
@@ -3095,9 +3149,18 @@ public partial class IslandWindow : Window
                 });
             }
 
-            // Row 5: Safe Progress Bar (ProgressSnapshot guarantees Working NEVER renders 100%)
+            // Row 5: Safe Progress Bar (consistent Exact / Determinate / Indeterminate / Completed / Failed modes across all providers)
             var prog = s.ProgressSnapshot;
-            stack.Children.Add(BuildProgressBarElement(prog.Percent, accentBrush, isActive: s.IsActivelyWorking));
+            string modeLabel = prog.ConfidenceMode switch
+            {
+                ProgressConfidenceMode.Exact => "Exact",
+                ProgressConfidenceMode.Completed => "Done",
+                ProgressConfidenceMode.Failed => "Failed",
+                ProgressConfidenceMode.Indeterminate => s.State == AgentActivityState.Generating ? "Generating" : "Working",
+                ProgressConfidenceMode.Unavailable => s.State == AgentActivityState.Composing ? "Composing" : "Idle",
+                _ => "Progress"
+            };
+            stack.Children.Add(BuildProgressBarElement(prog.Percent, accentBrush, isActive: s.IsActivelyWorking, statusModeLabel: modeLabel));
 
             // Row 6: Elapsed + Live Relative Last Event + Expand Details button
             var footer = new Grid { Margin = new Thickness(0, 7, 0, 0) };
@@ -3531,7 +3594,7 @@ public partial class IslandWindow : Window
         }
     }
 
-    private FrameworkElement BuildProgressBarElement(double? percent, Brush accentBrush, bool isActive)
+    private FrameworkElement BuildProgressBarElement(double? percent, Brush accentBrush, bool isActive, string? statusModeLabel = null)
     {
         var row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -3580,37 +3643,76 @@ public partial class IslandWindow : Window
         else
         {
             var barGrid = new Grid();
+            if (isActive)
+            {
+                // Soft visible base tint so track clearly indicates ongoing activity even at edge phase
+                barGrid.Children.Add(new Border
+                {
+                    CornerRadius = new CornerRadius(2),
+                    Background = accentBrush,
+                    Opacity = 0.18
+                });
+            }
+
             var shimmer = new Border
             {
-                Width = 96,
+                Width = 108,
                 Height = 4,
                 CornerRadius = new CornerRadius(2),
                 HorizontalAlignment = HorizontalAlignment.Left,
-                Opacity = isActive ? 0.78 : 0.35,
+                Opacity = isActive ? 0.88 : 0.35,
                 Background = accentBrush
             };
 
             if (isActive && _settings.AnimationsEnabled && !_settings.ReducedMotion)
             {
-                var tx = new TranslateTransform(-96, 0);
+                // Synchronize start phase to wall Stopwatch clock so rapid event redraws NEVER reset the sweep off-screen
+                const double span = 340.0;
+                const double cycleMs = 1500.0;
+                double phaseFraction = (Environment.TickCount64 % (long)cycleMs) / cycleMs;
+                double startX = -16.0 + (phaseFraction * span);
+                var tx = new TranslateTransform(startX, 0);
                 shimmer.RenderTransform = tx;
-                var anim = new System.Windows.Media.Animation.DoubleAnimation(-96, 420, TimeSpan.FromMilliseconds(1550))
+                var anim = new System.Windows.Media.Animation.DoubleAnimation(-16.0, 324.0, TimeSpan.FromMilliseconds(cycleMs))
                 {
+                    BeginTime = TimeSpan.FromMilliseconds(-(phaseFraction * cycleMs)),
                     RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever,
                     EasingFunction = new System.Windows.Media.Animation.SineEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseInOut }
                 };
                 tx.BeginAnimation(TranslateTransform.XProperty, anim);
             }
+            else if (isActive)
+            {
+                shimmer.Width = double.NaN;
+                shimmer.HorizontalAlignment = HorizontalAlignment.Stretch;
+                shimmer.Opacity = 0.55;
+            }
             else
             {
+                shimmer.Width = double.NaN;
                 shimmer.HorizontalAlignment = HorizontalAlignment.Stretch;
-                shimmer.Opacity = 0.25;
+                shimmer.Opacity = 0.22;
             }
 
             barGrid.Children.Add(shimmer);
             track.Child = barGrid;
             Grid.SetColumn(track, 0);
             row.Children.Add(track);
+
+            if (!string.IsNullOrWhiteSpace(statusModeLabel))
+            {
+                var modeLbl = new TextBlock
+                {
+                    Text = statusModeLabel,
+                    FontSize = 10,
+                    FontWeight = FontWeights.Medium,
+                    Foreground = isActive ? accentBrush : (Brush)Application.Current.Resources["Brush.TextMuted"],
+                    Margin = new Thickness(8, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                Grid.SetColumn(modeLbl, 1);
+                row.Children.Add(modeLbl);
+            }
         }
 
         return row;
@@ -3643,7 +3745,7 @@ public partial class IslandWindow : Window
         SelectedAgentPercentText.Text = prog.Percent.HasValue ? $"{prog.Percent.Value:0}%" : "Indeterminate";
         SelectedAgentEtaText.Text = prog.CompletionEstimateText;
         SelectedAgentProgressTrack.Children.Clear();
-        SelectedAgentProgressTrack.Children.Add(BuildProgressBarElement(prog.Percent, GetAgentStateBrush(selected.State), selected.IsActivelyWorking));
+        SelectedAgentProgressTrack.Children.Add(BuildProgressBarElement(prog.Percent, GetAgentStateBrush(selected.State), selected.IsActivelyWorking, prog.ConfidenceMode.ToString()));
 
         SelectedAgentFileText.Text = string.IsNullOrWhiteSpace(selected.ActiveFilePath)
             ? (string.IsNullOrWhiteSpace(selected.WorkingDirectory) ? string.Empty : $"Project path: {selected.WorkingDirectory}")

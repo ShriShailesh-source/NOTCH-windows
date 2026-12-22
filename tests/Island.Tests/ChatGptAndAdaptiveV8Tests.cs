@@ -102,11 +102,14 @@ public sealed class ChatGptAndAdaptiveV8Tests : IDisposable
             new AdaptiveContextSnapshot { Mode = DesktopContextMode.Meeting, Reason = "Teams call" },
             headphonesConnected: true, null, null, LiveActivitySnapshot.Idle));
 
-        // MiniTools math & unit conversions & offline QR
+        // MiniTools math & unit conversions & ISO 18004 QR
         Assert.Equal(64.0, MiniToolsEngine.EvaluateMath("(16 * 8) / 2").Value);
         Assert.Equal(212.0, MiniToolsEngine.ConvertUnit(100, "C", "F").Result, precision: 2);
-        var qr = MiniToolsEngine.BuildOfflineCodeMatrix("https://island.local");
-        Assert.Equal(21, qr.GetLength(0));
+        var qrV1 = MiniToolsEngine.BuildOfflineCodeMatrix("ISLAND");
+        Assert.Equal(21, qrV1.GetLength(0));
+        var qrV2 = MiniToolsEngine.TryGenerateQrMatrix("https://island.local");
+        Assert.True(qrV2.Success);
+        Assert.Equal(25, qrV2.Matrix.GetLength(0));
 
         // FileDrop prevents silent overwrite without confirmation
         var f1 = Path.Combine(_tempDir, "src.txt");
@@ -115,7 +118,7 @@ public sealed class ChatGptAndAdaptiveV8Tests : IDisposable
         File.WriteAllText(f1, "v1");
         File.WriteAllText(Path.Combine(destDir, "src.txt"), "existing");
 
-        var fd = new FileDropService();
+        var fd = new FileDropService(Path.Combine(_tempDir, "fd_test.json"));
         Assert.False(fd.CopyOrMoveFile(f1, destDir, move: false, confirmedOverwrite: false).Success);
         Assert.True(fd.CopyOrMoveFile(f1, destDir, move: false, confirmedOverwrite: true).Success);
     }

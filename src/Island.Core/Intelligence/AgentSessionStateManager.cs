@@ -245,6 +245,9 @@ public sealed class AgentSessionStateManager
             or AgentActivityState.EditingFiles
             or AgentActivityState.RunningCommands
             or AgentActivityState.RunningTests
+            or AgentActivityState.Composing
+            or AgentActivityState.Sending
+            or AgentActivityState.Generating
             or AgentActivityState.WaitingForApproval
             or AgentActivityState.WaitingForUserInput;
 

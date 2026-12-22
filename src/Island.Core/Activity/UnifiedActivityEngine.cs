@@ -199,7 +199,8 @@ public sealed class UnifiedActivityEngine : IDisposable
         {
             foreach (var s in agentSessions)
             {
-                if (!s.HasConfirmedTaskActivity && !s.IsRecentlyCompleted(now) && s.State != AgentActivityState.Failed)
+                bool isComposingBrowser = s.DetectionMethod == AgentDetectionMethod.BrowserUiObserver && s.State == AgentActivityState.Composing;
+                if (!s.HasConfirmedTaskActivity && !isComposingBrowser && !s.IsRecentlyCompleted(now) && s.State != AgentActivityState.Failed)
                     continue;
 
                 var state = s.State switch
@@ -209,6 +210,7 @@ public sealed class UnifiedActivityEngine : IDisposable
                     AgentActivityState.Failed => UnifiedActivityState.Failed,
                     AgentActivityState.Cancelled => UnifiedActivityState.Cancelled,
                     AgentActivityState.Disconnected => UnifiedActivityState.Interrupted,
+                    AgentActivityState.Composing => UnifiedActivityState.Created,
                     AgentActivityState.Unknown or AgentActivityState.Discovered => UnifiedActivityState.Unknown,
                     _ => UnifiedActivityState.Active
                 };
@@ -216,7 +218,7 @@ public sealed class UnifiedActivityEngine : IDisposable
                 var prog = s.ProgressSnapshot;
                 var mode = state == UnifiedActivityState.Completed
                     ? UnifiedProgressMode.Determinate
-                    : (prog.Percent.HasValue ? UnifiedProgressMode.Determinate : UnifiedProgressMode.Indeterminate);
+                    : (prog.Percent.HasValue ? UnifiedProgressMode.Determinate : (isComposingBrowser ? UnifiedProgressMode.Unavailable : UnifiedProgressMode.Indeterminate));
 
                 list.Add(new UnifiedActivityItem
                 {
@@ -232,10 +234,17 @@ public sealed class UnifiedActivityEngine : IDisposable
                     ProgressValue = prog.Percent,
                     EstimatedRemaining = prog.EstimatedRemaining,
                     CompletionEstimateText = prog.CompletionEstimateText,
-                    Priority = state == UnifiedActivityState.Waiting ? 96 : (state == UnifiedActivityState.Failed ? 88 : 82),
+                    Priority = state == UnifiedActivityState.Waiting ? 96 : (state == UnifiedActivityState.Failed ? 88 : (isComposingBrowser ? 72 : 82)),
                     Actions = new[] { "Open" },
                     DetailKey = s.SessionKey,
-                    AggregatedUpdateCount = s.EventCount
+                    AggregatedUpdateCount = s.EventCount,
+                    Accuracy = prog.ConfidenceMode switch
+                    {
+                        ProgressConfidenceMode.Exact or ProgressConfidenceMode.Completed => TelemetryAccuracy.ExactTelemetry,
+                        ProgressConfidenceMode.Determinate => TelemetryAccuracy.EstimatedTelemetry,
+                        ProgressConfidenceMode.Indeterminate => TelemetryAccuracy.Indeterminate,
+                        _ => TelemetryAccuracy.Unavailable
+                    }
                 });
             }
         }

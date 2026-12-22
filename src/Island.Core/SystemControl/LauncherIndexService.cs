@@ -190,6 +190,13 @@ public sealed class LauncherIndexService
         get { lock (_sync) return _lastIndexedUtc; }
     }
 
+    public void RefreshIfStale(ModuleRegistryService modules, string excludedFoldersCsv = "", TimeSpan? maxAge = null)
+    {
+        var age = DateTimeOffset.UtcNow - LastIndexedUtc;
+        if (age >= (maxAge ?? TimeSpan.FromSeconds(30)))
+            RefreshIndex(modules, excludedFoldersCsv);
+    }
+
     private int ScoreEntry(LauncherEntry e, string term)
     {
         int score = 0;

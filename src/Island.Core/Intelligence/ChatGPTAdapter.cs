@@ -36,7 +36,10 @@ public sealed class ChatGPTAdapter : IAgentAdapter
             if (string.IsNullOrWhiteSpace(sessionId))
                 sessionId = isBrowserUi ? "chatgpt-browser-default" : "chatgpt-default";
 
-            string linkedCodexId = AgentJsonHelper.GetString(root, "codex_session_id", "thread_id", "thread-id");
+            // Only treat explicit codex_session_id / linked_codex_session_id as linked Codex sessions (never hijack generic thread_id).
+            string linkedCodexId = isBrowserUi
+                ? string.Empty
+                : AgentJsonHelper.GetString(root, "codex_session_id", "linked_codex_session_id");
             string cwd = AgentJsonHelper.GetString(root, "cwd", "working_directory", "project_dir");
             string project = AgentJsonHelper.GetString(root, "project_name");
             if (string.IsNullOrWhiteSpace(project))

@@ -147,6 +147,16 @@ public sealed record AgentEvent
     public string SessionKey => $"{Agent}:{SessionId}";
 }
 
+public enum ProgressConfidenceMode
+{
+    Unavailable = 0,
+    Indeterminate = 1,
+    Determinate = 2,
+    Exact = 3,
+    Completed = 4,
+    Failed = 5
+}
+
 public sealed record AgentTaskProgress(
     double? Percent,
     bool IsIndeterminate,
@@ -157,7 +167,8 @@ public sealed record AgentTaskProgress(
     IReadOnlyList<string> RemainingMilestones,
     TimeSpan? EstimatedRemaining,
     string CompletionEstimateText,
-    string ProgressSource);
+    string ProgressSource,
+    ProgressConfidenceMode ConfidenceMode = ProgressConfidenceMode.Indeterminate);
 
 public sealed record AgentOverviewCounts(
     int AppsOpenCount,
@@ -249,12 +260,22 @@ public sealed class AgentSession
             double? safePct = State switch
             {
                 AgentActivityState.Completed => 100.0,
-                AgentActivityState.Failed or AgentActivityState.Cancelled or AgentActivityState.Disconnected or AgentActivityState.Discovered or AgentActivityState.Unknown or AgentActivityState.Idle => null,
+                AgentActivityState.Failed or AgentActivityState.Cancelled or AgentActivityState.Disconnected or AgentActivityState.Discovered or AgentActivityState.Unknown or AgentActivityState.Idle or AgentActivityState.Composing => null,
                 _ => ProgressPercent is >= 0.0 and < 100.0 ? ProgressPercent : null
+            };
+            ProgressConfidenceMode conf = State switch
+            {
+                AgentActivityState.Completed => ProgressConfidenceMode.Completed,
+                AgentActivityState.Failed => ProgressConfidenceMode.Failed,
+                AgentActivityState.Cancelled or AgentActivityState.Disconnected or AgentActivityState.Discovered or AgentActivityState.Unknown or AgentActivityState.Idle => ProgressConfidenceMode.Unavailable,
+                _ when safePct.HasValue && CompletedSteps.HasValue && TotalSteps is > 0 => ProgressConfidenceMode.Exact,
+                _ when safePct.HasValue => ProgressConfidenceMode.Determinate,
+                _ when IsActive => ProgressConfidenceMode.Indeterminate,
+                _ => ProgressConfidenceMode.Unavailable
             };
             return new AgentTaskProgress(
                 Percent: safePct,
-                IsIndeterminate: !safePct.HasValue,
+                IsIndeterminate: conf == ProgressConfidenceMode.Indeterminate,
                 CompletedSteps: CompletedSteps,
                 TotalSteps: TotalSteps,
                 CurrentMilestone: string.IsNullOrWhiteSpace(CurrentMilestone) ? CompactStatusText : CurrentMilestone,
@@ -264,7 +285,8 @@ public sealed class AgentSession
                 CompletionEstimateText: safePct.HasValue && !string.IsNullOrWhiteSpace(CompletionEstimateText)
                     ? CompletionEstimateText
                     : (State == AgentActivityState.Completed ? $"Completed {UpdatedUtc.LocalDateTime:HH:mm}" : "Completion time unavailable"),
-                ProgressSource: safePct.HasValue ? ProgressSource : "Indeterminate");
+                ProgressSource: safePct.HasValue ? ProgressSource : conf.ToString(),
+                ConfidenceMode: conf);
         }
     }
 
@@ -611,5 +633,53 @@ internal static class AgentJsonHelper
             || lower.Contains("vitest")
             || lower.Contains("jest")
             || lower.Contains("xunit");
+    }
+
+    public static bool TryExtractStepsArray(
+        JsonElement container,
+        out int? completedSteps,
+        out int? totalSteps,
+        out string activeStepTitle,
+        out List<string> remainingSteps)
+    {
+        completedSteps = null;
+        totalSteps = null;
+        activeStepTitle = string.Empty;
+        remainingSteps = new List<string>();
+
+        if (container.ValueKind != JsonValueKind.Object)
+            return false;
+
+        foreach (var propName in new[] { "steps", "todos", "tasks", "plan" })
+        {
+            if (!container.TryGetProperty(propName, out var arr) || arr.ValueKind != JsonValueKind.Array)
+                continue;
+
+            int done = 0;
+            int total = 0;
+            foreach (var item in arr.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object) continue;
+                string title = GetString(item, "title", "content", "activeForm", "description");
+                string st = GetString(item, "status").ToLowerInvariant();
+                bool doneFlag = GetBool(item, "completed") || st is "done" or "completed" or "skipped";
+                total++;
+                if (doneFlag)
+                    done++;
+                else if (st is "in_progress" or "active" && string.IsNullOrWhiteSpace(activeStepTitle))
+                    activeStepTitle = title;
+                else if (!string.IsNullOrWhiteSpace(title))
+                    remainingSteps.Add(title);
+            }
+
+            if (total > 0)
+            {
+                completedSteps = done >= total ? total - 1 : done;
+                totalSteps = total;
+                return true;
+            }
+        }
+
+        return false;
     }
 }

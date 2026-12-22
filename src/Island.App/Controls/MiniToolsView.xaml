@@ -33,76 +33,69 @@
         <StackPanel x:Name="CalcTab" Grid.Row="2">
             <Border Style="{StaticResource AuroraSurfaceCardStyle}" Padding="14,12">
                 <StackPanel>
-                    <TextBlock Text="EXPRESSION CALCULATOR" Style="{StaticResource Type.MicroSection}" Margin="0,0,0,6" />
+                    <TextBlock Text="EXPRESSION CALCULATOR (+ - * / % ^)" Style="{StaticResource Type.MicroSection}" Margin="0,0,0,6" />
                     <TextBox x:Name="CalcInputBox"
                              Background="{DynamicResource Brush.ControlFill}" Foreground="{DynamicResource Brush.TextPrimary}"
                              BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="1"
                              Padding="10,7" FontSize="14" Text="(128 * 4) + 32" TextChanged="OnCalcChanged" />
                     <Grid Margin="0,12,0,0">
-                        <TextBlock x:Name="CalcResultText" Text="544" Style="{StaticResource Type.DisplayTitle}" FontSize="22" VerticalAlignment="Center" />
-                        <Button HorizontalAlignment="Right" Style="{StaticResource SecondaryGlassButtonStyle}" Padding="10,5" Content="Copy" Click="OnCopyCalcClicked" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="CalcResultText" Text="544" Style="{StaticResource Type.DisplayTitle}" FontSize="22" />
+                            <TextBlock x:Name="CalcStatusText" Text="" Style="{StaticResource Type.Caption}" FontSize="11" Foreground="#F87171" Margin="0,2,0,0" Visibility="Collapsed" />
+                        </StackPanel>
+                        <Button x:Name="CalcCopyBtn" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                Style="{StaticResource SecondaryGlassButtonStyle}" Padding="10,5" Content="Copy" Click="OnCopyCalcClicked" />
                     </Grid>
                 </StackPanel>
             </Border>
         </StackPanel>
 
-        <!-- TAB 2: UNITS & TIMEZONE -->
+        <!-- TAB 2: UNITS & TIME -->
         <StackPanel x:Name="UnitsTab" Grid.Row="2" Visibility="Collapsed">
             <Border Style="{StaticResource AuroraSurfaceCardStyle}" Padding="14,12">
                 <StackPanel>
-                    <TextBlock Text="QUICK UNIT CONVERTER" Style="{StaticResource Type.MicroSection}" Margin="0,0,0,6" />
-                    <Grid Margin="0,0,0,8">
+                    <TextBlock Text="UNIT &amp; TIME CONVERTER" Style="{StaticResource Type.MicroSection}" Margin="0,0,0,6" />
+                    <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="6" />
-                            <ColumnDefinition Width="86" />
-                            <ColumnDefinition Width="6" />
-                            <ColumnDefinition Width="86" />
+                            <ColumnDefinition Width="74" />
+                            <ColumnDefinition Width="4" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="4" />
+                            <ColumnDefinition Width="74" />
                         </Grid.ColumnDefinitions>
                         <TextBox x:Name="UnitValueBox" Grid.Column="0" Background="{DynamicResource Brush.ControlFill}" Foreground="{DynamicResource Brush.TextPrimary}"
                                  BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="1" Padding="8,5" FontSize="13" Text="100" TextChanged="OnUnitInputChanged" />
-                        <ComboBox x:Name="UnitFromCombo" Grid.Column="2" SelectedIndex="0" SelectionChanged="OnUnitComboChanged">
-                            <ComboBoxItem Content="c" />
-                            <ComboBoxItem Content="f" />
-                            <ComboBoxItem Content="km" />
-                            <ComboBoxItem Content="mi" />
-                            <ComboBoxItem Content="kg" />
-                            <ComboBoxItem Content="lb" />
-                            <ComboBoxItem Content="gb" />
-                            <ComboBoxItem Content="mb" />
-                        </ComboBox>
-                        <ComboBox x:Name="UnitToCombo" Grid.Column="4" SelectedIndex="1" SelectionChanged="OnUnitComboChanged">
-                            <ComboBoxItem Content="c" />
-                            <ComboBoxItem Content="f" />
-                            <ComboBoxItem Content="km" />
-                            <ComboBoxItem Content="mi" />
-                            <ComboBoxItem Content="kg" />
-                            <ComboBoxItem Content="lb" />
-                            <ComboBoxItem Content="gb" />
-                            <ComboBoxItem Content="mb" />
-                        </ComboBox>
+                        <ComboBox x:Name="UnitFromCombo" Grid.Column="2" SelectionChanged="OnUnitComboChanged" />
+                        <Button Grid.Column="4" Style="{StaticResource PillTabButtonStyle}" Padding="7,4" Content="⇄" Click="OnSwapUnitsClicked" ToolTip="Swap units" />
+                        <ComboBox x:Name="UnitToCombo" Grid.Column="6" SelectionChanged="OnUnitComboChanged" />
                     </Grid>
-                    <TextBlock x:Name="UnitResultText" Text="212 °F" Style="{StaticResource Type.DisplayTitle}" FontSize="20" />
+                    <TextBlock x:Name="UnitResultText" Text="212 °F" Style="{StaticResource Type.DisplayTitle}" FontSize="20" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
         </StackPanel>
 
-        <!-- TAB 3: OFFLINE CODE MATRIX (QR STYLE) -->
+        <!-- TAB 3: GENUINE ISO 18004 QR CODE -->
         <StackPanel x:Name="QrTab" Grid.Row="2" Visibility="Collapsed">
             <Border Style="{StaticResource AuroraSurfaceCardStyle}" Padding="14,10">
                 <StackPanel>
-                    <TextBlock Text="OFFLINE LOCAL MATRIX GENERATOR" Style="{StaticResource Type.MicroSection}" Margin="0,0,0,6" />
+                    <Grid Margin="0,0,0,6">
+                        <TextBlock Text="ISO/IEC 18004 QR GENERATOR (V1–V6 · ECC-M)" Style="{StaticResource Type.MicroSection}" VerticalAlignment="Center" />
+                        <Button x:Name="QrCopySvgBtn" HorizontalAlignment="Right" Style="{StaticResource PillTabButtonStyle}" Padding="8,2" Content="Copy SVG" Click="OnCopyQrSvgClicked" />
+                    </Grid>
                     <TextBox x:Name="QrInputBox" Background="{DynamicResource Brush.ControlFill}" Foreground="{DynamicResource Brush.TextPrimary}"
                              BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="1" Padding="8,5" FontSize="12"
-                             Text="https://island.local" TextChanged="OnQrChanged" Margin="0,0,0,10" />
-                    <Border Background="White" CornerRadius="10" Padding="8" HorizontalAlignment="Center">
-                        <Canvas x:Name="QrCanvas" Width="126" Height="126" />
+                             Text="https://notch.local" TextChanged="OnQrChanged" Margin="0,0,0,8" />
+                    <TextBlock x:Name="QrStatusText" Text="ISO QR V2 · ECC-M" Style="{StaticResource Type.Caption}" FontSize="10.8" HorizontalAlignment="Center" Margin="0,0,0,6" />
+                    <Border x:Name="QrFrameBorder" Background="White" CornerRadius="8" Padding="12" HorizontalAlignment="Center">
+                        <Canvas x:Name="QrCanvas" Width="132" Height="132" />
                     </Border>
                 </StackPanel>
             </Border>
         </StackPanel>
 
-        <!-- TAB 4: SCREEN COLOR PICKER & CAPTURE -->
+        <!-- TAB 4: LIVE SCREEN COLOR PICKER & CAPTURE -->
         <StackPanel x:Name="ColorTab" Grid.Row="2" Visibility="Collapsed">
             <Border Style="{StaticResource AuroraSurfaceCardStyle}" Padding="14,12">
                 <StackPanel>
@@ -117,14 +110,15 @@
                                 BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="1" />
                         <StackPanel Grid.Column="2" VerticalAlignment="Center">
                             <TextBlock x:Name="ColorHexText" Text="#1C1E26" Style="{StaticResource Type.Headline}" FontSize="15" />
-                            <TextBlock x:Name="ColorRgbText" Text="RGB(28, 30, 38) · Click Pick, point cursor for 1.5s" Style="{StaticResource Type.Caption}" />
+                            <TextBlock x:Name="ColorRgbText" Text="RGB(28, 30, 38) · Click Pick for live 2.2s cursor sample" Style="{StaticResource Type.Caption}" />
                         </StackPanel>
                     </Grid>
-                    <StackPanel Orientation="Horizontal">
-                        <Button Style="{StaticResource SecondaryGlassButtonStyle}" Padding="11,5" Margin="0,0,6,0" Content="Pick Screen Color (1.5s)" Click="OnPickScreenColorClicked" />
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                        <Button x:Name="PickColorBtn" Style="{StaticResource SecondaryGlassButtonStyle}" Padding="11,5" Margin="0,0,6,0" Content="Pick Screen Color" Click="OnPickScreenColorClicked" />
                         <Button Style="{StaticResource PillTabButtonStyle}" Padding="10,5" Margin="0,0,6,0" Content="Copy Hex" Click="OnCopyColorHexClicked" />
                         <Button Style="{StaticResource PillTabButtonStyle}" Padding="10,5" Content="Snipping Capture" Click="OnLaunchSnipClicked" />
                     </StackPanel>
+                    <StackPanel x:Name="RecentColorsPanel" Orientation="Horizontal" />
                 </StackPanel>
             </Border>
         </StackPanel>

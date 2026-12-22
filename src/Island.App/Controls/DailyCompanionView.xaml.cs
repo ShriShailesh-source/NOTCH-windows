@@ -18,8 +18,10 @@ public partial class DailyCompanionView : UserControl
     private LiveActivityService? _liveActivity;
 
     private string? _editingNoteId;
+    private bool _editingNotePinned = true;
     private TaskPriorityLevel _newTaskPriority = TaskPriorityLevel.Normal;
     private readonly Stopwatch _stopwatch = new();
+    private CancellationTokenSource? _weatherCts;
 
     public event EventHandler? BackRequested;
     public event EventHandler? CollapseRequested;
@@ -272,10 +274,13 @@ public partial class DailyCompanionView : UserControl
 
             var btns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             string noteId = n.NoteId;
-            var editBtn = new Button { Style = (Style)Application.Current.Resources["PillTabButtonStyle"], Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(4, 0, 4, 0), Content = "Edit" };
-            editBtn.Click += (_, _) => { _editingNoteId = n.NoteId; NoteBodyBox.Text = n.Body; };
+            var pinBtn = new Button { Style = (Style)Application.Current.Resources["PillTabButtonStyle"], Padding = new Thickness(7, 2, 7, 2), Margin = new Thickness(4, 0, 3, 0), Content = n.IsPinned ? "Unpin" : "Pin" };
+            pinBtn.Click += (_, _) => { _engine.Companion.ToggleNotePin(noteId); RenderNotes(); };
+            var editBtn = new Button { Style = (Style)Application.Current.Resources["PillTabButtonStyle"], Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(0, 0, 4, 0), Content = "Edit" };
+            editBtn.Click += (_, _) => { _editingNoteId = n.NoteId; _editingNotePinned = n.IsPinned; NoteBodyBox.Text = n.Body; };
             var delBtn = new Button { Style = (Style)Application.Current.Resources["GhostIconButtonStyle"], Width = 24, Height = 24, Content = "×" };
             delBtn.Click += (_, _) => { _engine.Companion.DeleteNote(noteId); RenderNotes(); };
+            btns.Children.Add(pinBtn);
             btns.Children.Add(editBtn);
             btns.Children.Add(delBtn);
             Grid.SetColumn(btns, 1);
@@ -316,11 +321,16 @@ public partial class DailyCompanionView : UserControl
             Grid.SetColumn(sp, 0);
             g.Children.Add(sp);
 
-            var doneBtn = new Button { Style = (Style)Application.Current.Resources["PillTabButtonStyle"], Padding = new Thickness(8, 2, 8, 2), Content = "Done" };
+            var remBtns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             string rid = rem.ReminderId;
+            var snoozeBtn = new Button { Style = (Style)Application.Current.Resources["PillTabButtonStyle"], Padding = new Thickness(7, 2, 7, 2), Margin = new Thickness(0, 0, 4, 0), Content = "+10m" };
+            snoozeBtn.Click += (_, _) => { _engine.Companion.SnoozeReminder(rid, TimeSpan.FromMinutes(10)); RenderClocks(_settingsService!.Current); };
+            var doneBtn = new Button { Style = (Style)Application.Current.Resources["PillTabButtonStyle"], Padding = new Thickness(8, 2, 8, 2), Content = "Done" };
             doneBtn.Click += (_, _) => { _engine.Companion.CompleteOrDismissReminder(rid, true); RenderClocks(_settingsService!.Current); };
-            Grid.SetColumn(doneBtn, 1);
-            g.Children.Add(doneBtn);
+            remBtns.Children.Add(snoozeBtn);
+            remBtns.Children.Add(doneBtn);
+            Grid.SetColumn(remBtns, 1);
+            g.Children.Add(remBtns);
 
             card.Child = g;
             RemindersListPanel.Children.Add(card);
@@ -362,13 +372,30 @@ public partial class DailyCompanionView : UserControl
     private async Task RefreshWeatherAsync(bool force = false)
     {
         if (_engine is null || _settingsService is null) return;
-        var s = _settingsService.Current;
-        await _engine.Weather.RefreshAsync(s.WeatherLocationQuery, s.WeatherEnabled, force);
-        await Dispatcher.InvokeAsync(() =>
+        _weatherCts?.Cancel();
+        _weatherCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _weatherCts = cts;
+        try
         {
-            if (BriefingTab.Visibility == Visibility.Visible)
-                RenderBriefing(_settingsService.Current);
-        });
+            var s = _settingsService.Current;
+            await _engine.Weather.RefreshAsync(s.WeatherLocationQuery, s.WeatherEnabled, force, cts.Token);
+            if (!cts.IsCancellationRequested)
+            {
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (BriefingTab.Visibility == Visibility.Visible)
+                        RenderBriefing(_settingsService.Current);
+                });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"Companion weather refresh handled cleanly: {ex.Message}");
+        }
     }
 
     private void OnBackClicked(object sender, RoutedEventArgs e) => BackRequested?.Invoke(this, EventArgs.Empty);
@@ -430,8 +457,9 @@ public partial class DailyCompanionView : UserControl
     private void OnSaveNoteClicked(object sender, RoutedEventArgs e)
     {
         if (_engine is null || string.IsNullOrWhiteSpace(NoteBodyBox.Text)) return;
-        _engine.Companion.UpsertNote(_editingNoteId, "", NoteBodyBox.Text, pinned: true);
+        _engine.Companion.UpsertNote(_editingNoteId, "", NoteBodyBox.Text, pinned: _editingNoteId is null ? true : _editingNotePinned);
         _editingNoteId = null;
+        _editingNotePinned = true;
         NoteBodyBox.Text = string.Empty;
         RenderNotes();
     }
@@ -439,6 +467,7 @@ public partial class DailyCompanionView : UserControl
     private void OnNewNoteClicked(object sender, RoutedEventArgs e)
     {
         _editingNoteId = null;
+        _editingNotePinned = true;
         NoteBodyBox.Text = string.Empty;
     }
 

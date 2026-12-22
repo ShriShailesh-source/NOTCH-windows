@@ -12,6 +12,7 @@ public partial class ControlCentreView : UserControl
     private UnifiedIntelligenceEngine? _engine;
     private SettingsService? _settingsService;
     private bool _suppressEvents;
+    private long _lastAppSliderTickMs;
 
     public event EventHandler? BackRequested;
     public event EventHandler? CollapseRequested;
@@ -122,7 +123,17 @@ public partial class ControlCentreView : UserControl
 
             var s = new Slider { Minimum = 0, Maximum = 100, Value = app.VolumePercent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 8, 0) };
             string sid = app.SessionIdentifier;
-            s.ValueChanged += (_, e) => _engine.Audio.SetAppVolume(sid, (int)e.NewValue);
+            s.ValueChanged += (_, e) =>
+            {
+                long nowMs = Environment.TickCount64;
+                int pct = (int)Math.Round(e.NewValue);
+                if (nowMs - _lastAppSliderTickMs >= 45 || pct <= 0 || pct >= 100)
+                {
+                    _lastAppSliderTickMs = nowMs;
+                    _engine.Audio.SetAppVolume(sid, pct);
+                }
+            };
+            s.PreviewMouseLeftButtonUp += (_, _) => _engine.Audio.SetAppVolume(sid, (int)Math.Round(s.Value));
             Grid.SetColumn(s, 1);
             g.Children.Add(s);
 
@@ -184,7 +195,7 @@ public partial class ControlCentreView : UserControl
             string pid = p.PersonaId;
             btn.Click += (_, _) =>
             {
-                var copy = _settingsService.Current;
+                var copy = _settingsService.Current.Clone();
                 _engine.Personas.ApplyPersonaToSettings(pid, copy);
                 _settingsService.Update(copy);
                 RenderShortcuts();

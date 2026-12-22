@@ -74,6 +74,15 @@ public partial class FileDropView : UserControl
             selBtn.Click += (_, _) => { _selectedPath = pathCopy; Render(); };
             btns.Children.Add(expBtn);
             btns.Children.Add(selBtn);
+            var rmBtn = new Button { Style = (Style)Application.Current.Resources["GhostIconButtonStyle"], Width = 22, Height = 22, Margin = new Thickness(4, 0, 0, 0), Content = "×", ToolTip = "Remove from shelf" };
+            rmBtn.Click += (_, _) =>
+            {
+                _engine.FileDrop.RemoveDroppedPath(pathCopy);
+                if (string.Equals(_selectedPath, pathCopy, StringComparison.OrdinalIgnoreCase))
+                    _selectedPath = null;
+                Render();
+            };
+            btns.Children.Add(rmBtn);
             Grid.SetColumn(btns, 1);
             g.Children.Add(btns);
 
@@ -132,10 +141,10 @@ public partial class FileDropView : UserControl
     private void OnCreateZipClicked(object sender, RoutedEventArgs e)
     {
         if (_engine is null) return;
-        var items = _engine.FileDrop.GetRecent().Where(r => !r.IsDirectory).Select(r => r.FullPath).ToList();
+        var items = _engine.FileDrop.GetRecent().Select(r => r.FullPath).ToList();
         if (items.Count == 0)
         {
-            FileDropStatusText.Text = "Drop at least one file first.";
+            FileDropStatusText.Text = "Drop at least one file or folder first.";
             return;
         }
         var dl = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");

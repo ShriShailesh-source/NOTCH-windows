@@ -187,7 +187,7 @@ public sealed class AgentPresenceService
                 ObservedUtc: nowUtc));
         }
 
-        // 4. ChatGPT UI process: distinguish OpenAI.Codex desktop Electron wrapper from standalone ChatGPT app!
+        // 4. ChatGPT UI process: strictly isolate OpenAI.Codex Desktop wrapper (belongs to OpenAICodex!) from standalone ChatGPT app!
         var chatGptMainWindows = rawProcesses
             .Where(p => p.ProcessName.Equals("ChatGPT", StringComparison.OrdinalIgnoreCase) &&
                         !IsElectronChildHelper(p.CommandLine))
@@ -199,27 +199,30 @@ public sealed class AgentPresenceService
             bool isCodexDesktopHost = cg.ExecutablePath.Contains("OpenAI.Codex", StringComparison.OrdinalIgnoreCase) ||
                                       cg.CommandLine.Contains("OpenAI.Codex", StringComparison.OrdinalIgnoreCase);
 
-            // Note: Show standalone ChatGPT honestly as Desktop Host presence; when wrapped inside OpenAI.Codex
-            // WITHOUT a codex.exe child already added, also expose ChatGPT Desktop Host honestly (never fabricate tasks!).
-            if (isCodexDesktopHost && codexProcs.Any(c => c.ExecutablePath.Contains("OpenAI.Codex", StringComparison.OrdinalIgnoreCase)))
+            if (isCodexDesktopHost)
             {
-                // Still represent standalone ChatGPT Desktop presence clearly as Desktop UI host?
-                // Only add if user explicitly opened standalone ChatGPT OR no codex entry exists; wait: showing
-                // ChatGPT app host explicitly as "ChatGPT (Codex Desktop App)" with IsDesktopHostOnly keeps it transparent!
-                results.Add(new AgentProcessPresence(
-                    InstanceKey: $"ChatGPT:pid-{cg.ProcessId}",
-                    Provider: AgentKind.ChatGPT,
-                    ProviderDisplayName: "ChatGPT",
-                    ProcessId: cg.ProcessId,
-                    ParentProcessId: cg.ParentProcessId,
-                    ProcessName: cg.ProcessName,
-                    ExecutablePath: cg.ExecutablePath,
-                    WorkspacePath: string.Empty,
-                    ProjectName: "Codex Desktop Host UI",
-                    WindowTitle: cg.MainWindowTitle,
-                    StartedUtc: cg.StartedUtc,
-                    ObservedUtc: nowUtc,
-                    IsDesktopHostOnly: true));
+                // OpenAI.Codex\ChatGPT.exe is the Electron host for Codex Desktop, NOT ChatGPT standalone.
+                // If codex.exe from OpenAI.Codex is already tracked above, merge quietly into that host instead of creating duplicate/misattributed ChatGPT entries.
+                bool codexChildAlreadyPresent = codexProcs.Any(c =>
+                    c.ExecutablePath.Contains("OpenAI.Codex", StringComparison.OrdinalIgnoreCase) ||
+                    c.CommandLine.Contains("app-server", StringComparison.OrdinalIgnoreCase));
+                if (!codexChildAlreadyPresent)
+                {
+                    results.Add(new AgentProcessPresence(
+                        InstanceKey: $"OpenAICodex:host-pid-{cg.ProcessId}",
+                        Provider: AgentKind.OpenAICodex,
+                        ProviderDisplayName: "OpenAI Codex",
+                        ProcessId: cg.ProcessId,
+                        ParentProcessId: cg.ParentProcessId,
+                        ProcessName: cg.ProcessName,
+                        ExecutablePath: cg.ExecutablePath,
+                        WorkspacePath: string.Empty,
+                        ProjectName: "Codex Desktop",
+                        WindowTitle: cg.MainWindowTitle,
+                        StartedUtc: cg.StartedUtc,
+                        ObservedUtc: nowUtc,
+                        IsDesktopHostOnly: true));
+                }
             }
             else
             {
@@ -240,11 +243,12 @@ public sealed class AgentPresenceService
             }
         }
 
-        // 4b. Browser windows visibly open on ChatGPT (window title check only — never scrapes memory or tabs)
+        // 4b. Browser windows visibly open on ChatGPT (skip Codex web routes/titles to prevent cross-attribution)
         var chatGptBrowsers = rawProcesses
             .Where(p => p.ProcessName is "chrome" or "msedge" or "brave" or "firefox" &&
                         !string.IsNullOrWhiteSpace(p.MainWindowTitle) &&
-                        p.MainWindowTitle.Contains("ChatGPT", StringComparison.OrdinalIgnoreCase))
+                        p.MainWindowTitle.Contains("ChatGPT", StringComparison.OrdinalIgnoreCase) &&
+                        !p.MainWindowTitle.Contains("Codex", StringComparison.OrdinalIgnoreCase))
             .OrderBy(p => p.StartedUtc)
             .ToList();
 
@@ -350,7 +354,8 @@ public sealed class AgentPresenceService
                 {
                     // Skip background browser renderers with no visible ChatGPT window title (zero WMI overhead!)
                     if (string.IsNullOrWhiteSpace(proc.MainWindowTitle) ||
-                        !proc.MainWindowTitle.Contains("ChatGPT", StringComparison.OrdinalIgnoreCase))
+                        !proc.MainWindowTitle.Contains("ChatGPT", StringComparison.OrdinalIgnoreCase) ||
+                        proc.MainWindowTitle.Contains("Codex", StringComparison.OrdinalIgnoreCase))
                     {
                         proc.Dispose();
                         continue;

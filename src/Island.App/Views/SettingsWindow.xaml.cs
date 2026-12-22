@@ -644,13 +644,21 @@ public partial class SettingsWindow : Window
                 Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
                 Padding = new Thickness(9, 5, 9, 5),
                 Margin = new Thickness(0, 0, 6, 6),
-                Content = "Test Pipe"
+                Content = status.Agent == AgentKind.ChatGPT ? "Test Bridge" : "Test Pipe"
             };
-            testBtn.Click += (_, _) =>
+            testBtn.Click += async (_, _) =>
             {
+                if (status.Agent == AgentKind.ChatGPT && _intelligence is not null)
+                {
+                    var (_, bridgeMsg) = await _intelligence.ChatGptBridge.TestSelfLoopbackAsync();
+                    _lastTestMessages[AgentKind.ChatGPT] = bridgeMsg;
+                    await Dispatcher.InvokeAsync(RefreshIntegrationsPage, System.Windows.Threading.DispatcherPriority.Background);
+                    return;
+                }
+
                 var (_, msg) = _hookInstaller.TestProviderBridge(status.Agent, sendSyntheticPipelineTest: false);
                 _lastTestMessages[status.Agent] = msg;
-                Dispatcher.BeginInvoke(RefreshIntegrationsPage, System.Windows.Threading.DispatcherPriority.Background);
+                await Dispatcher.InvokeAsync(RefreshIntegrationsPage, System.Windows.Threading.DispatcherPriority.Background);
             };
             controlsWrap.Children.Add(testBtn);
 

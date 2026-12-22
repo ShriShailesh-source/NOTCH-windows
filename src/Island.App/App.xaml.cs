@@ -296,6 +296,8 @@ public partial class App : Application
 
         var metrics = _systemMonitorService.Sample(includeThermalProbe: true);
         var upcoming = _calendarService.GetAllLocalEvents();
+        if (_settingsService is not null)
+            _intelligenceEngine.Launcher.RefreshIfStale(_intelligenceEngine.Modules, _settingsService.Current.LauncherExcludedFolders);
 
         _commandCentreWindow = new CommandCentreWindow(
             query => _intelligenceEngine.ExecuteQuickCommand(query, metrics, upcoming),

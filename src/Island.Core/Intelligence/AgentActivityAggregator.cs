@@ -9,7 +9,7 @@ namespace Island.Core.Intelligence;
 /// </summary>
 public static class AgentActivityAggregator
 {
-    private static readonly Regex FractionRegex = new(@"\b(\d+)\s*/\s*(\d+)\s*(?:tests?|steps?|cases?|tasks?|files?)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex FractionRegex = new(@"(?:\b(\d+)\s*(?:/|of)\s*(\d+)\s*(?:tests?|steps?|cases?|tasks?|files?|items?|passed)?\b|\[\s*(\d+)\s*/\s*(\d+)\s*\])", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>
     /// Resets per-turn progress &amp; activity fields cleanly when a new task begins on an existing session
@@ -366,13 +366,15 @@ public static class AgentActivityAggregator
             session.ProgressSource = $"{doneCount}/{totalCount} steps";
         }
 
-        // Compute conservative linear ETA ONLY when real progress > 0 and < 100 with measurable elapsed time
-        if (session.ProgressPercent is > 1.0 and < 100.0)
+        // Compute conservative linear ETA ONLY when real progress > 5% (or >= 1 step done) with >= 5s observed elapsed time
+        bool hasEnoughProgress = session.ProgressPercent is > 5.0 and < 100.0 ||
+                                 (session.CompletedSteps is >= 1 && session.TotalSteps is > 1 && session.ProgressPercent is > 0.0 and < 100.0);
+        if (hasEnoughProgress)
         {
             double elapsedSec = (ev.TimestampUtc - session.TaskStartedUtc).TotalSeconds;
-            if (elapsedSec >= 3.0)
+            if (elapsedSec >= 5.0)
             {
-                double remainingSec = elapsedSec * ((100.0 - session.ProgressPercent.Value) / session.ProgressPercent.Value);
+                double remainingSec = elapsedSec * ((100.0 - session.ProgressPercent!.Value) / session.ProgressPercent.Value);
                 if (remainingSec > 0 && remainingSec < 14400)
                 {
                     var eta = TimeSpan.FromSeconds(remainingSec);
@@ -398,8 +400,10 @@ public static class AgentActivityAggregator
         if (!m.Success)
             return false;
 
-        if (int.TryParse(m.Groups[1].Value, out done) &&
-            int.TryParse(m.Groups[2].Value, out total) &&
+        string gDone = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[3].Value;
+        string gTotal = m.Groups[2].Success ? m.Groups[2].Value : m.Groups[4].Value;
+        if (int.TryParse(gDone, out done) &&
+            int.TryParse(gTotal, out total) &&
             total > 0 &&
             done >= 0 &&
             done <= total)

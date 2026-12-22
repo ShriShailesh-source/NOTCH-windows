@@ -76,6 +76,23 @@ public sealed class CodexAdapter : IAgentAdapter
             var state = MapState(hookEvent, toolName, command, failed, statusField);
             string summary = BuildSummary(state, toolName, filePath, command, message);
 
+            string taskTitle = AgentJsonHelper.SanitizePathOrText(AgentJsonHelper.GetString(root, "task_title", "taskTitle", "task_name"), 72);
+            int? cSteps = AgentJsonHelper.GetNullableInt(root, "completed_steps", "completedSteps");
+            int? tSteps = AgentJsonHelper.GetNullableInt(root, "total_steps", "totalSteps");
+            var remMilestones = AgentJsonHelper.GetStringArray(root, "remaining_milestones", "remainingMilestones");
+            if (!cSteps.HasValue &&
+                (AgentJsonHelper.TryExtractStepsArray(root, out int? arrDone, out int? arrTotal, out string stepTitle, out var arrRem) ||
+                 (root.TryGetProperty("tool_input", out var stepTi) &&
+                  AgentJsonHelper.TryExtractStepsArray(stepTi, out arrDone, out arrTotal, out stepTitle, out arrRem))))
+            {
+                cSteps = arrDone;
+                tSteps = arrTotal;
+                if (string.IsNullOrWhiteSpace(taskTitle) && !string.IsNullOrWhiteSpace(stepTitle))
+                    taskTitle = AgentJsonHelper.SanitizePathOrText(stepTitle, 72);
+                if (remMilestones.Count == 0 && arrRem.Count > 0)
+                    remMilestones = arrRem;
+            }
+
             return new AgentEvent
             {
                 Agent = AgentKind.OpenAICodex,
@@ -97,10 +114,10 @@ public sealed class CodexAdapter : IAgentAdapter
                 TimestampUtc = envelope.ReceivedUtc,
                 IsSimulated = envelope.IsSimulated,
                 ReportedProgressPercent = AgentJsonHelper.GetNullableDouble(root, "progress", "progress_percent", "percentage"),
-                CompletedSteps = AgentJsonHelper.GetNullableInt(root, "completed_steps", "completedSteps"),
-                TotalSteps = AgentJsonHelper.GetNullableInt(root, "total_steps", "totalSteps"),
-                TaskTitle = AgentJsonHelper.SanitizePathOrText(AgentJsonHelper.GetString(root, "task_title", "taskTitle", "task_name"), 72),
-                ReportedRemainingMilestones = AgentJsonHelper.GetStringArray(root, "remaining_milestones", "remainingMilestones")
+                CompletedSteps = cSteps,
+                TotalSteps = tSteps,
+                TaskTitle = taskTitle,
+                ReportedRemainingMilestones = remMilestones
             };
         }
         catch

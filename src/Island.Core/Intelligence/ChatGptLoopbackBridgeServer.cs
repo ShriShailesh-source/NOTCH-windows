@@ -150,6 +150,14 @@ public sealed class ChatGptLoopbackBridgeServer : IDisposable
     {
         try
         {
+            var origin = ctx.Request.Headers["Origin"] ?? string.Empty;
+            if (!IsTrustedOriginOrLoopbackClient(origin, ctx.Request.RemoteEndPoint?.Address))
+            {
+                ctx.Response.StatusCode = 403;
+                ctx.Response.Close();
+                return;
+            }
+
             ApplySafeCors(ctx.Request, ctx.Response);
             if (ctx.Request.HttpMethod == "OPTIONS")
             {
@@ -171,6 +179,16 @@ public sealed class ChatGptLoopbackBridgeServer : IDisposable
 
             if (path.Equals("/api/v1/chatgpt", StringComparison.OrdinalIgnoreCase) && ctx.Request.HttpMethod == "POST")
             {
+                var contentType = ctx.Request.ContentType ?? string.Empty;
+                if (!string.IsNullOrWhiteSpace(contentType) &&
+                    !contentType.Contains("application/json", StringComparison.OrdinalIgnoreCase) &&
+                    !contentType.Contains("text/plain", StringComparison.OrdinalIgnoreCase))
+                {
+                    ctx.Response.StatusCode = 415;
+                    ctx.Response.Close();
+                    return;
+                }
+
                 using var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8, leaveOpen: false);
                 string json = await reader.ReadToEndAsync().ConfigureAwait(false);
                 if (json.Length > 16 * 1024)
@@ -178,6 +196,20 @@ public sealed class ChatGptLoopbackBridgeServer : IDisposable
                     ctx.Response.StatusCode = 413;
                     ctx.Response.Close();
                     return;
+                }
+
+                using (var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(json) ? "{}" : json))
+                {
+                    var host = AgentJsonHelper.GetString(doc.RootElement, "sourceHost");
+                    if (!string.IsNullOrWhiteSpace(host) &&
+                        !host.Equals("chatgpt.com", StringComparison.OrdinalIgnoreCase) &&
+                        !host.Equals("chat.openai.com", StringComparison.OrdinalIgnoreCase) &&
+                        !host.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+                    {
+                        ctx.Response.StatusCode = 403;
+                        ctx.Response.Close();
+                        return;
+                    }
                 }
 
                 InjectJsonPayload(json, isSimulated: false);
@@ -199,13 +231,24 @@ public sealed class ChatGptLoopbackBridgeServer : IDisposable
         }
     }
 
+    public static bool IsTrustedOriginOrLoopbackClient(string? origin, IPAddress? remoteAddress)
+    {
+        if (remoteAddress is not null && !IPAddress.IsLoopback(remoteAddress))
+            return false;
+
+        if (string.IsNullOrWhiteSpace(origin))
+            return true;
+
+        return origin.StartsWith("https://chatgpt.com", StringComparison.OrdinalIgnoreCase) ||
+               origin.StartsWith("https://chat.openai.com", StringComparison.OrdinalIgnoreCase) ||
+               origin.StartsWith("chrome-extension://", StringComparison.OrdinalIgnoreCase) ||
+               origin.StartsWith("moz-extension://", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static void ApplySafeCors(HttpListenerRequest req, HttpListenerResponse res)
     {
         var origin = req.Headers["Origin"] ?? string.Empty;
-        if (origin.StartsWith("https://chatgpt.com", StringComparison.OrdinalIgnoreCase) ||
-            origin.StartsWith("https://chat.openai.com", StringComparison.OrdinalIgnoreCase) ||
-            origin.StartsWith("chrome-extension://", StringComparison.OrdinalIgnoreCase) ||
-            origin.StartsWith("moz-extension://", StringComparison.OrdinalIgnoreCase))
+        if (IsTrustedOriginOrLoopbackClient(origin, req.RemoteEndPoint?.Address) && !string.IsNullOrWhiteSpace(origin))
         {
             res.Headers["Access-Control-Allow-Origin"] = origin;
             res.Headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";

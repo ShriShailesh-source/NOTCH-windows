@@ -33,6 +33,7 @@ public sealed class UnifiedIntelligenceEngine : IDisposable
     private readonly LauncherIndexService _launcher;
     private readonly PersonaAndRecapService _personas;
     private readonly FileDropService _fileDrop;
+    private readonly MiniToolsStateStore _miniToolsState;
     private readonly ChatGptLoopbackBridgeServer _chatGptBridge;
 
     private AppSettings _settings;
@@ -66,7 +67,8 @@ public sealed class UnifiedIntelligenceEngine : IDisposable
         _quickControls = new WindowsQuickControlsService();
         _launcher = new LauncherIndexService();
         _personas = new PersonaAndRecapService(baseDir is null ? null : Path.Combine(baseDir, "personas.json"));
-        _fileDrop = new FileDropService();
+        _fileDrop = new FileDropService(baseDir is null ? null : Path.Combine(baseDir, "filedrop-history.json"));
+        _miniToolsState = new MiniToolsStateStore(baseDir is null ? null : Path.Combine(baseDir, "mini-tools-state.json"));
         _chatGptBridge = new ChatGptLoopbackBridgeServer(_agentRouter, () => _settings);
 
         ApplySettings(settings);
@@ -92,6 +94,7 @@ public sealed class UnifiedIntelligenceEngine : IDisposable
     public LauncherIndexService Launcher => _launcher;
     public PersonaAndRecapService Personas => _personas;
     public FileDropService FileDrop => _fileDrop;
+    public MiniToolsStateStore MiniToolsState => _miniToolsState;
     public ChatGptLoopbackBridgeServer ChatGptBridge => _chatGptBridge;
 
     public bool IsFocusSessionActive => _isFocusActive;

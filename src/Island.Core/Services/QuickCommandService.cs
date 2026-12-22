@@ -320,12 +320,13 @@ public sealed class QuickCommandService
             };
         }
 
-        if (lower.Contains("agent") || lower.Contains("claude") || lower.Contains("codex") || lower.Contains("antigravity"))
+        if (lower.Contains("agent") || lower.Contains("claude") || lower.Contains("codex") || lower.Contains("antigravity") || lower.Contains("chatgpt"))
         {
             var filtered = agentSessions.Where(s =>
                 (!lower.Contains("claude") || s.Agent == AgentKind.ClaudeCode) &&
                 (!lower.Contains("codex") || s.Agent == AgentKind.OpenAICodex) &&
-                (!lower.Contains("antigravity") || s.Agent == AgentKind.Antigravity))
+                (!lower.Contains("antigravity") || s.Agent == AgentKind.Antigravity) &&
+                (!lower.Contains("chatgpt") || s.Agent == AgentKind.ChatGPT))
                 .ToList();
 
             var top = filtered.FirstOrDefault();

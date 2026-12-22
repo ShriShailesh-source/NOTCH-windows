@@ -63,9 +63,10 @@ public class AgentPipelineTests : IDisposable
         Assert.Equal("BetaProj", claude[0].ProjectName);
 
         var chatGpt = classified.Where(p => p.Provider == AgentKind.ChatGPT).ToList();
-        Assert.Equal(2, chatGpt.Count);
-        Assert.Contains(chatGpt, g => g.ProcessId == 4001 && g.ProjectName == "Codex Desktop Host UI" && g.IsDesktopHostOnly);
-        Assert.Contains(chatGpt, g => g.ProcessId == 4003 && g.ProjectName == "ChatGPT" && g.IsDesktopHostOnly);
+        Assert.Single(chatGpt);
+        Assert.Equal(4003, chatGpt[0].ProcessId);
+        Assert.Equal("ChatGPT", chatGpt[0].ProjectName);
+        Assert.True(chatGpt[0].IsDesktopHostOnly);
     }
 
     [Fact]

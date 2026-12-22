@@ -159,8 +159,9 @@ public sealed class AgentEventRouter
 
         lock (_stateManager.SyncRoot)
         {
-            // Cross-provider dedup: avoid displaying ChatGPT coding session twice if already tracked under OpenAI Codex
+            // Deduplicate ONLY explicit Desktop ChatGPT->Codex links; never suppress isolated Browser UI ChatGPT events.
             if (ev.Agent == AgentKind.ChatGPT &&
+                !ev.EventType.StartsWith("browser:", StringComparison.OrdinalIgnoreCase) &&
                 !string.IsNullOrWhiteSpace(ev.LinkedSessionId) &&
                 _stateManager.ContainsSessionLocked($"{AgentKind.OpenAICodex}:{ev.LinkedSessionId}"))
             {
