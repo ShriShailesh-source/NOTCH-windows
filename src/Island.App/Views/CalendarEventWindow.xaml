@@ -1,0 +1,155 @@
+<Window x:Class="Island.App.Views.CalendarEventWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Calendar Event"
+        Width="474"
+        Height="648"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize">
+
+    <Border Margin="18"
+            Background="{DynamicResource Brush.DialogBg}"
+            BorderBrush="{DynamicResource Brush.GlassBorder}"
+            BorderThickness="1"
+            CornerRadius="20">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="28" ShadowDepth="8" Opacity="0.52" Color="#000000" />
+        </Border.Effect>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="56" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="64" />
+            </Grid.RowDefinitions>
+
+            <!-- Draggable Header -->
+            <Border Grid.Row="0" Background="Transparent" MouseLeftButtonDown="OnTitleBarDrag" Padding="24,0,16,0">
+                <Grid>
+                    <TextBlock x:Name="DialogTitleText" Text="New Calendar Event" Style="{StaticResource Type.DisplayTitle}" VerticalAlignment="Center" />
+                    <Button HorizontalAlignment="Right" VerticalAlignment="Center"
+                            Style="{StaticResource GhostIconButtonStyle}" Width="30" Height="30"
+                            Click="OnCancelClicked" ToolTip="Close">
+                        <Path Width="10" Height="10" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.8"
+                              Data="M1,1 L9,9 M9,1 L1,9" />
+                    </Button>
+                </Grid>
+            </Border>
+
+            <!-- Event Form -->
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="24,2,24,8">
+                <StackPanel>
+                    <TextBlock Text="TITLE" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
+                    <TextBox x:Name="TitleBox" Style="{StaticResource AuroraTextBoxStyle}" MaxLength="120" Margin="0,0,0,11" />
+
+                    <Grid Margin="0,0,0,11">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="DATE (YYYY-MM-DD)" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
+                            <TextBox x:Name="DateBox" Style="{StaticResource AuroraTextBoxStyle}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2" VerticalAlignment="Bottom" Margin="0,0,0,6">
+                            <TextBlock Text="ALL DAY" Style="{StaticResource Type.MicroSection}" Margin="0,0,0,7" HorizontalAlignment="Right" />
+                            <CheckBox x:Name="AllDayCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right"
+                                      Checked="OnAllDayChanged" Unchecked="OnAllDayChanged" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid x:Name="TimeRowGrid" Margin="0,0,0,11">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="START (HH:MM)" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
+                            <TextBox x:Name="StartTimeBox" Style="{StaticResource AuroraTextBoxStyle}" Text="09:00" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="END (HH:MM)" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
+                            <TextBox x:Name="EndTimeBox" Style="{StaticResource AuroraTextBoxStyle}" Text="10:00" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,11">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="LOCATION (OPTIONAL)" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
+                            <TextBox x:Name="LocationBox" Style="{StaticResource AuroraTextBoxStyle}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="REMINDER" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
+                            <ComboBox x:Name="ReminderCombo" Height="36">
+                                <ComboBoxItem Content="None" Tag="" />
+                                <ComboBoxItem Content="At start time" Tag="0" />
+                                <ComboBoxItem Content="5 min before" Tag="5" />
+                                <ComboBoxItem Content="15 min before" Tag="15" IsSelected="True" />
+                                <ComboBoxItem Content="30 min before" Tag="30" />
+                                <ComboBoxItem Content="1 hour before" Tag="60" />
+                            </ComboBox>
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock Text="DESCRIPTION (OPTIONAL)" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
+                    <TextBox x:Name="DescriptionBox"
+                             Style="{StaticResource AuroraTextBoxStyle}"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             Height="80"
+                             VerticalContentAlignment="Top" />
+
+                    <!-- Inline Validation Error Banner -->
+                    <Border x:Name="ValidationBanner"
+                            Visibility="Collapsed"
+                            Margin="0,12,0,0"
+                            CornerRadius="10"
+                            Background="#2AE57373"
+                            BorderBrush="#66E57373"
+                            BorderThickness="1"
+                            Padding="12,8">
+                        <TextBlock x:Name="ValidationText" Text="" Style="{StaticResource Type.Caption}" Foreground="#FFFFB4B4" TextWrapping="Wrap" />
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Footer Actions -->
+            <Border Grid.Row="2" BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="0,1,0,0" Padding="24,0">
+                <Grid>
+                    <Button x:Name="DeleteBtn"
+                            Visibility="Collapsed"
+                            Style="{StaticResource SecondaryGlassButtonStyle}"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Center"
+                            Padding="13,7"
+                            Foreground="#FFFF9A9A"
+                            Content="Delete"
+                            Click="OnDeleteClicked" />
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Style="{StaticResource SecondaryGlassButtonStyle}" Content="Cancel" Click="OnCancelClicked" Margin="0,0,10,0" />
+                        <Button x:Name="SaveBtn" Style="{StaticResource PrimaryGlassButtonStyle}" Content="Save Event" Click="OnSaveClicked" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

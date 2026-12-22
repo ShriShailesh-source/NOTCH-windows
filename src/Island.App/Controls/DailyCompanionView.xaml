@@ -1,0 +1,184 @@
+<UserControl x:Class="Island.App.Controls.DailyCompanionView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Width="492" Height="428">
+    <Grid Margin="20,16,20,14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="10" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Grid Grid.Row="0">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26" Margin="0,0,6,0"
+                        Click="OnBackClicked" ToolTip="Hub">
+                    <Path Width="10" Height="10" Stretch="Uniform"
+                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          Data="M15,18L9,12L15,6V18Z" />
+                </Button>
+                <TextBlock Text="Companion" Style="{StaticResource Type.DisplayTitle}" FontSize="15" VerticalAlignment="Center" />
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button x:Name="TabBriefingBtn" Style="{StaticResource PillTabButtonStyle}" Padding="9,4" Margin="0,0,3,0" Content="Briefing" Click="OnTabBriefingClicked" />
+                <Button x:Name="TabTasksBtn" Style="{StaticResource PillTabButtonStyle}" Padding="9,4" Margin="0,0,3,0" Content="Tasks" Click="OnTabTasksClicked" />
+                <Button x:Name="TabNotesBtn" Style="{StaticResource PillTabButtonStyle}" Padding="9,4" Margin="0,0,3,0" Content="Notes" Click="OnTabNotesClicked" />
+                <Button x:Name="TabClocksBtn" Style="{StaticResource PillTabButtonStyle}" Padding="9,4" Margin="0,0,4,0" Content="Clocks" Click="OnTabClocksClicked" />
+                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26" Click="OnCollapseClicked" ToolTip="Collapse">
+                    <Path Width="10" Height="10" Stretch="Uniform"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.8" Data="M1,7 L5,3 L9,7" />
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- TAB 1: BRIEFING & WEATHER -->
+        <ScrollViewer x:Name="BriefingTab" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+                <Border Style="{StaticResource AuroraSurfaceCardStyle}" Padding="13,10" Margin="0,0,0,8">
+                    <Grid>
+                        <StackPanel>
+                            <TextBlock x:Name="BriefingGreetingText" Text="Good morning" Style="{StaticResource Type.Headline}" FontSize="14.5" />
+                            <TextBlock x:Name="BriefingDateText" Text="Monday, December 21" Style="{StaticResource Type.Caption}" Margin="0,1,0,0" />
+                        </StackPanel>
+                        <Button HorizontalAlignment="Right" VerticalAlignment="Center"
+                                Style="{StaticResource PillTabButtonStyle}" Padding="9,4" Content="Dismiss today"
+                                Click="OnDismissBriefingClicked" />
+                    </Grid>
+                </Border>
+
+                <!-- Weather Card (Manual city configuration + Open-Meteo real status) -->
+                <Border Style="{StaticResource AuroraSurfaceCardStyle}" Padding="13,10" Margin="0,0,0,8">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="6" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="4" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="WeatherCityBox" Grid.Column="0"
+                                     Background="{DynamicResource Brush.ControlFill}" Foreground="{DynamicResource Brush.TextPrimary}"
+                                     BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="1"
+                                     Padding="8,4" FontSize="12" ToolTip="City name (e.g. Bengaluru, London, Seattle)" />
+                            <Button Grid.Column="2" Style="{StaticResource PillTabButtonStyle}" Padding="10,4" Content="Update" Click="OnUpdateWeatherClicked" />
+                            <Button x:Name="WeatherUnitBtn" Grid.Column="4" Style="{StaticResource PillTabButtonStyle}" Padding="8,4" Content="°C" Click="OnToggleWeatherUnitClicked" />
+                        </Grid>
+
+                        <Grid>
+                            <StackPanel>
+                                <TextBlock x:Name="WeatherPrimaryText" Text="--" Style="{StaticResource Type.DisplayTitle}" FontSize="19" />
+                                <TextBlock x:Name="WeatherDetailText" Text="Set a city above to fetch weather" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <TextBlock x:Name="WeatherMetaRightText" Text="" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                       Style="{StaticResource Type.Caption}" Foreground="{DynamicResource Brush.AccentSecondary}" TextAlignment="Right" />
+                        </Grid>
+                        <StackPanel x:Name="WeatherForecastStrip" Orientation="Horizontal" Margin="0,8,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="TODAY AT A GLANCE" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
+                <StackPanel x:Name="BriefingOverviewList" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- TAB 2: TASKS -->
+        <Grid x:Name="TasksTab" Grid.Row="2" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="8" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Grid Grid.Row="0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="6" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="4" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="TaskInputBox" Grid.Column="0"
+                         Background="{DynamicResource Brush.ControlFill}" Foreground="{DynamicResource Brush.TextPrimary}"
+                         BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="1" Padding="9,5" FontSize="12"
+                         KeyDown="OnTaskInputKeyDown" />
+                <Button x:Name="TaskPriorityBtn" Grid.Column="2" Style="{StaticResource PillTabButtonStyle}" Padding="9,5" Content="Normal" Click="OnCycleTaskPriorityClicked" />
+                <Button Grid.Column="4" Style="{StaticResource SecondaryGlassButtonStyle}" Padding="11,5" Content="+ Add" Click="OnAddTaskClicked" />
+            </Grid>
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="TasksListPanel" />
+            </ScrollViewer>
+        </Grid>
+
+        <!-- TAB 3: QUICK NOTES -->
+        <Grid x:Name="NotesTab" Grid.Row="2" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="8" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Border Grid.Row="0" Style="{StaticResource AuroraSurfaceCardStyle}" Padding="10,8">
+                <StackPanel>
+                    <TextBox x:Name="NoteBodyBox"
+                             Background="{DynamicResource Brush.ControlFill}" Foreground="{DynamicResource Brush.TextPrimary}"
+                             BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="1"
+                             Padding="8,5" FontSize="12" AcceptsReturn="True" Height="52" TextWrapping="Wrap"
+                             ToolTip="Quick capture note (first line becomes title)" />
+                    <Grid Margin="0,6,0,0">
+                        <TextBox x:Name="NoteSearchBox" Width="210" HorizontalAlignment="Left"
+                                 Background="{DynamicResource Brush.ControlFill}" Foreground="{DynamicResource Brush.TextPrimary}"
+                                 BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="1" Padding="7,3" FontSize="11.5"
+                                 TextChanged="OnNoteSearchChanged" ToolTip="Filter notes" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource PillTabButtonStyle}" Padding="9,4" Margin="0,0,4,0" Content="New" Click="OnNewNoteClicked" />
+                            <Button Style="{StaticResource SecondaryGlassButtonStyle}" Padding="10,4" Content="Save &amp; Pin" Click="OnSaveNoteClicked" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="NotesListPanel" />
+            </ScrollViewer>
+        </Grid>
+
+        <!-- TAB 4: CLOCKS, STOPWATCH & REMINDERS -->
+        <ScrollViewer x:Name="ClocksTab" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <Border Style="{StaticResource AuroraSurfaceCardStyle}" Padding="13,10" Margin="0,0,0,8">
+                    <Grid>
+                        <StackPanel>
+                            <TextBlock x:Name="LocalClockText" Text="12:00:00" Style="{StaticResource Type.DisplayTitle}" FontSize="20" />
+                            <TextBlock x:Name="StopwatchText" Text="Stopwatch: 00:00.0" Style="{StaticResource Type.Caption}" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button x:Name="StopwatchToggleBtn" Style="{StaticResource PillTabButtonStyle}" Padding="10,5" Margin="0,0,4,0" Content="Start" Click="OnStopwatchToggleClicked" />
+                            <Button Style="{StaticResource PillTabButtonStyle}" Padding="9,5" Content="Reset" Click="OnStopwatchResetClicked" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <TextBlock Text="WORLD CLOCKS" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
+                <StackPanel x:Name="WorldClocksPanel" Margin="0,0,0,10" />
+
+                <TextBlock Text="QUICK REMINDER" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="6" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="4" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="ReminderInputBox" Grid.Column="0"
+                             Background="{DynamicResource Brush.ControlFill}" Foreground="{DynamicResource Brush.TextPrimary}"
+                             BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="1" Padding="8,5" FontSize="12" />
+                    <Button Grid.Column="2" Style="{StaticResource PillTabButtonStyle}" Padding="9,5" Content="+15m" Click="OnAddReminder15Clicked" />
+                    <Button Grid.Column="4" Style="{StaticResource PillTabButtonStyle}" Padding="9,5" Content="+1h" Click="OnAddReminder60Clicked" />
+                </Grid>
+                <StackPanel x:Name="RemindersListPanel" />
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

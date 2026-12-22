@@ -1,0 +1,799 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using Island.Core.Intelligence;
+using Island.Core.Models;
+using Island.Core.Services;
+
+namespace Island.App.Views;
+
+public partial class SettingsWindow : Window
+{
+    private readonly SettingsService _settingsService;
+    private readonly StartupService _startupService;
+    private readonly DisplayMonitorService _monitorService;
+    private readonly AgentHookInstallerService _hookInstaller;
+    private readonly AgentHistoryService _agentHistoryService;
+    private readonly AgentEventRouter? _agentRouter;
+    private readonly AgentPresenceService _presenceService;
+    private readonly NamedPipeAgentBridgeServer? _pipeServer;
+    private readonly UnifiedIntelligenceEngine? _intelligence;
+    private readonly Dictionary<AgentKind, string> _lastTestMessages = new();
+    private bool _isLoading;
+
+    public event EventHandler? OpenWallpapersRequested;
+    public event EventHandler? PreviewNotificationRequested;
+    public event EventHandler? ClearDesktopMemoryRequested;
+    public event EventHandler? LaunchOnboardingRequested;
+
+    public SettingsWindow(
+        SettingsService settingsService,
+        StartupService startupService,
+        DisplayMonitorService monitorService,
+        AgentHookInstallerService hookInstaller,
+        AgentHistoryService agentHistoryService,
+        AgentEventRouter? agentRouter = null,
+        AgentPresenceService? presenceService = null,
+        NamedPipeAgentBridgeServer? pipeServer = null,
+        UnifiedIntelligenceEngine? intelligence = null)
+    {
+        _isLoading = true;
+        InitializeComponent();
+        _settingsService = settingsService;
+        _startupService = startupService;
+        _monitorService = monitorService;
+        _hookInstaller = hookInstaller;
+        _agentHistoryService = agentHistoryService;
+        _agentRouter = agentRouter;
+        _presenceService = presenceService ?? new AgentPresenceService();
+        _pipeServer = pipeServer;
+        _intelligence = intelligence;
+
+        LoadControlsFromSettings(_settingsService.Current);
+        RefreshIntegrationsPage();
+    }
+
+    private void LoadControlsFromSettings(AppSettings s)
+    {
+        _isLoading = true;
+        try
+        {
+            StartWithWindowsCheck.IsChecked = s.StartWithWindows || _startupService.IsEnabled();
+            SelectComboByTag(VisibilityModeCombo, s.VisibilityMode.ToString());
+            PinIslandCheck.IsChecked = s.IsPinned || s.VisibilityMode == IslandVisibilityMode.AlwaysVisible;
+            PersistPinCheck.IsChecked = s.PersistPinState;
+
+            HoverActivationCheck.IsChecked = s.HoverActivationEnabled;
+            SelectComboByTag(HoverSensitivityCombo, s.HoverSensitivity.ToString());
+            HoverCollapseDelaySlider.Value = s.HoverCollapseDelayMs;
+            HoverZoneWidthSlider.Value = s.HoverZoneWidthPx;
+            HoverZoneHeightSlider.Value = s.HoverZoneHeightPx;
+            HoverHighlightCheck.IsChecked = s.HoverHighlightEnabled;
+
+            HideFullscreenCheck.IsChecked = s.HideInFullscreen;
+            HideGamesCheck.IsChecked = s.HideInGames;
+            RestoreFullscreenCheck.IsChecked = s.RestoreAfterFullscreen;
+            ClickToExpandCheck.IsChecked = s.ClickToExpandEnabled;
+            AutoCollapseCheck.IsChecked = s.AutoCollapseOnOutsideClick;
+            Clock24Check.IsChecked = s.Use24HourClock;
+            ShowDateCheck.IsChecked = s.ShowDateInCompact;
+
+            var monitors = _monitorService.GetMonitors();
+            DisplayCombo.Items.Clear();
+            var primaryOption = new ComboBoxItem { Content = "Primary Display (Auto)", Tag = string.Empty };
+            DisplayCombo.Items.Add(primaryOption);
+
+            ComboBoxItem selectedMonItem = primaryOption;
+            foreach (var mon in monitors)
+            {
+                var item = new ComboBoxItem { Content = mon.DisplayLabel, Tag = mon.DeviceName };
+                DisplayCombo.Items.Add(item);
+                if (!string.IsNullOrWhiteSpace(s.SelectedMonitorDeviceName) &&
+                    string.Equals(mon.DeviceName, s.SelectedMonitorDeviceName, StringComparison.OrdinalIgnoreCase))
+                {
+                    selectedMonItem = item;
+                }
+            }
+            DisplayCombo.SelectedItem = selectedMonItem;
+
+            SelectComboByTag(ThemeCombo, s.Theme.ToString());
+            SelectComboByTag(AccentCombo, s.Accent.ToString());
+            SelectComboByTag(AnchorCombo, s.PositionAnchor.ToString());
+            SelectComboByTag(PositionPresetCombo, s.PositionPreset.ToString());
+
+            WidthSlider.Value = s.CompactWidth;
+            HeightSlider.Value = s.CompactHeight;
+            TopMarginSlider.Value = s.TopMarginPx;
+            OffsetSlider.Value = s.HorizontalOffsetPx;
+            OpacitySlider.Value = s.Opacity;
+
+            AnimationsCheck.IsChecked = s.AnimationsEnabled;
+            ReducedMotionCheck.IsChecked = s.ReducedMotion;
+            AnimSpeedSlider.Value = s.AnimationSpeed;
+
+            MediaCheck.IsChecked = s.MediaIntegrationEnabled;
+            CalendarCheck.IsChecked = s.CalendarEnabled;
+            SystemCheck.IsChecked = s.SystemMonitorEnabled;
+            NotificationsCheck.IsChecked = s.NotificationsEnabled;
+            WinNotifBridgeCheck.IsChecked = s.WindowsNotificationsBridgeEnabled;
+            NotifDurationSlider.Value = s.NotificationDurationSeconds;
+
+            AgentIntelCheck.IsChecked = s.AgentIntelligenceEnabled;
+            AgentNotifyApprovalCheck.IsChecked = s.AgentNotifyOnApproval;
+            AgentNotifyCompletionCheck.IsChecked = s.AgentNotifyOnCompletion;
+            AgentNotifyTestsCheck.IsChecked = s.AgentNotifyOnTests;
+            AgentNotifyStartCheck.IsChecked = s.AgentNotifyOnStart;
+            AgentNotifyEditCheck.IsChecked = s.AgentNotifyOnFileEdit;
+            AgentRetentionSlider.Value = s.AgentHistoryRetentionDays;
+
+            ClipboardMonitorCheck.IsChecked = s.ClipboardMonitoringEnabled;
+            ActivityRadarCheck.IsChecked = s.ActivityRadarEnabled;
+            AdaptiveContextCheck.IsChecked = s.AdaptiveContextEnabled;
+            DesktopMemoryCheck.IsChecked = s.DesktopMemoryEnabled;
+            MemoryExcludedFoldersBox.Text = s.DesktopMemoryExcludedFolders;
+            WeatherCheck.IsChecked = s.WeatherEnabled;
+            SettingsWeatherCityBox.Text = s.WeatherLocationQuery;
+            SelectComboByTag(PersonaCombo, s.ActivePersonaId);
+
+            UpdateSliderReadouts();
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void OnNavCategoryChecked(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded) return;
+
+        PageAppearance.Visibility = NavAppearance.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageBehaviour.Visibility = NavBehaviour.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageAnimations.Visibility = NavAnimations.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageWidgets.Visibility = NavWidgets.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageIntegrations.Visibility = NavIntegrations.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PagePrivacy.Visibility = NavPrivacy.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+
+        if (NavIntegrations.IsChecked == true)
+            RefreshIntegrationsPage();
+
+        CategoryHeaderText.Text = sender switch
+        {
+            _ when ReferenceEquals(sender, NavBehaviour) => "Behaviour",
+            _ when ReferenceEquals(sender, NavAnimations) => "Animations",
+            _ when ReferenceEquals(sender, NavWidgets) => "Widgets",
+            _ when ReferenceEquals(sender, NavIntegrations) => "Integrations",
+            _ when ReferenceEquals(sender, NavPrivacy) => "Privacy",
+            _ => "Appearance"
+        };
+    }
+
+    private static void SelectComboByTag(ComboBox combo, string tag)
+    {
+        foreach (ComboBoxItem item in combo.Items)
+        {
+            if (string.Equals(item.Tag?.ToString(), tag, StringComparison.Ordinal))
+            {
+                combo.SelectedItem = item;
+                return;
+            }
+        }
+        if (combo.Items.Count > 0)
+            combo.SelectedIndex = 0;
+    }
+
+    private void UpdateSliderReadouts()
+    {
+        WidthValueText.Text = $"{WidthSlider.Value:0}";
+        HeightValueText.Text = $"{HeightSlider.Value:0}";
+        TopMarginValueText.Text = $"{TopMarginSlider.Value:0}";
+        OffsetValueText.Text = $"{OffsetSlider.Value:0}";
+        OpacityValueText.Text = $"{OpacitySlider.Value * 100:0}%";
+        HoverCollapseDelayText.Text = $"{HoverCollapseDelaySlider.Value:0}ms";
+        HoverZoneWidthText.Text = $"{HoverZoneWidthSlider.Value:0}px";
+        HoverZoneHeightText.Text = $"{HoverZoneHeightSlider.Value:0}px";
+        AnimSpeedValueText.Text = $"{AnimSpeedSlider.Value:0.0}x";
+        NotifDurationValueText.Text = $"{NotifDurationSlider.Value:0}s";
+        AgentRetentionText.Text = $"{AgentRetentionSlider.Value:0}d";
+    }
+
+    private void OnPositionPresetChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoading || !IsInitialized) return;
+        var preset = Enum.TryParse<IslandPositionPreset>(
+            (PositionPresetCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString(),
+            out var p) ? p : IslandPositionPreset.Standard;
+
+        if (preset != IslandPositionPreset.Custom)
+        {
+            _isLoading = true;
+            TopMarginSlider.Value = VisibilityPolicyService.GetDefaultTopMarginForPreset(preset, (int)TopMarginSlider.Value);
+            _isLoading = false;
+        }
+        PersistFromControls();
+    }
+
+    private void OnTopMarginSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_isLoading || !IsInitialized) return;
+        _isLoading = true;
+        int val = (int)TopMarginSlider.Value;
+        var inferred = val switch
+        {
+            2 => IslandPositionPreset.TopEdge,
+            10 => IslandPositionPreset.Standard,
+            44 => IslandPositionPreset.BelowTabs,
+            _ => IslandPositionPreset.Custom
+        };
+        SelectComboByTag(PositionPresetCombo, inferred.ToString());
+        _isLoading = false;
+        PersistFromControls();
+    }
+
+    private void PersistFromControls()
+    {
+        if (_isLoading || !IsInitialized) return;
+        UpdateSliderReadouts();
+
+        bool startWithWin = StartWithWindowsCheck.IsChecked == true;
+        _startupService.SetEnabled(startWithWin);
+
+        var visibilityMode = Enum.TryParse<IslandVisibilityMode>(
+            (VisibilityModeCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString(),
+            out var vm) ? vm : IslandVisibilityMode.Automatic;
+
+        var hoverSens = Enum.TryParse<HoverSensitivity>(
+            (HoverSensitivityCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString(),
+            out var hs) ? hs : HoverSensitivity.Balanced;
+
+        var selectedTheme = Enum.TryParse<IslandThemeId>(
+            (ThemeCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString(),
+            out var t) ? t : IslandThemeId.ObsidianGlass;
+
+        var selectedAccent = Enum.TryParse<IslandAccentId>(
+            (AccentCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString(),
+            out var ac) ? ac : IslandAccentId.Silver;
+
+        var selectedAnchor = Enum.TryParse<IslandPositionAnchor>(
+            (AnchorCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString(),
+            out var a) ? a : IslandPositionAnchor.TopCenter;
+
+        var posPreset = Enum.TryParse<IslandPositionPreset>(
+            (PositionPresetCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString(),
+            out var pp) ? pp : IslandPositionPreset.Standard;
+
+        var monitorTag = (DisplayCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? string.Empty;
+        bool isPinned = PinIslandCheck.IsChecked == true || visibilityMode == IslandVisibilityMode.AlwaysVisible;
+
+        var updated = _settingsService.Current.Clone();
+        updated.StartWithWindows = startWithWin;
+        updated.VisibilityMode = visibilityMode;
+        updated.IsPinned = isPinned;
+        updated.PersistPinState = PersistPinCheck.IsChecked == true;
+        updated.AlwaysOnTop = visibilityMode == IslandVisibilityMode.AlwaysVisible || isPinned;
+        updated.HoverActivationEnabled = HoverActivationCheck.IsChecked == true;
+        updated.HoverSensitivity = hoverSens;
+        updated.HoverCollapseDelayMs = (int)HoverCollapseDelaySlider.Value;
+        updated.HoverZoneWidthPx = (int)HoverZoneWidthSlider.Value;
+        updated.HoverZoneHeightPx = (int)HoverZoneHeightSlider.Value;
+        updated.HoverHighlightEnabled = HoverHighlightCheck.IsChecked == true;
+        updated.HideInFullscreen = HideFullscreenCheck.IsChecked == true;
+        updated.HideInGames = HideGamesCheck.IsChecked == true;
+        updated.RestoreAfterFullscreen = RestoreFullscreenCheck.IsChecked == true;
+        updated.GamingModeEnabled = HideGamesCheck.IsChecked == true || HideFullscreenCheck.IsChecked == true;
+        updated.ClickToExpandEnabled = ClickToExpandCheck.IsChecked == true;
+        updated.AutoCollapseOnOutsideClick = AutoCollapseCheck.IsChecked == true;
+        updated.SelectedMonitorDeviceName = monitorTag;
+        updated.Theme = selectedTheme;
+        updated.Accent = selectedAccent;
+        updated.PositionAnchor = selectedAnchor;
+        updated.PositionPreset = posPreset;
+        updated.CompactWidth = WidthSlider.Value;
+        updated.CompactHeight = HeightSlider.Value;
+        updated.TopMarginPx = (int)TopMarginSlider.Value;
+        updated.HorizontalOffsetPx = (int)OffsetSlider.Value;
+        updated.Use24HourClock = Clock24Check.IsChecked == true;
+        updated.ShowDateInCompact = ShowDateCheck.IsChecked == true;
+        updated.Opacity = OpacitySlider.Value;
+        updated.AnimationsEnabled = AnimationsCheck.IsChecked == true;
+        updated.ReducedMotion = ReducedMotionCheck.IsChecked == true;
+        updated.AnimationSpeed = AnimSpeedSlider.Value;
+        updated.MediaIntegrationEnabled = MediaCheck.IsChecked == true;
+        updated.CalendarEnabled = CalendarCheck.IsChecked == true;
+        updated.SystemMonitorEnabled = SystemCheck.IsChecked == true;
+        updated.NotificationsEnabled = NotificationsCheck.IsChecked == true;
+        updated.WindowsNotificationsBridgeEnabled = WinNotifBridgeCheck.IsChecked == true;
+        updated.NotificationDurationSeconds = (int)NotifDurationSlider.Value;
+        updated.AgentIntelligenceEnabled = AgentIntelCheck.IsChecked == true;
+        updated.AgentNotifyOnApproval = AgentNotifyApprovalCheck.IsChecked == true;
+        updated.AgentNotifyOnCompletion = AgentNotifyCompletionCheck.IsChecked == true;
+        updated.AgentNotifyOnTests = AgentNotifyTestsCheck.IsChecked == true;
+        updated.AgentNotifyOnStart = AgentNotifyStartCheck.IsChecked == true;
+        updated.AgentNotifyOnFileEdit = AgentNotifyEditCheck.IsChecked == true;
+        updated.AgentHistoryRetentionDays = (int)AgentRetentionSlider.Value;
+        updated.ClipboardMonitoringEnabled = ClipboardMonitorCheck.IsChecked == true;
+        updated.ActivityRadarEnabled = ActivityRadarCheck.IsChecked == true;
+        updated.AdaptiveContextEnabled = AdaptiveContextCheck.IsChecked == true;
+        updated.DesktopMemoryEnabled = DesktopMemoryCheck.IsChecked == true;
+        updated.DesktopMemoryExcludedFolders = MemoryExcludedFoldersBox.Text ?? string.Empty;
+        updated.WeatherEnabled = WeatherCheck.IsChecked == true;
+        updated.WeatherLocationQuery = SettingsWeatherCityBox.Text?.Trim() ?? string.Empty;
+
+        _settingsService.Update(updated);
+    }
+
+    private void OnPersonaSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoading || _intelligence is null) return;
+        if (PersonaCombo.SelectedItem is ComboBoxItem cbi && cbi.Tag is string pid)
+        {
+            var copy = _settingsService.Current.Clone();
+            _intelligence.Personas.ApplyPersonaToSettings(pid, copy);
+            _settingsService.Update(copy);
+            LoadControlsFromSettings(copy);
+        }
+    }
+
+    private void OnLaunchOnboardingClicked(object sender, RoutedEventArgs e)
+        => LaunchOnboardingRequested?.Invoke(this, EventArgs.Empty);
+
+    private void OnExportDataClicked(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string dl = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            string outPath = System.IO.Path.Combine(dl, $"ISLAND-Export-{DateTime.Now:yyyyMMdd-HHmm}.json");
+            var payload = new
+            {
+                ExportedUtc = DateTimeOffset.UtcNow,
+                Settings = _settingsService.Current,
+                Tasks = _intelligence?.Companion.QueryTasks(includeCompleted: true),
+                Notes = _intelligence?.Companion.QueryNotes(),
+                Reminders = _intelligence?.Companion.GetReminders(includeCompleted: true)
+            };
+            var json = System.Text.Json.JsonSerializer.Serialize(payload, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            System.IO.File.WriteAllText(outPath, json);
+            MessageBox.Show($"Exported local ISLAND data to:\n{outPath}", "ISLAND Privacy Export", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Export failed: {ex.Message}", "ISLAND Export", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void OnAnySettingChanged(object sender, RoutedEventArgs e) => PersistFromControls();
+    private void OnTextSettingChanged(object sender, TextChangedEventArgs e) => PersistFromControls();
+    private void OnClearDesktopMemoryClicked(object sender, RoutedEventArgs e)
+        => ClearDesktopMemoryRequested?.Invoke(this, EventArgs.Empty);
+    private void OnComboSelectionChanged(object sender, SelectionChangedEventArgs e) => PersistFromControls();
+    private void OnSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e) => PersistFromControls();
+
+    private void OnResetClicked(object sender, RoutedEventArgs e)
+    {
+        _startupService.SetEnabled(false);
+        var defaults = _settingsService.ResetToDefaults();
+        LoadControlsFromSettings(defaults);
+    }
+
+    private void OnWallpapersClicked(object sender, RoutedEventArgs e)
+        => OpenWallpapersRequested?.Invoke(this, EventArgs.Empty);
+
+    private void OnPreviewNotificationClicked(object sender, RoutedEventArgs e)
+        => PreviewNotificationRequested?.Invoke(this, EventArgs.Empty);
+
+    private void RefreshIntegrationsPage()
+    {
+        IntegrationsProvidersPanel.Children.Clear();
+        var runningProcesses = _presenceService.Refresh();
+        _agentRouter?.SyncProcessPresence(runningProcesses);
+        var sessions = _agentRouter?.GetSessionsSnapshot();
+        var statuses = _hookInstaller.InspectStatus(sessions);
+        var diagnostics = _agentRouter is not null
+            ? _hookInstaller.InspectPipelineDiagnostics(runningProcesses, _agentRouter, _pipeServer)
+            : Array.Empty<AgentPipelineDiagnostics>();
+        var currentSettings = _settingsService.Current;
+
+        foreach (var status in statuses)
+        {
+            var diag = diagnostics.FirstOrDefault(d => d.Provider == status.Agent);
+
+            var card = new Border
+            {
+                Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
+                Padding = new Thickness(16, 12, 16, 12),
+                Margin = new Thickness(0, 0, 0, 10)
+            };
+
+            var stack = new StackPanel();
+
+            // Header Row: Honest status pill (ONLY green when genuine real hook events have arrived!)
+            var top = new Grid();
+            var titleStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+
+            bool realHookVerified = diag?.HookActuallyFired ?? status.ConnectionVerified;
+            bool procRunning = diag?.ApplicationProcessDetected ?? false;
+            bool configBroken = status.Agent != AgentKind.ChatGPT && diag is { HookConfigFound: true, HookConfigValid: false };
+
+            var dotColor = realHookVerified
+                ? System.Windows.Media.Color.FromRgb(111, 207, 133)
+                : (configBroken
+                    ? System.Windows.Media.Color.FromRgb(229, 115, 115)
+                    : (status.HooksConnected || procRunning
+                        ? System.Windows.Media.Color.FromRgb(232, 184, 109)
+                        : System.Windows.Media.Color.FromRgb(140, 146, 158)));
+
+            titleStack.Children.Add(new System.Windows.Shapes.Ellipse
+            {
+                Width = 8,
+                Height = 8,
+                Fill = new System.Windows.Media.SolidColorBrush(dotColor),
+                Margin = new Thickness(0, 0, 8, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            titleStack.Children.Add(new TextBlock
+            {
+                Text = status.DisplayName,
+                Style = (Style)Application.Current.Resources["Type.Headline"],
+                FontSize = 14
+            });
+
+            string pillLabel = realHookVerified
+                ? "Verified · Real Events"
+                : configBroken
+                    ? "Broken Hook Config"
+                    : status.Agent == AgentKind.ChatGPT
+                        ? (procRunning ? "Process Running · No Hook API" : "No Desktop Hook API")
+                        : (status.HooksConnected
+                            ? (procRunning ? "Running · 0 Hook Events" : "Configured · Awaiting Tasks")
+                            : (procRunning ? "Running · Hooks Missing" : (status.CliInstalled ? "Not Connected" : "Not Installed")));
+
+            var statusPill = new Border
+            {
+                Background = (System.Windows.Media.Brush)Application.Current.Resources["Brush.ElevatedCard"],
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(10, 3, 10, 3),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = pillLabel,
+                    FontSize = 11,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = new System.Windows.Media.SolidColorBrush(dotColor)
+                }
+            };
+
+            top.Children.Add(titleStack);
+            top.Children.Add(statusPill);
+            stack.Children.Add(top);
+
+            if (diag is not null)
+            {
+                stack.Children.Add(new TextBlock
+                {
+                    Text = $"Process: {diag.ProcessSummary}",
+                    Style = (Style)Application.Current.Resources["Type.Caption"],
+                    Margin = new Thickness(0, 6, 0, 0),
+                    TextWrapping = TextWrapping.Wrap
+                });
+
+                string lastReal = diag.LastRealEventUtc.HasValue ? diag.LastRealEventUtc.Value.LocalDateTime.ToString("MMM d HH:mm:ss") : "Never";
+                string lastPing = diag.LastPingUtc.HasValue ? diag.LastPingUtc.Value.LocalDateTime.ToString("HH:mm:ss") : "None";
+                stack.Children.Add(new TextBlock
+                {
+                    Text = $"Real Events: {lastReal}   ·   Pipe Ping: {lastPing}   ·   Active Sessions: {status.ActiveSessionCount}",
+                    Style = (Style)Application.Current.Resources["Type.Caption"],
+                    Margin = new Thickness(0, 2, 0, 0)
+                });
+
+                // 11-Stage Live Pipeline Breakdown Pills
+                var stageWrap = new WrapPanel { Margin = new Thickness(0, 6, 0, 4) };
+                (string Name, bool Ok)[] stages =
+                {
+                    ("1.Process", diag.ApplicationProcessDetected),
+                    ("2.Identity", diag.ProcessIdentityResolved),
+                    ("3.Workspace", diag.WorkspaceIdentified),
+                    ("4.HookFile", diag.HookConfigFound),
+                    ("5.Valid", diag.HookConfigValid),
+                    ("6.Fired", diag.HookActuallyFired),
+                    ("7.Bridge", diag.BridgeReceivedEvent),
+                    ("8.Parsed", diag.EventDeserialized),
+                    ("9.Routed", diag.EventRouted),
+                    ("10.Session", diag.SessionCreatedOrUpdated),
+                    ("11.UI", diag.SessionReachedUi)
+                };
+                foreach (var (sName, ok) in stages)
+                {
+                    stageWrap.Children.Add(new Border
+                    {
+                        CornerRadius = new CornerRadius(6),
+                        Background = (System.Windows.Media.Brush)Application.Current.Resources["Brush.ControlFill"],
+                        Padding = new Thickness(6, 2, 6, 2),
+                        Margin = new Thickness(0, 0, 4, 4),
+                        Child = new TextBlock
+                        {
+                            Text = (ok ? "✓ " : "· ") + sName,
+                            FontSize = 10,
+                            Foreground = ok
+                                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(111, 207, 133))
+                                : (System.Windows.Media.Brush)Application.Current.Resources["Brush.TextMuted"]
+                        }
+                    });
+                }
+                stack.Children.Add(stageWrap);
+
+                string failureLine = _lastTestMessages.TryGetValue(status.Agent, out var customTest)
+                    ? customTest
+                    : (!string.IsNullOrWhiteSpace(diag.FailureReason)
+                        ? $"{diag.FailureStage} — {diag.FailureReason}"
+                        : status.SetupRequirement);
+
+                stack.Children.Add(new TextBlock
+                {
+                    Text = failureLine,
+                    Style = (Style)Application.Current.Resources["Type.Caption"],
+                    Foreground = configBroken
+                        ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(229, 115, 115))
+                        : (System.Windows.Media.Brush)Application.Current.Resources["Brush.TextMuted"],
+                    Margin = new Thickness(0, 2, 0, 8),
+                    TextWrapping = TextWrapping.Wrap
+                });
+            }
+            else
+            {
+                stack.Children.Add(new TextBlock
+                {
+                    Text = $"Method: {status.IntegrationMethod}",
+                    Style = (Style)Application.Current.Resources["Type.Caption"],
+                    Margin = new Thickness(0, 6, 0, 8),
+                    TextWrapping = TextWrapping.Wrap
+                });
+            }
+
+            // Actions + Provider Toggles Row (WrapPanel prevents horizontal clipping when Reconnect is shown)
+            var controlsWrap = new System.Windows.Controls.WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+
+            if (status.Agent != AgentKind.ChatGPT)
+            {
+                var connectBtn = new Button
+                {
+                    Style = (Style)Application.Current.Resources["SecondaryGlassButtonStyle"],
+                    Padding = new Thickness(10, 5, 10, 5),
+                    Margin = new Thickness(0, 0, 6, 6),
+                    Content = status.HooksConnected ? "Disconnect" : (configBroken ? "Repair" : "Connect")
+                };
+                connectBtn.Click += (_, _) => ToggleProviderConnection(status.Agent, status.HooksConnected);
+                controlsWrap.Children.Add(connectBtn);
+
+                if (status.HooksConnected || configBroken)
+                {
+                    var reconnectBtn = new Button
+                    {
+                        Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                        Padding = new Thickness(10, 5, 10, 5),
+                        Margin = new Thickness(0, 0, 6, 6),
+                        Content = "Reconnect"
+                    };
+                    reconnectBtn.Click += (_, _) =>
+                    {
+                        InstallProvider(status.Agent);
+                        _lastTestMessages[status.Agent] = "Re-registered valid hook configuration.";
+                        RefreshIntegrationsPage();
+                    };
+                    controlsWrap.Children.Add(reconnectBtn);
+                }
+            }
+            else
+            {
+                bool bridgeOn = currentSettings.ChatGptBrowserBridgeEnabled;
+                bool listening = _intelligence?.ChatGptBridge.IsListening == true;
+                string bridgeStatus = bridgeOn
+                    ? (listening ? $"127.0.0.1:{currentSettings.ChatGptBrowserBridgePort} listening · Last: {_intelligence?.ChatGptBridge.LastStateText}" : "Port unavailable")
+                    : "Optional Browser UI Bridge: Off (Desktop/Window Presence only)";
+
+                stack.Children.Add(new TextBlock
+                {
+                    Text = $"Browser UI Bridge: {bridgeStatus}. Extension permissions: chatgpt.com + 127.0.0.1 only (zero cookies, zero prompt text).",
+                    Style = (Style)Application.Current.Resources["Type.Caption"],
+                    Foreground = (System.Windows.Media.Brush)Application.Current.Resources["Brush.TextSecondary"],
+                    Margin = new Thickness(0, 2, 0, 6),
+                    TextWrapping = TextWrapping.Wrap
+                });
+
+                var bridgeBtn = new Button
+                {
+                    Style = (Style)Application.Current.Resources["SecondaryGlassButtonStyle"],
+                    Padding = new Thickness(10, 5, 10, 5),
+                    Margin = new Thickness(0, 0, 6, 6),
+                    Content = bridgeOn ? "Disconnect Browser Bridge" : "Enable Browser Bridge"
+                };
+                bridgeBtn.Click += (_, _) =>
+                {
+                    var c = _settingsService.Current.Clone();
+                    c.ChatGptBrowserBridgeEnabled = !c.ChatGptBrowserBridgeEnabled;
+                    _settingsService.Update(c);
+                    _lastTestMessages[AgentKind.ChatGPT] = c.ChatGptBrowserBridgeEnabled
+                        ? $"Browser loopback listener active on 127.0.0.1:{c.ChatGptBrowserBridgePort}."
+                        : "Browser UI bridge disconnected (Desktop presence remains passive).";
+                    RefreshIntegrationsPage();
+                };
+                controlsWrap.Children.Add(bridgeBtn);
+
+                var extFolderBtn = new Button
+                {
+                    Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                    Padding = new Thickness(9, 5, 9, 5),
+                    Margin = new Thickness(0, 0, 6, 6),
+                    Content = "Extension Folder"
+                };
+                extFolderBtn.Click += (_, _) =>
+                {
+                    string extPath = System.IO.Path.Combine(AppContext.BaseDirectory, "extensions", "island-chatgpt-bridge");
+                    if (!System.IO.Directory.Exists(extPath))
+                        extPath = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "extensions", "island-chatgpt-bridge"));
+                    if (System.IO.Directory.Exists(extPath))
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{extPath}\"") { UseShellExecute = true });
+                    else
+                        _lastTestMessages[AgentKind.ChatGPT] = "Extension folder not found on disk.";
+                };
+                controlsWrap.Children.Add(extFolderBtn);
+            }
+
+            var testBtn = new Button
+            {
+                Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                Padding = new Thickness(9, 5, 9, 5),
+                Margin = new Thickness(0, 0, 6, 6),
+                Content = "Test Pipe"
+            };
+            testBtn.Click += (_, _) =>
+            {
+                var (_, msg) = _hookInstaller.TestProviderBridge(status.Agent, sendSyntheticPipelineTest: false);
+                _lastTestMessages[status.Agent] = msg;
+                Dispatcher.BeginInvoke(RefreshIntegrationsPage, System.Windows.Threading.DispatcherPriority.Background);
+            };
+            controlsWrap.Children.Add(testBtn);
+
+            var synthBtn = new Button
+            {
+                Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                Padding = new Thickness(9, 5, 9, 5),
+                Margin = new Thickness(0, 0, 6, 6),
+                Content = "Synthetic Test"
+            };
+            synthBtn.Click += (_, _) =>
+            {
+                var (_, msg) = _hookInstaller.TestProviderBridge(status.Agent, sendSyntheticPipelineTest: true);
+                _lastTestMessages[status.Agent] = msg;
+                Dispatcher.BeginInvoke(RefreshIntegrationsPage, System.Windows.Threading.DispatcherPriority.Background);
+            };
+            controlsWrap.Children.Add(synthBtn);
+
+            bool monOn = currentSettings.IsProviderEnabled(status.Agent);
+            bool notifOn = currentSettings.IsProviderNotificationEnabled(status.Agent);
+
+            var monitorBtn = new Button
+            {
+                Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                Padding = new Thickness(10, 5, 10, 5),
+                Margin = new Thickness(0, 0, 6, 6),
+                Content = monOn ? "Monitor: On" : "Monitor: Off",
+                Foreground = monOn
+                    ? (System.Windows.Media.Brush)Application.Current.Resources["Brush.TextPrimary"]
+                    : (System.Windows.Media.Brush)Application.Current.Resources["Brush.TextMuted"]
+            };
+            monitorBtn.Click += (_, _) =>
+            {
+                SetProviderEnabled(status.Agent, !currentSettings.IsProviderEnabled(status.Agent));
+                RefreshIntegrationsPage();
+            };
+
+            var notifyBtn = new Button
+            {
+                Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                Padding = new Thickness(10, 5, 10, 5),
+                Margin = new Thickness(0, 0, 6, 6),
+                Content = notifOn ? "Alerts: On" : "Alerts: Off",
+                Foreground = notifOn
+                    ? (System.Windows.Media.Brush)Application.Current.Resources["Brush.TextPrimary"]
+                    : (System.Windows.Media.Brush)Application.Current.Resources["Brush.TextMuted"]
+            };
+            notifyBtn.Click += (_, _) =>
+            {
+                SetProviderNotify(status.Agent, !currentSettings.IsProviderNotificationEnabled(status.Agent));
+                RefreshIntegrationsPage();
+            };
+
+            controlsWrap.Children.Add(monitorBtn);
+            controlsWrap.Children.Add(notifyBtn);
+            stack.Children.Add(controlsWrap);
+
+            card.Child = stack;
+            IntegrationsProvidersPanel.Children.Add(card);
+        }
+    }
+
+    private void ToggleProviderConnection(AgentKind kind, bool currentlyConnected)
+    {
+        if (currentlyConnected)
+        {
+            switch (kind)
+            {
+                case AgentKind.ClaudeCode: _hookInstaller.UninstallClaudeCodeHooks(); break;
+                case AgentKind.OpenAICodex: _hookInstaller.UninstallCodexHooks(); break;
+                case AgentKind.Antigravity: _hookInstaller.UninstallAntigravityHooks(); break;
+            }
+            _lastTestMessages[kind] = "Disconnected hook configuration.";
+        }
+        else
+        {
+            InstallProvider(kind);
+            _lastTestMessages[kind] = "Hooks installed — click Test Integration or start an agent turn to verify.";
+        }
+        RefreshIntegrationsPage();
+    }
+
+    private void InstallProvider(AgentKind kind)
+    {
+        switch (kind)
+        {
+            case AgentKind.ClaudeCode: _hookInstaller.InstallClaudeCodeHooks(); break;
+            case AgentKind.OpenAICodex: _hookInstaller.InstallCodexHooks(); break;
+            case AgentKind.Antigravity: _hookInstaller.InstallAntigravityHooks(); break;
+        }
+    }
+
+    private void OnRefreshIntegrationsClicked(object sender, RoutedEventArgs e)
+    {
+        _lastTestMessages.Clear();
+        RefreshIntegrationsPage();
+    }
+
+    private void OnConnectAllProvidersClicked(object sender, RoutedEventArgs e)
+    {
+        _hookInstaller.InstallClaudeCodeHooks();
+        _hookInstaller.InstallCodexHooks();
+        _hookInstaller.InstallAntigravityHooks();
+        _lastTestMessages[AgentKind.ClaudeCode] = "Hooks connected in ~/.claude/settings.json.";
+        _lastTestMessages[AgentKind.OpenAICodex] = "Hooks connected in ~/.codex/hooks.json.";
+        _lastTestMessages[AgentKind.Antigravity] = "Hooks connected in ~/.gemini/config/hooks.json.";
+        RefreshIntegrationsPage();
+    }
+
+    private void SetProviderEnabled(AgentKind kind, bool enabled)
+    {
+        var updated = _settingsService.Current.Clone();
+        switch (kind)
+        {
+            case AgentKind.ClaudeCode: updated.AgentEnableClaudeCode = enabled; break;
+            case AgentKind.OpenAICodex: updated.AgentEnableCodex = enabled; break;
+            case AgentKind.Antigravity: updated.AgentEnableAntigravity = enabled; break;
+            case AgentKind.ChatGPT: updated.AgentEnableChatGPT = enabled; break;
+        }
+        _settingsService.Update(updated);
+    }
+
+    private void SetProviderNotify(AgentKind kind, bool enabled)
+    {
+        var updated = _settingsService.Current.Clone();
+        switch (kind)
+        {
+            case AgentKind.ClaudeCode: updated.AgentNotifyClaudeCode = enabled; break;
+            case AgentKind.OpenAICodex: updated.AgentNotifyCodex = enabled; break;
+            case AgentKind.Antigravity: updated.AgentNotifyAntigravity = enabled; break;
+            case AgentKind.ChatGPT: updated.AgentNotifyChatGPT = enabled; break;
+        }
+        _settingsService.Update(updated);
+    }
+
+    private void OnClearAgentHistoryClicked(object sender, RoutedEventArgs e)
+        => _agentHistoryService.ClearHistory();
+
+    private void OnTitleBarDrag(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Left)
+            DragMove();
+    }
+
+    private void OnCloseClicked(object sender, RoutedEventArgs e) => Close();
+}

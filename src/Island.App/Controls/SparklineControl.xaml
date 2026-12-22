@@ -1,0 +1,9 @@
+<UserControl x:Class="Island.App.Controls.SparklineControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             SnapsToDevicePixels="True">
+    <Grid x:Name="PlotHost" ClipToBounds="True">
+        <Polygon x:Name="AreaFill" Opacity="0.18" />
+        <Polyline x:Name="LineStroke" StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+    </Grid>
+</UserControl>

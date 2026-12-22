@@ -1,0 +1,39 @@
+# .NET / WPF build & IDE artifacts
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+TestResults/
+*.trx
+*.coverage
+
+# Packaged binaries, backups & large archives
+dist/
+publish/
+*.zip
+*.nupkg
+*.msix
+*.appx
+*.msi
+
+# Runtime / QA / temporary outputs & local user state
+artifacts/
+_qa_*
+*.log
+logs/
+settings.json
+calendar-events.json
+companion-data.json
+agent-history.json
+agent-timeline.json
+provider-diagnostics.json
+desktop-memory.json
+weather-cache.json
+
+# OS / Editor
+Thumbs.db
+Desktop.ini
+.DS_Store

@@ -1,0 +1,152 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using Island.Core.Interop;
+using Island.Core.Models;
+
+namespace Island.Core.Services;
+
+public readonly record struct FullscreenDetectionResult(
+    bool IsGameFullscreen,
+    bool IsVideoOrAppFullscreen,
+    string Reason)
+{
+    public bool ShouldHide(bool hideInGames, bool hideInFullscreen)
+        => (hideInGames && IsGameFullscreen) || (hideInFullscreen && IsVideoOrAppFullscreen);
+}
+
+/// <summary>
+/// Distinguishes normal maximized desktop apps (Chrome, VS Code, Explorer — even with Windows Taskbar Auto-Hide)
+/// from true fullscreen apps (F11 Chrome/YouTube, video players) and D3D/exclusive games.
+/// </summary>
+public sealed class FullscreenDetectorService
+{
+    private enum QUERY_USER_NOTIFICATION_STATE
+    {
+        QUNS_NOT_PRESENT = 1,
+        QUNS_BUSY = 2,
+        QUNS_RUNNING_D3D_FULL_SCREEN = 3,
+        QUNS_PRESENTATION_MODE = 4,
+        QUNS_ACCEPTS_NOTIFICATIONS = 5,
+        QUNS_QUIET_TIME = 6,
+        QUNS_APP = 7
+    }
+
+    private static readonly string[] IgnoredShellClasses =
+    {
+        "Progman",
+        "WorkerW",
+        "Shell_TrayWnd",
+        "Shell_SecondaryTrayWnd",
+        "Windows.UI.Core.CoreWindow"
+    };
+
+    public FullscreenDetectionResult Detect(IntPtr ownWindowHandle)
+    {
+        bool d3dExclusive = false;
+        bool busyOrPresentation = false;
+
+        try
+        {
+            if (SHQueryUserNotificationState(out var qState) == 0)
+            {
+                d3dExclusive = qState == QUERY_USER_NOTIFICATION_STATE.QUNS_RUNNING_D3D_FULL_SCREEN;
+                busyOrPresentation = qState is QUERY_USER_NOTIFICATION_STATE.QUNS_BUSY
+                    or QUERY_USER_NOTIFICATION_STATE.QUNS_PRESENTATION_MODE;
+            }
+        }
+        catch
+        {
+            // Ignore shell query failures
+        }
+
+        if (d3dExclusive)
+            return new FullscreenDetectionResult(true, true, "D3D Exclusive Fullscreen");
+
+        bool coversMonitor = false;
+        try
+        {
+            IntPtr fg = NativeMethods.GetForegroundWindow();
+            if (fg != IntPtr.Zero && fg != ownWindowHandle &&
+                NativeMethods.GetWindowRect(fg, out var wndRect))
+            {
+                IntPtr hMon = NativeMethods.MonitorFromWindow(fg, NativeMethods.MONITOR_DEFAULTTONEAREST);
+                var monInfo = new NativeMethods.MONITORINFOEX { cbSize = Marshal.SizeOf<NativeMethods.MONITORINFOEX>() };
+                if (hMon != IntPtr.Zero && NativeMethods.GetMonitorInfo(hMon, ref monInfo))
+                {
+                    var sb = new StringBuilder(128);
+                    _ = NativeMethods.GetClassName(fg, sb, sb.Capacity);
+                    var className = sb.ToString();
+                    long style = NativeMethods.GetWindowLongPtr(fg, NativeMethods.GWL_STYLE).ToInt64();
+
+                    var winBounds = new PixelRect(wndRect.Left, wndRect.Top, wndRect.Right, wndRect.Bottom);
+                    var monBounds = new PixelRect(monInfo.rcMonitor.Left, monInfo.rcMonitor.Top, monInfo.rcMonitor.Right, monInfo.rcMonitor.Bottom);
+                    coversMonitor = EvaluateForegroundWindowCoversMonitor(winBounds, monBounds, className, style);
+                }
+            }
+        }
+        catch
+        {
+            coversMonitor = false;
+        }
+
+        if (busyOrPresentation || coversMonitor)
+        {
+            return new FullscreenDetectionResult(
+                IsGameFullscreen: busyOrPresentation || coversMonitor,
+                IsVideoOrAppFullscreen: busyOrPresentation || coversMonitor,
+                Reason: coversMonitor ? "Borderless / App Fullscreen" : "Shell Presentation / Busy");
+        }
+
+        return new FullscreenDetectionResult(false, false, "Desktop");
+    }
+
+    public bool IsForegroundFullscreen(IntPtr ownWindowHandle)
+        => Detect(ownWindowHandle).ShouldHide(hideInGames: true, hideInFullscreen: true);
+
+    /// <summary>
+    /// Normal maximized desktop windows (even on Auto-Hide Taskbar systems where rcWork == rcMonitor)
+    /// carry standard overlapped frame styles (WS_MAXIMIZE | WS_THICKFRAME) and DWM resize borders extending beyond the monitor.
+    /// True fullscreen windows strip those frame styles and fit flush to the monitor edges.
+    /// </summary>
+    public static bool EvaluateForegroundWindowCoversMonitor(
+        PixelRect windowBounds,
+        PixelRect monitorBounds,
+        string? windowClassName,
+        long windowStyle = 0)
+    {
+        if (!string.IsNullOrWhiteSpace(windowClassName))
+        {
+            foreach (var ignored in IgnoredShellClasses)
+            {
+                if (string.Equals(windowClassName, ignored, StringComparison.OrdinalIgnoreCase))
+                    return false;
+            }
+        }
+
+        if (monitorBounds.Width <= 0 || monitorBounds.Height <= 0)
+            return false;
+
+        // Standard maximized desktop app (Chrome, VS Code, Explorer) even with Windows Taskbar Auto-Hide
+        bool hasMaximizedFrame = (windowStyle & (NativeMethods.WS_MAXIMIZE | NativeMethods.WS_THICKFRAME))
+            == (NativeMethods.WS_MAXIMIZE | NativeMethods.WS_THICKFRAME);
+        if (hasMaximizedFrame)
+            return false;
+
+        // DWM invisible resize frame overhanging all 4 monitor edges with caption bar
+        bool hasDwmOverhang = windowBounds.Left <= monitorBounds.Left - 5 &&
+                              windowBounds.Top <= monitorBounds.Top - 5 &&
+                              windowBounds.Right >= monitorBounds.Right + 5 &&
+                              (windowStyle & NativeMethods.WS_CAPTION) != 0;
+        if (hasDwmOverhang)
+            return false;
+
+        // Tolerance of 2px handles DPI rounding on true fullscreen surfaces (F11 YouTube, borderless games)
+        return windowBounds.Left <= monitorBounds.Left + 2 &&
+               windowBounds.Top <= monitorBounds.Top + 2 &&
+               windowBounds.Right >= monitorBounds.Right - 2 &&
+               windowBounds.Bottom >= monitorBounds.Bottom - 2;
+    }
+
+    [DllImport("shell32.dll")]
+    private static extern int SHQueryUserNotificationState(out QUERY_USER_NOTIFICATION_STATE pquns);
+}

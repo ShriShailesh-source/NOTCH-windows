@@ -1,0 +1,99 @@
+<Window x:Class="Island.App.Views.WallpaperPickerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ISLAND Desktop Wallpapers"
+        Width="810"
+        Height="536"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize">
+
+    <Border Margin="18"
+            Background="{DynamicResource Brush.DialogBg}"
+            BorderBrush="{DynamicResource Brush.GlassBorder}"
+            BorderThickness="1"
+            CornerRadius="20">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="28" ShadowDepth="8" Opacity="0.52" Color="#000000" />
+        </Border.Effect>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="56" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="62" />
+            </Grid.RowDefinitions>
+
+            <!-- Header -->
+            <Border Grid.Row="0" Background="Transparent" MouseLeftButtonDown="OnTitleBarDrag" Padding="24,0,16,0">
+                <Grid>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Desktop Landscapes" Style="{StaticResource Type.DisplayTitle}" />
+                        <TextBlock Text=" · 2560×1600 Original Collection" Style="{StaticResource Type.Caption}" VerticalAlignment="Center" Margin="4,1,0,0" />
+                    </StackPanel>
+
+                    <Button HorizontalAlignment="Right" Style="{StaticResource GhostIconButtonStyle}" Width="30" Height="30" Click="OnCloseClicked">
+                        <Path Width="10" Height="10" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.8"
+                              Data="M1,1 L9,9 M9,1 L1,9" />
+                    </Button>
+                </Grid>
+            </Border>
+
+            <!-- Hero Preview + 5-Item Selector -->
+            <Grid Grid.Row="1" Margin="24,4,24,14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="420" />
+                    <ColumnDefinition Width="18" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Left: Hero Preview -->
+                <StackPanel Grid.Column="0" VerticalAlignment="Top">
+                    <Border Height="244"
+                            CornerRadius="14"
+                            Background="{DynamicResource Brush.SurfaceCard}"
+                            BorderBrush="{DynamicResource Brush.GlassBorder}"
+                            BorderThickness="1"
+                            ClipToBounds="True">
+                        <Grid>
+                            <Image x:Name="HeroPreviewImage" Stretch="UniformToFill" />
+                            <!-- Subtle Island Preview Overlay to verify contrast -->
+                            <Border VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,12,0,0"
+                                    Width="104" Height="20" CornerRadius="10"
+                                    Background="{DynamicResource Brush.CapsuleBg}"
+                                    BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="1" />
+                        </Grid>
+                    </Border>
+
+                    <TextBlock x:Name="HeroTitleText" Text="Charcoal Landscape" Style="{StaticResource Type.Headline}" FontSize="15" Margin="2,12,2,2" />
+                    <TextBlock x:Name="HeroSubtitleText" Text="" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" Margin="2,0,2,10" />
+                    <StackPanel x:Name="HeroSwatchesPanel" Orientation="Horizontal" Margin="2,0,0,0" />
+                </StackPanel>
+
+                <!-- Right: 5 Wallpaper List -->
+                <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="PresetsListHost" />
+                </ScrollViewer>
+            </Grid>
+
+            <!-- Footer -->
+            <Border Grid.Row="2" BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="0,1,0,0" Padding="24,0">
+                <Grid>
+                    <TextBlock x:Name="StatusText"
+                               Text="Your current desktop wallpaper remains untouched until you click Apply."
+                               VerticalAlignment="Center"
+                               Style="{StaticResource Type.Caption}" />
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Style="{StaticResource SecondaryGlassButtonStyle}" Content="Close" Click="OnCloseClicked" Margin="0,0,10,0" />
+                        <Button Style="{StaticResource PrimaryGlassButtonStyle}" Content="Apply to Desktop" Click="OnApplyClicked" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

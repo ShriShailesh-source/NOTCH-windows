@@ -1,0 +1,81 @@
+namespace Island.Core.Models;
+
+public enum IslandState
+{
+    Compact = 0,
+    ExpandedHub = 1,
+    Media = 2,
+    Calendar = 3,
+    SystemStatus = 4,
+    Notification = 5,
+    LiveActivity = 6,
+    AgentActivity = 7,
+    Intelligence = 8,
+    DailyCompanion = 9,
+    ControlCentre = 10,
+    MiniTools = 11,
+    FileDrop = 12
+}
+
+public enum IslandPositionAnchor
+{
+    TopLeft = 0,
+    TopCenter = 1,
+    TopRight = 2
+}
+
+public enum IslandVisibilityMode
+{
+    Automatic = 0,
+    AlwaysVisible = 1,
+    HiddenUntilInvoked = 2
+}
+
+public enum HoverSensitivity
+{
+    Low = 0,
+    Balanced = 1,
+    High = 2
+}
+
+public enum IslandWindowLayer
+{
+    Background = 0,
+    InteractiveOverlay = 1,
+    FullscreenHidden = 2
+}
+
+public enum IslandPositionPreset
+{
+    TopEdge = 0,
+    Standard = 1,
+    BelowTabs = 2,
+    Custom = 3
+}
+
+public enum IslandThemeId
+{
+    ObsidianGlass = 0,
+    CharcoalMinimal = 1,
+    DuskRose = 2,
+    PearlLight = 3
+}
+
+public enum IslandAccentId
+{
+    Silver = 0,
+    Champagne = 1,
+    DuskRose = 2,
+    SlateBlue = 3
+}
+
+public readonly record struct IslandGeometry(double Width, double Height, double CornerRadius)
+{
+    public static IslandGeometry Lerp(IslandGeometry from, IslandGeometry to, double t)
+    {
+        return new IslandGeometry(
+            from.Width + (to.Width - from.Width) * t,
+            from.Height + (to.Height - from.Height) * t,
+            from.CornerRadius + (to.CornerRadius - from.CornerRadius) * t);
+    }
+}

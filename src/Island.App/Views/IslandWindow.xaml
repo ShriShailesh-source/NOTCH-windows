@@ -1,0 +1,1346 @@
+<Window x:Class="Island.App.Views.IslandWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:Island.App.Controls"
+        Title="ISLAND"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        ResizeMode="NoResize"
+        SizeToContent="Manual"
+        Width="568"
+        Height="536"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        MouseEnter="OnWindowMouseEnter"
+        MouseLeave="OnWindowMouseLeave">
+
+    <!-- Fixed-size transparent host eliminates DWM window-resize desync and horizontal jitter.
+         CapsuleRoot (animated visual shell) and CapsuleClipLayer (stationary fixed 504x468 stage)
+         are decoupled siblings so spring morphs never re-measure or shift child panels. -->
+    <Grid x:Name="HostRootGrid" Background="Transparent">
+        <Grid.ContextMenu>
+            <ContextMenu Background="{DynamicResource Brush.DialogBg}"
+                         Foreground="{DynamicResource Brush.TextPrimary}"
+                         BorderBrush="{DynamicResource Brush.GlassBorder}"
+                         BorderThickness="1">
+                <MenuItem Header="Expanded Hub" Click="OnBackToHubClicked" />
+                <MenuItem x:Name="MenuPinItem" Header="Pin Above Windows" Click="OnTogglePinClicked" />
+                <MenuItem Header="Agent Intelligence" Click="OnSwitchToAgentActivityClicked" />
+                <MenuItem Header="Now Playing" Click="OnSwitchToMediaClicked" />
+                <MenuItem Header="Calendar" Click="OnSwitchToCalendarClicked" />
+                <MenuItem Header="System Intelligence" Click="OnSwitchToSystemClicked" />
+                <MenuItem Header="Focus Timer" Click="OnSwitchToLiveActivityClicked" />
+                <Separator Background="{DynamicResource Brush.GlassBorder}" />
+                <MenuItem Header="New Calendar Event" Click="OnNewCalendarEventClicked" />
+                <MenuItem Header="Desktop Wallpapers" Click="OnOpenWallpapersClicked" />
+                <MenuItem Header="Preferences" Click="OnOpenSettingsClicked" />
+                <Separator Background="{DynamicResource Brush.GlassBorder}" />
+                <MenuItem Header="Quit ISLAND" Click="OnQuitFromMenuClicked" />
+            </ContextMenu>
+        </Grid.ContextMenu>
+
+        <!-- Layer 1: Morphing visual shell & unclipped drop shadow (zero content children) -->
+        <Border x:Name="CapsuleRoot"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Margin="32,26,32,42"
+                Width="184"
+                Height="32"
+                RenderTransformOrigin="0.5,0"
+                Background="{DynamicResource Brush.CapsuleBg}"
+                BorderBrush="{DynamicResource Brush.GlassBorder}"
+                BorderThickness="1"
+                CornerRadius="16">
+            <Border.RenderTransform>
+                <ScaleTransform x:Name="CapsuleScaleTransform" ScaleX="1" ScaleY="1" />
+            </Border.RenderTransform>
+            <Border.Effect>
+                <DropShadowEffect x:Name="CapsuleShadow"
+                                  BlurRadius="22"
+                                  ShadowDepth="5"
+                                  Direction="270"
+                                  Opacity="0.46"
+                                  Color="#000000" />
+            </Border.Effect>
+
+            <!-- Subtle 1px top specular hairline -->
+            <Border VerticalAlignment="Top"
+                    Height="1"
+                    Margin="22,0"
+                    Background="{DynamicResource Brush.TopHairline}"
+                    IsHitTestVisible="False" />
+        </Border>
+
+        <!-- Layer 2: Stationary fixed stage clipped cleanly to current capsule bounds -->
+        <Grid x:Name="CapsuleClipLayer"
+              Width="504"
+              Height="468"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Top"
+              Margin="32,26,32,42"
+              Background="Transparent"
+              PreviewMouseLeftButtonDown="OnClipLayerPreviewMouseDown"
+              ClipToBounds="True">
+
+                <!-- 1. COMPACT STATE (Fixed layout inside capsule) -->
+                <Grid x:Name="CompactPanel"
+                      Visibility="Visible"
+                      Width="184"
+                      Height="32"
+                      RenderTransformOrigin="0.5,0"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Top"
+                      Background="Transparent"
+                      Cursor="Hand"
+                      MouseLeftButtonUp="OnCompactClicked">
+                    <Grid.RenderTransform>
+                        <ScaleTransform x:Name="CompactScaleTransform" ScaleX="1" ScaleY="1" />
+                    </Grid.RenderTransform>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                        <Border x:Name="CompactAgentBadge"
+                                Width="18" Height="18"
+                                CornerRadius="9"
+                                Margin="0,0,7,0"
+                                Visibility="Collapsed"
+                                Background="{DynamicResource Brush.ControlFill}">
+                            <Path x:Name="CompactAgentIcon"
+                                  Width="11" Height="11" Stretch="Uniform"
+                                  Fill="{DynamicResource Brush.AccentPrimary}"
+                                  Data="M12,2L14.5,9.5L22,12L14.5,14.5L12,22L9.5,14.5L2,12L9.5,9.5L12,2Z" />
+                        </Border>
+
+                        <Border x:Name="CompactArtBorder"
+                                Width="20" Height="20"
+                                CornerRadius="6"
+                                Margin="0,0,8,0"
+                                Visibility="Collapsed"
+                                ClipToBounds="True"
+                                Background="{DynamicResource Brush.SurfaceCard}">
+                            <Image x:Name="CompactArtImage" Stretch="UniformToFill" />
+                        </Border>
+
+                        <Ellipse x:Name="CompactStatusDot"
+                                 Width="5.5" Height="5.5"
+                                 Margin="0,0,8,0"
+                                 VerticalAlignment="Center"
+                                 Fill="{DynamicResource Brush.AccentPrimary}" />
+
+                        <TextBlock x:Name="CompactPrimaryText"
+                                   Text="01:12"
+                                   MaxWidth="156"
+                                   TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center"
+                                   Style="{StaticResource Type.Body}"
+                                   FontSize="12.5"
+                                   FontWeight="SemiBold" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
+                        <TextBlock x:Name="CompactAgentExtraText"
+                                   Visibility="Collapsed"
+                                   Text=""
+                                   Margin="0,0,6,0"
+                                   VerticalAlignment="Center"
+                                   Style="{StaticResource Type.MicroSection}"
+                                   Foreground="{DynamicResource Brush.AccentPrimary}" />
+
+                        <Border x:Name="CompactLiveActivityBadge"
+                                Visibility="Collapsed"
+                                Background="{DynamicResource Brush.ControlFill}"
+                                CornerRadius="9"
+                                Padding="7,2"
+                                Margin="0,0,6,0">
+                            <TextBlock x:Name="CompactLiveTimerText"
+                                       Text="25:00"
+                                       FontFamily="{StaticResource Font.Text}"
+                                       FontSize="11.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Brush.AccentPrimary}" />
+                        </Border>
+
+                        <controls:EqualizerControl x:Name="CompactEqualizer" Visibility="Collapsed" />
+
+                        <TextBlock x:Name="CompactSecondaryText"
+                                   Text="Thu 17"
+                                   VerticalAlignment="Center"
+                                   Style="{StaticResource Type.Caption}"
+                                   FontSize="12"
+                                   FontWeight="Medium" />
+
+                        <Path x:Name="CompactPinGlyph"
+                              Visibility="Collapsed"
+                              Width="8.5" Height="8.5" Stretch="Uniform"
+                              Margin="6,0,0,0" VerticalAlignment="Center"
+                              Fill="{DynamicResource Brush.AccentPrimary}"
+                              Data="M16,12V4H17V2H7V4H8V12L6,14V16H11.2V22H12.8V16H18V14L16,12Z" />
+                    </StackPanel>
+
+                    <Border x:Name="CompactProgressTrack"
+                            Grid.ColumnSpan="3"
+                            VerticalAlignment="Bottom"
+                            Height="2"
+                            Margin="20,0,20,2"
+                            CornerRadius="1"
+                            Background="{DynamicResource Brush.ControlFill}"
+                            Visibility="Collapsed"
+                            ClipToBounds="True">
+                        <Border x:Name="CompactProgressFill"
+                                HorizontalAlignment="Left"
+                                Width="0"
+                                CornerRadius="1"
+                                Background="{DynamicResource Brush.AccentPrimary}" />
+                    </Border>
+                </Grid>
+
+                <!-- 2. NOTIFICATION STATE (Fixed 416x82 target layout) -->
+                <Grid x:Name="NotificationPanel"
+                      Visibility="Collapsed"
+                      Width="416" Height="82"
+                      HorizontalAlignment="Center" VerticalAlignment="Top"
+                      Background="Transparent"
+                      Cursor="Hand"
+                      MouseLeftButtonUp="OnNotificationBodyClicked">
+                    <Grid Margin="16,12,14,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="46" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0"
+                                Width="44" Height="44"
+                                CornerRadius="13"
+                                Background="{DynamicResource Brush.SurfaceCard}"
+                                BorderBrush="{DynamicResource Brush.GlassBorder}"
+                                BorderThickness="1"
+                                ClipToBounds="True"
+                                VerticalAlignment="Center">
+                            <Grid>
+                                <Image x:Name="NotifThumbImage" Stretch="UniformToFill" Visibility="Collapsed" />
+                                <Path x:Name="NotifGlyphPath"
+                                      Width="18" Height="18"
+                                      Stretch="Uniform"
+                                      Fill="{DynamicResource Brush.AccentPrimary}"
+                                      Data="M12,2A7,7 0 0,0 5,9V14L3,16V17H21V16L19,14V9A7,7 0 0,0 12,2M10,19A2,2 0 0,0 12,21A2,2 0 0,0 14,19H10Z" />
+                            </Grid>
+                        </Border>
+
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,10,0">
+                            <TextBlock x:Name="NotifTitleText"
+                                       Text="Notification"
+                                       Style="{StaticResource Type.Headline}"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="NotifSubtitleText"
+                                       Text="Details"
+                                       Margin="0,2,0,0"
+                                       Style="{StaticResource Type.Caption}"
+                                       TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+
+                        <Button Grid.Column="2"
+                                Style="{StaticResource GhostIconButtonStyle}"
+                                Width="28" Height="28"
+                                Click="OnDismissNotificationClicked"
+                                ToolTip="Dismiss">
+                            <Path Width="10" Height="10" Stretch="Uniform"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.8"
+                                  Data="M1,1 L9,9 M9,1 L1,9" />
+                        </Button>
+                    </Grid>
+                </Grid>
+
+                <!-- 3. EXPANDED HUB STATE (Fixed 484x282 target layout) -->
+                <Grid x:Name="ExpandedHubPanel"
+                      Visibility="Collapsed"
+                      Width="484" Height="282"
+                      HorizontalAlignment="Center" VerticalAlignment="Top">
+                    <Grid Margin="20,16,20,14">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="12" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="10" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="10" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                                <Ellipse Width="6" Height="6" Fill="{DynamicResource Brush.AccentPrimary}" Margin="0,0,8,0" />
+                                <TextBlock Text="ISLAND" Style="{StaticResource Type.Headline}" FontSize="13" />
+                                <TextBlock x:Name="HubDateText" Text=" · Thu, Dec 17" Style="{StaticResource Type.Caption}" VerticalAlignment="Center" />
+                                <Border x:Name="HubContextBadge"
+                                        Visibility="Collapsed"
+                                        Background="{DynamicResource Brush.ControlFill}"
+                                        CornerRadius="8"
+                                        Padding="7,2"
+                                        Margin="8,0,0,0"
+                                        VerticalAlignment="Center">
+                                    <TextBlock x:Name="HubContextText" Text="Coding" Style="{StaticResource Type.MicroSection}" FontSize="10" Foreground="{DynamicResource Brush.AccentPrimary}" />
+                                </Border>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26" Margin="0,0,2,0"
+                                        Click="OnOpenCommandCentreClicked" ToolTip="Universal Launcher (Ctrl+Alt+Space)">
+                                    <Path Width="12.5" Height="12.5" Stretch="Uniform"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Data="M9.5,3A6.5,6.5 0 0,1 16,9.5C16,11.11 15.41,12.59 14.44,13.73L14.71,14H15.5L20.5,19L19,20.5L14,15.5V14.71L13.73,14.44C12.59,15.41 11.11,16 9.5,16A6.5,6.5 0 0,1 3,9.5A6.5,6.5 0 0,1 9.5,3M9.5,5C7,5 5,7 5,9.5C5,12 7,14 9.5,14C12,14 14,12 14,9.5C14,7 12,5 9.5,5Z" />
+                                </Button>
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26" Margin="0,0,2,0"
+                                        Click="OnSwitchToIntelligenceClicked" ToolTip="Activity Radar, Memory &amp; Clipboard">
+                                    <Path Width="12.5" Height="12.5" Stretch="Uniform"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Data="M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12H20A8,8 0 0,1 12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4V2M12,6A6,6 0 0,0 6,12A6,6 0 0,0 12,18A6,6 0 0,0 18,12H16A4,4 0 0,1 12,16A4,4 0 0,1 8,12A4,4 0 0,1 12,8V6M12,10A2,2 0 0,0 10,12A2,2 0 0,0 12,14A2,2 0 0,0 14,12A2,2 0 0,0 12,10Z" />
+                                </Button>
+                                <Button x:Name="HeaderPinBtn" Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26" Margin="0,0,2,0"
+                                        Click="OnTogglePinClicked" ToolTip="Pin above windows">
+                                    <Path x:Name="HeaderPinPath" Width="12" Height="12" Stretch="Uniform"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Data="M16,12V4H17V2H7V4H8V12L6,14V16H11.2V22H12.8V16H18V14L16,12Z" />
+                                </Button>
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26" Margin="0,0,2,0"
+                                        Click="OnOpenSettingsClicked" ToolTip="Preferences">
+                                    <Path Width="13" Height="13" Stretch="Uniform"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Data="M12,8A4,4 0 0,0 8,12A4,4 0 0,0 12,16A4,4 0 0,0 16,12A4,4 0 0,0 12,8M20.94,13C20.98,12.67 21,12.34 21,12C21,11.66 20.98,11.33 20.94,11L23,9.37L21,5.91L18.55,6.89C18.04,6.5 17.48,6.17 16.87,5.91L16.5,3.3H12.5L12.13,5.91C11.52,6.17 10.96,6.5 10.45,6.89L8,5.91L6,9.37L8.06,11C8.02,11.33 8,11.66 8,12C8,12.34 8.02,12.67 8.06,13L6,14.63L8,18.09L10.45,17.11C10.96,17.5 11.52,17.83 12.13,18.09L12.5,20.7H16.5L16.87,18.09C17.48,17.83 18.04,17.5 18.55,17.11L21,18.09L23,14.63L20.94,13Z" />
+                                </Button>
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26"
+                                        Click="OnCollapseClicked" ToolTip="Collapse">
+                                    <Path Width="10" Height="10" Stretch="Uniform"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.8"
+                                          Data="M1,7 L5,3 L9,7" />
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Grid.Row="2">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="10" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Button x:Name="HubAgentsBtn" Grid.Row="0" Grid.Column="0" Style="{StaticResource SecondaryGlassButtonStyle}"
+                                    Padding="14,10" HorizontalContentAlignment="Left" VerticalContentAlignment="Center"
+                                    Click="OnSwitchToAgentActivityClicked">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Path Grid.Column="0" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center"
+                                          Fill="{DynamicResource Brush.AccentPrimary}"
+                                          Data="M12,2L14.5,9.5L22,12L14.5,14.5L12,22L9.5,14.5L2,12L9.5,9.5L12,2Z" />
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                        <TextBlock Text="Agents" Style="{StaticResource Type.Headline}" FontSize="13.5" />
+                                        <TextBlock x:Name="HubAgentSubtext" Text="No active agents" Style="{StaticResource Type.Caption}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+
+                            <Button x:Name="HubMediaBtn" Grid.Row="0" Grid.Column="2" Style="{StaticResource SecondaryGlassButtonStyle}"
+                                    Padding="14,10" HorizontalContentAlignment="Left" VerticalContentAlignment="Center"
+                                    Click="OnSwitchToMediaClicked">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Path Grid.Column="0" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center"
+                                          Fill="{DynamicResource Brush.AccentPrimary}"
+                                          Data="M12,3V13.55A4,4 0 1,0 14,17V7H18V3H12Z" />
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                        <TextBlock Text="Media" Style="{StaticResource Type.Headline}" FontSize="13.5" />
+                                        <TextBlock x:Name="HubMediaSubtext" Text="No playback" Style="{StaticResource Type.Caption}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+
+                            <Button x:Name="HubCalendarBtn" Grid.Row="2" Grid.Column="0" Style="{StaticResource SecondaryGlassButtonStyle}"
+                                    Padding="14,10" HorizontalContentAlignment="Left" VerticalContentAlignment="Center"
+                                    Click="OnSwitchToCalendarClicked">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Path Grid.Column="0" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center"
+                                          Fill="{DynamicResource Brush.AccentSecondary}"
+                                          Data="M19,4H18V2H16V4H8V2H6V4H5A2,2 0 0,0 3,6V20A2,2 0 0,0 5,22H19A2,2 0 0,0 21,20V6A2,2 0 0,0 19,4M19,20H5V10H19V20Z" />
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                        <TextBlock Text="Calendar" Style="{StaticResource Type.Headline}" FontSize="13.5" />
+                                        <TextBlock x:Name="HubCalendarSubtext" Text="Dec 17" Style="{StaticResource Type.Caption}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+
+                            <Button x:Name="HubSystemBtn" Grid.Row="2" Grid.Column="2" Style="{StaticResource SecondaryGlassButtonStyle}"
+                                    Padding="14,10" HorizontalContentAlignment="Left" VerticalContentAlignment="Center"
+                                    Click="OnSwitchToSystemClicked">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Path Grid.Column="0" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center"
+                                          Fill="{DynamicResource Brush.AccentPrimary}"
+                                          Data="M17,17H7V7H17M21,11V9H19V7A2,2 0 0,0 17,5H15V3H13V5H11V3H9V5H7A2,2 0 0,0 5,7V9H3V11H5V13H3V15H5V17A2,2 0 0,0 7,19H9V21H11V19H13V21H15V19H17A2,2 0 0,0 19,17V15H21V13H19V11H21Z" />
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                        <TextBlock Text="System" Style="{StaticResource Type.Headline}" FontSize="13.5" />
+                                        <TextBlock x:Name="HubSystemSubtext" Text="CPU · RAM" Style="{StaticResource Type.Caption}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+                        </Grid>
+
+                        <Border Grid.Row="4" Style="{StaticResource AuroraSurfaceCardStyle}" CornerRadius="12" Padding="14,8">
+                            <Grid>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,8,0"
+                                          Fill="{DynamicResource Brush.AccentPrimary}"
+                                          Data="M12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12.5,7H11V13L16.2,16.2L17,14.9L12.5,12.2V7Z" />
+                                    <TextBlock x:Name="HubLiveActivityText" Text="Focus Live Activity" Style="{StaticResource Type.Body}" FontSize="12.5" />
+                                </StackPanel>
+
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button Style="{StaticResource PillTabButtonStyle}" Padding="10,4" Margin="0,0,6,0" Content="15m" Click="OnQuickFocus15Clicked" />
+                                    <Button Style="{StaticResource PillTabButtonStyle}" Padding="10,4" Margin="0,0,6,0" Content="25m" Click="OnQuickFocus25Clicked" />
+                                    <Button Style="{StaticResource PillTabButtonStyle}" Padding="10,4" Content="Open" Click="OnSwitchToLiveActivityClicked" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <UniformGrid Grid.Row="6" Columns="4">
+                            <Button Style="{StaticResource PillTabButtonStyle}" Margin="0,0,6,0" Padding="8,5"
+                                    Click="OnSwitchToCompanionClicked" ToolTip="Daily Companion (Briefing, Weather, Tasks, Notes)">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <Path Width="11" Height="11" Stretch="Uniform" Margin="0,0,6,0"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Data="M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2Z" />
+                                    <TextBlock Text="Companion" FontSize="11" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource PillTabButtonStyle}" Margin="0,0,6,0" Padding="8,5"
+                                    Click="OnSwitchToControlCentreClicked" ToolTip="Control Centre (Audio, Network, Quick Controls)">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <Path Width="11" Height="11" Stretch="Uniform" Margin="0,0,6,0"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Data="M3,17V19H9V17H3M3,5V7H13V5H3M13,21V19H21V17H13V15H11V21H13M7,9V11H3V13H7V15H9V9H7M21,13V11H11V13H21M15,9H17V7H21V5H17V3H15V9Z" />
+                                    <TextBlock Text="Controls" FontSize="11" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource PillTabButtonStyle}" Margin="0,0,6,0" Padding="8,5"
+                                    Click="OnSwitchToFileDropClicked" ToolTip="File Drop Shelf">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <Path Width="11" Height="11" Stretch="Uniform" Margin="0,0,6,0"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Data="M10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6H12L10,4M12,11L16,15H13V18H11V15H8L12,11Z" />
+                                    <TextBlock Text="File Drop" FontSize="11" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource PillTabButtonStyle}" Padding="8,5"
+                                    Click="OnSwitchToMiniToolsClicked" ToolTip="Mini Tools (Calc, Units, QR, Color)">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <Path Width="11" Height="11" Stretch="Uniform" Margin="0,0,6,0"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Data="M7,2H17A2,2 0 0,1 19,4V20A2,2 0 0,1 17,22H7A2,2 0 0,1 5,20V4A2,2 0 0,1 7,2M7,4V8H17V4H7Z" />
+                                    <TextBlock Text="Mini Tools" FontSize="11" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Button>
+                        </UniformGrid>
+                    </Grid>
+                </Grid>
+
+                <!-- 4. MEDIA STATE (Fixed 468x224 target layout + Seek support) -->
+                <Grid x:Name="MediaPanel"
+                      Visibility="Collapsed"
+                      Width="468" Height="224"
+                      HorizontalAlignment="Center" VerticalAlignment="Top">
+                    <Grid Margin="20,16,20,16">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="14" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="14" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26" Margin="0,0,6,0"
+                                        Click="OnBackToHubClicked" ToolTip="Hub">
+                                    <Path Width="10" Height="10" Stretch="Uniform"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Data="M15,18L9,12L15,6V18Z" />
+                                </Button>
+                                <Border Background="{DynamicResource Brush.ControlFill}" CornerRadius="9" Padding="9,3">
+                                    <TextBlock x:Name="MediaSourceBadge"
+                                               Text="Now Playing"
+                                               Style="{StaticResource Type.MicroSection}"
+                                               Foreground="{DynamicResource Brush.AccentPrimary}" />
+                                </Border>
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <controls:EqualizerControl x:Name="MediaHeaderEqualizer" Margin="0,0,8,0" />
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26"
+                                        Click="OnCollapseClicked" ToolTip="Collapse">
+                                    <Path Width="10" Height="10" Stretch="Uniform"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.8"
+                                          Data="M1,7 L5,3 L9,7" />
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid x:Name="MediaMainContent" Grid.Row="2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="74" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0"
+                                    Width="74" Height="74"
+                                    CornerRadius="15"
+                                    Background="{DynamicResource Brush.SurfaceCard}"
+                                    BorderBrush="{DynamicResource Brush.GlassBorder}"
+                                    BorderThickness="1"
+                                    ClipToBounds="True">
+                                <Grid>
+                                    <Path x:Name="MediaArtFallbackIcon"
+                                          Width="26" Height="26" Stretch="Uniform"
+                                          Fill="{DynamicResource Brush.TextMuted}"
+                                          Data="M12,3V13.55A4,4 0 1,0 14,17V7H18V3H12Z" />
+                                    <Image x:Name="MediaArtImage" Stretch="UniformToFill" />
+                                </Grid>
+                            </Border>
+
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                <TextBlock x:Name="MediaTitleText"
+                                           Text="Nothing Playing"
+                                           Style="{StaticResource Type.DisplayTitle}"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="MediaArtistText"
+                                           Text="Play audio in Spotify, Chrome, or Edge"
+                                           Margin="0,4,0,0"
+                                           Style="{StaticResource Type.Caption}"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="MediaAlbumText"
+                                           Text=""
+                                           Margin="0,2,0,0"
+                                           Style="{StaticResource Type.MicroSection}"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="MediaPrevBtn" Style="{StaticResource IslandIconButtonStyle}"
+                                        Width="34" Height="34" Margin="0,0,7,0"
+                                        Click="OnMediaPrevClicked" ToolTip="Previous">
+                                    <Path Width="12" Height="12" Stretch="Uniform"
+                                          Fill="{DynamicResource Brush.TextPrimary}"
+                                          Data="M6,6H8V18H6M9.5,12L18,18V6L9.5,12Z" />
+                                </Button>
+
+                                <Button x:Name="MediaPlayPauseBtn" Style="{StaticResource PrimaryGlassButtonStyle}"
+                                        Width="42" Height="42" Padding="0" Margin="0,0,7,0"
+                                        Click="OnMediaPlayPauseClicked" ToolTip="Play / Pause">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="21">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                    <Path x:Name="MediaPlayPauseGlyph" Width="14" Height="14" Stretch="Uniform"
+                                          Fill="{DynamicResource Brush.AccentForeground}"
+                                          Data="M8,5.14V19.14L19,12.14L8,5.14Z" />
+                                </Button>
+
+                                <Button x:Name="MediaNextBtn" Style="{StaticResource IslandIconButtonStyle}"
+                                        Width="34" Height="34"
+                                        Click="OnMediaNextClicked" ToolTip="Next">
+                                    <Path Width="12" Height="12" Stretch="Uniform"
+                                          Fill="{DynamicResource Brush.TextPrimary}"
+                                          Data="M16,18H18V6H16M6,18L14.5,12L6,6V18Z" />
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Interactive Seekable Progress Row -->
+                        <Grid Grid.Row="4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock x:Name="MediaElapsedText" Grid.Column="0" Text="0:00"
+                                       Style="{StaticResource Type.MicroSection}" VerticalAlignment="Center" />
+
+                            <Grid x:Name="MediaProgressTrack" Grid.Column="1" Margin="12,0" VerticalAlignment="Center" Height="16"
+                                  Background="Transparent" Cursor="Hand" MouseLeftButtonUp="OnMediaSeekClicked" ToolTip="Click to seek">
+                                <Border Height="5" CornerRadius="2.5" Background="{DynamicResource Brush.ProgressTrack}" VerticalAlignment="Center" />
+                                <Border x:Name="MediaProgressFill" Height="5" CornerRadius="2.5" HorizontalAlignment="Left" Width="0"
+                                        Background="{DynamicResource Brush.AccentPrimary}" VerticalAlignment="Center" />
+                            </Grid>
+
+                            <TextBlock x:Name="MediaDurationText" Grid.Column="2" Text="0:00"
+                                       Style="{StaticResource Type.MicroSection}" VerticalAlignment="Center" />
+                        </Grid>
+                    </Grid>
+                </Grid>
+
+                <!-- 5. CALENDAR STATE (Fixed 472x460 target layout + Full CRUD Event List) -->
+                <Grid x:Name="CalendarPanel"
+                      Visibility="Collapsed"
+                      Width="472" Height="460"
+                      HorizontalAlignment="Center" VerticalAlignment="Top">
+                    <Grid Margin="20,16,20,16">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="12" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="6" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="12" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26" Margin="0,0,6,0"
+                                        Click="OnBackToHubClicked" ToolTip="Hub">
+                                    <Path Width="10" Height="10" Stretch="Uniform"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Data="M15,18L9,12L15,6V18Z" />
+                                </Button>
+                                <TextBlock x:Name="CalendarMonthTitle" Text="December 2026" Style="{StaticResource Type.DisplayTitle}" VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Button x:Name="CalendarNewEventBtn" Style="{StaticResource PillTabButtonStyle}" Padding="10,4" Margin="0,0,5,0"
+                                        Content="+ New" Click="OnNewCalendarEventClicked" ToolTip="Create Event" />
+                                <Button Style="{StaticResource PillTabButtonStyle}" Padding="9,4" Margin="0,0,4,0" Content="Today" Click="OnCalendarTodayClicked" />
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="24" Height="24" Margin="0,0,2,0"
+                                        Click="OnCalendarPrevMonthClicked" ToolTip="Previous Month">
+                                    <Path Width="9" Height="9" Stretch="Uniform"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Data="M15,18L9,12L15,6V18Z" />
+                                </Button>
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="24" Height="24" Margin="0,0,4,0"
+                                        Click="OnCalendarNextMonthClicked" ToolTip="Next Month">
+                                    <Path Width="9" Height="9" Stretch="Uniform"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Data="M9,6L15,12L9,18V6Z" />
+                                </Button>
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="24" Height="24"
+                                        Click="OnCollapseClicked" ToolTip="Collapse">
+                                    <Path Width="10" Height="10" Stretch="Uniform"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.8"
+                                          Data="M1,7 L5,3 L9,7" />
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+
+                        <UniformGrid Grid.Row="2" Columns="7">
+                            <TextBlock Text="MON" HorizontalAlignment="Center" Style="{StaticResource Type.MicroSection}" />
+                            <TextBlock Text="TUE" HorizontalAlignment="Center" Style="{StaticResource Type.MicroSection}" />
+                            <TextBlock Text="WED" HorizontalAlignment="Center" Style="{StaticResource Type.MicroSection}" />
+                            <TextBlock Text="THU" HorizontalAlignment="Center" Style="{StaticResource Type.MicroSection}" />
+                            <TextBlock Text="FRI" HorizontalAlignment="Center" Style="{StaticResource Type.MicroSection}" />
+                            <TextBlock Text="SAT" HorizontalAlignment="Center" Style="{StaticResource Type.MicroSection}" />
+                            <TextBlock Text="SUN" HorizontalAlignment="Center" Style="{StaticResource Type.MicroSection}" />
+                        </UniformGrid>
+
+                        <UniformGrid x:Name="CalendarDaysGrid" Grid.Row="4" Columns="7" Rows="6" Height="186" />
+
+                        <!-- Selected Day Events Card (Create / Edit / Delete) -->
+                        <Border Grid.Row="6" Style="{StaticResource AuroraSurfaceCardStyle}" Padding="14,10">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="8" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <Grid Grid.Row="0">
+                                    <TextBlock x:Name="CalendarSelectedDateText" Text="Thursday, December 17" Style="{StaticResource Type.Headline}" FontSize="13" />
+                                    <TextBlock x:Name="CalendarSourceStatusText" Text="Local Calendar" HorizontalAlignment="Right" Style="{StaticResource Type.MicroSection}" VerticalAlignment="Center" />
+                                </Grid>
+
+                                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                                    <StackPanel x:Name="CalendarEventsListPanel" />
+                                </ScrollViewer>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Grid>
+
+                <!-- 6. SYSTEM INTELLIGENCE STATE (Fixed 476x372 ROG Telemetry Layout) -->
+                <Grid x:Name="SystemPanel"
+                      Visibility="Collapsed"
+                      Width="476" Height="372"
+                      HorizontalAlignment="Center" VerticalAlignment="Top">
+                    <Grid Margin="20,16,20,16">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="10" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="8" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26" Margin="0,0,6,0"
+                                        Click="OnBackToHubClicked" ToolTip="Hub">
+                                    <Path Width="10" Height="10" Stretch="Uniform"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Data="M15,18L9,12L15,6V18Z" />
+                                </Button>
+                                <TextBlock Text="System Intelligence" Style="{StaticResource Type.DisplayTitle}" VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <TextBlock x:Name="SysThermalText" Text="" Style="{StaticResource Type.MicroSection}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26"
+                                        Click="OnCollapseClicked" ToolTip="Collapse">
+                                    <Path Width="10" Height="10" Stretch="Uniform"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.8"
+                                          Data="M1,7 L5,3 L9,7" />
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Grid.Row="2">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="10" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource AuroraSurfaceCardStyle}" Padding="14,10">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                        <RowDefinition Height="20" />
+                                    </Grid.RowDefinitions>
+                                    <Grid>
+                                        <TextBlock Text="PROCESSOR" Style="{StaticResource Type.MicroSection}" />
+                                        <TextBlock x:Name="SysCpuSubText" Text="" HorizontalAlignment="Right" Style="{StaticResource Type.MicroSection}" />
+                                    </Grid>
+                                    <TextBlock x:Name="SysCpuValueText" Grid.Row="1" Text="0%" Style="{StaticResource Type.DisplayTitle}" FontSize="20" VerticalAlignment="Center" />
+                                    <controls:SparklineControl x:Name="SysCpuSparkline" Grid.Row="2" StrokeBrush="{DynamicResource Brush.AccentPrimary}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Grid.Row="0" Grid.Column="2" Style="{StaticResource AuroraSurfaceCardStyle}" Padding="14,10">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <Grid>
+                                        <TextBlock Text="MEMORY" Style="{StaticResource Type.MicroSection}" />
+                                        <TextBlock x:Name="SysRamSubText" Text="0.0 / 0.0 GB" HorizontalAlignment="Right" Style="{StaticResource Type.MicroSection}" />
+                                    </Grid>
+                                    <TextBlock x:Name="SysRamValueText" Grid.Row="1" Text="0%" Style="{StaticResource Type.DisplayTitle}" FontSize="20" VerticalAlignment="Center" />
+                                    <Grid Grid.Row="2" Height="4">
+                                        <Border CornerRadius="2" Background="{DynamicResource Brush.ProgressTrack}" />
+                                        <Border x:Name="SysRamBar" CornerRadius="2" HorizontalAlignment="Left" Width="0" Background="{DynamicResource Brush.AccentSecondary}" />
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Grid.Row="2" Grid.Column="0" Style="{StaticResource AuroraSurfaceCardStyle}" Padding="14,10">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <Grid>
+                                        <TextBlock Text="POWER" Style="{StaticResource Type.MicroSection}" />
+                                        <TextBlock x:Name="SysBatteryStateText" Text="AC" HorizontalAlignment="Right" Style="{StaticResource Type.MicroSection}" Foreground="{DynamicResource Brush.AccentPrimary}" />
+                                    </Grid>
+                                    <TextBlock x:Name="SysBatteryValueText" Grid.Row="1" Text="100%" Style="{StaticResource Type.DisplayTitle}" FontSize="20" VerticalAlignment="Center" />
+                                    <Grid Grid.Row="2" Height="4">
+                                        <Border CornerRadius="2" Background="{DynamicResource Brush.ProgressTrack}" />
+                                        <Border x:Name="SysBatteryBar" CornerRadius="2" HorizontalAlignment="Left" Width="0" Background="#FF6FCF85" />
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Grid.Row="2" Grid.Column="2" Style="{StaticResource AuroraSurfaceCardStyle}" Padding="14,10">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                        <RowDefinition Height="20" />
+                                    </Grid.RowDefinitions>
+                                    <Grid>
+                                        <TextBlock Text="NETWORK" Style="{StaticResource Type.MicroSection}" />
+                                        <TextBlock x:Name="SysNetUpText" Text="↑ 0 B/s" HorizontalAlignment="Right" Style="{StaticResource Type.MicroSection}" />
+                                    </Grid>
+                                    <TextBlock x:Name="SysNetDownText" Grid.Row="1" Text="↓ 0 B/s" Style="{StaticResource Type.Headline}" FontSize="15" VerticalAlignment="Center" />
+                                    <controls:SparklineControl x:Name="SysNetSparkline" Grid.Row="2" StrokeBrush="{DynamicResource Brush.AccentSecondary}" />
+                                </Grid>
+                            </Border>
+                        </Grid>
+
+                        <!-- Secondary Telemetry Strip (ROG GPU + VRAM + Temp + Disk I/O & Free Space) -->
+                        <Border Grid.Row="4" Style="{StaticResource AuroraSurfaceCardStyle}" CornerRadius="12" Padding="14,8">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="4" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Grid Grid.Row="0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="GPU  " Style="{StaticResource Type.MicroSection}" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="SysGpuValueText" Text="Sampling..." Style="{StaticResource Type.Caption}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="SysGpuDetailText" Text="" HorizontalAlignment="Right" Style="{StaticResource Type.MicroSection}" VerticalAlignment="Center" />
+                                </Grid>
+                                <Grid Grid.Row="2">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="DISK  " Style="{StaticResource Type.MicroSection}" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="SysDiskValueText" Text="Sampling..." Style="{StaticResource Type.Caption}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="SysRamPressureText" Text="Mem Normal" HorizontalAlignment="Right" Style="{StaticResource Type.MicroSection}" VerticalAlignment="Center" />
+                                </Grid>
+                            </Grid>
+                        </Border>
+
+                        <!-- Performance Health Advisory Strip -->
+                        <Border x:Name="SysAdvisoryBanner"
+                                Grid.Row="5"
+                                Visibility="Collapsed"
+                                CornerRadius="10"
+                                Margin="0,6,0,0"
+                                Padding="12,6"
+                                Background="#2CE8B86D"
+                                BorderBrush="#66E8B86D"
+                                BorderThickness="1">
+                            <TextBlock x:Name="SysAdvisoryText"
+                                       Text=""
+                                       Style="{StaticResource Type.Caption}"
+                                       Foreground="#FFE8B86D"
+                                       TextTrimming="CharacterEllipsis" />
+                        </Border>
+                    </Grid>
+                </Grid>
+
+                <!-- 7. TEMPORARY LIVE ACTIVITY STATE (Fixed 468x196 target layout) -->
+                <Grid x:Name="LiveActivityPanel"
+                      Visibility="Collapsed"
+                      Width="468" Height="196"
+                      HorizontalAlignment="Center" VerticalAlignment="Top">
+                    <Grid Margin="20,16,20,16">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="12" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="12" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26" Margin="0,0,6,0"
+                                        Click="OnBackToHubClicked" ToolTip="Hub">
+                                    <Path Width="10" Height="10" Stretch="Uniform"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Data="M15,18L9,12L15,6V18Z" />
+                                </Button>
+                                <TextBlock Text="Focus Live Activity" Style="{StaticResource Type.DisplayTitle}" VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <Button HorizontalAlignment="Right" Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26"
+                                    Click="OnCollapseClicked" ToolTip="Collapse">
+                                <Path Width="10" Height="10" Stretch="Uniform"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.8"
+                                      Data="M1,7 L5,3 L9,7" />
+                            </Button>
+                        </Grid>
+
+                        <Border Grid.Row="2" Style="{StaticResource AuroraSurfaceCardStyle}" Padding="16,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="LiveActivityStatusLabel" Text="FOCUS SESSION" Style="{StaticResource Type.MicroSection}" />
+                                    <TextBlock x:Name="LiveActivityTimerDisplay" Text="25:00" Style="{StaticResource Type.DisplayTitle}" FontSize="28" LineHeight="34" Margin="0,2,0,0" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="LiveActivityPlayBtn" Style="{StaticResource PrimaryGlassButtonStyle}"
+                                            Padding="15,8" Content="Start 25m" Click="OnLiveActivityToggleClicked" Margin="0,0,8,0" />
+                                    <Button Style="{StaticResource SecondaryGlassButtonStyle}"
+                                            Padding="13,8" Content="Reset" Click="OnLiveActivityResetClicked" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Center">
+                            <Button Style="{StaticResource PillTabButtonStyle}" Padding="12,5" Margin="0,0,6,0" Content="5 min" Click="OnQuickFocus5Clicked" />
+                            <Button Style="{StaticResource PillTabButtonStyle}" Padding="12,5" Margin="0,0,6,0" Content="15 min" Click="OnQuickFocus15Clicked" />
+                            <Button Style="{StaticResource PillTabButtonStyle}" Padding="12,5" Margin="0,0,6,0" Content="25 min" Click="OnQuickFocus25Clicked" />
+                            <Button Style="{StaticResource PillTabButtonStyle}" Padding="12,5" Content="45 min" Click="OnQuickFocus45Clicked" />
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+
+                <!-- 8. AGENT MISSION CONTROL & DOWNLOADS (Responsive up to 504x432) -->
+                <Grid x:Name="AgentActivityPanel"
+                      Visibility="Collapsed"
+                      HorizontalAlignment="Stretch" VerticalAlignment="Top"
+                      MaxWidth="504" Height="432">
+                    <Grid Margin="20,16,20,14">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="10" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Header: Agents + Count | Live | Queue | Projects | History -->
+                        <Grid Grid.Row="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <Grid Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Button Grid.Column="0" Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26" Margin="0,0,6,0"
+                                        Click="OnBackToHubClicked" ToolTip="Hub">
+                                    <Path Width="10" Height="10" Stretch="Uniform"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Data="M15,18L9,12L15,6V18Z" />
+                                </Button>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="Agents" Style="{StaticResource Type.DisplayTitle}" LineHeight="20" />
+                                    <TextBlock x:Name="AgentCountBadgeText" Text="Idle" Style="{StaticResource Type.MicroSection}"
+                                               FontSize="9.5" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,1,0,0"
+                                               TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Grid>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Button x:Name="AgentTabLiveBtn" Style="{StaticResource PillTabButtonStyle}" Padding="7,4" Margin="0,0,2,0"
+                                        Content="Live" Click="OnAgentTabLiveClicked" />
+                                <Button x:Name="AgentTabAttentionBtn" Style="{StaticResource PillTabButtonStyle}" Padding="7,4" Margin="0,0,2,0"
+                                        Content="Queue" Click="OnAgentTabAttentionClicked" />
+                                <Button x:Name="AgentTabProjectsBtn" Style="{StaticResource PillTabButtonStyle}" Padding="7,4" Margin="0,0,2,0"
+                                        Content="Projects" Click="OnAgentTabProjectsClicked" />
+                                <Button x:Name="AgentTabHistoryBtn" Style="{StaticResource PillTabButtonStyle}" Padding="7,4" Margin="0,0,4,0"
+                                        Content="History" Click="OnAgentTabHistoryClicked" />
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26"
+                                        Click="OnCollapseClicked" ToolTip="Collapse">
+                                    <Path Width="10" Height="10" Stretch="Uniform"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.8"
+                                          Data="M1,7 L5,3 L9,7" />
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- TAB 1: LIVE (ACTIVE WORK · DOWNLOADS · SYSTEM ACTIVITY · RECENT ACTIVITY) -->
+                        <Grid x:Name="AgentLiveTabContent" Grid.Row="2" Visibility="Visible">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Provider Filter Row (Diagnostics cleanly moved to secondary location) -->
+                            <ScrollViewer Grid.Row="0" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Margin="0,0,0,8">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="LiveFilterAllBtn" Style="{StaticResource PillTabButtonStyle}" Padding="10,4" Margin="0,0,4,0" Content="All" Click="OnLiveFilterAllClicked" />
+                                    <Button x:Name="LiveFilterCodexBtn" Style="{StaticResource PillTabButtonStyle}" Padding="10,4" Margin="0,0,4,0" Content="Codex" Click="OnLiveFilterCodexClicked" />
+                                    <Button x:Name="LiveFilterClaudeBtn" Style="{StaticResource PillTabButtonStyle}" Padding="10,4" Margin="0,0,4,0" Content="Claude" Click="OnLiveFilterClaudeClicked" />
+                                    <Button x:Name="LiveFilterAgyBtn" Style="{StaticResource PillTabButtonStyle}" Padding="10,4" Margin="0,0,4,0" Content="Antigravity" Click="OnLiveFilterAgyClicked" />
+                                    <Button x:Name="LiveFilterChatGptBtn" Style="{StaticResource PillTabButtonStyle}" Padding="10,4" Content="ChatGPT" Click="OnLiveFilterChatGptClicked" />
+                                </StackPanel>
+                            </ScrollViewer>
+
+                            <!-- Main Scrollable Overview -->
+                            <ScrollViewer x:Name="AgentLiveOverviewScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Visible">
+                                <StackPanel x:Name="AgentLiveSectionsPanel">
+                                    <!-- Quiet Empty State when zero active work, zero downloads, zero system activity -->
+                                    <Border x:Name="AgentEmptyState" Style="{StaticResource AuroraSurfaceCardStyle}" Padding="16,18" Margin="0,0,0,8" Visibility="Collapsed">
+                                        <StackPanel HorizontalAlignment="Center">
+                                            <TextBlock Text="No Active Tasks or Downloads" Style="{StaticResource Type.Headline}" HorizontalAlignment="Center" />
+                                            <TextBlock x:Name="AgentEmptySubtext"
+                                                       Text="Active AI coding tasks, background downloads, and builds appear here automatically."
+                                                       Style="{StaticResource Type.Caption}" Margin="0,4,0,10" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="340" />
+                                            <Button Style="{StaticResource PillTabButtonStyle}" Content="Integration Diagnostics"
+                                                    HorizontalAlignment="Center" Click="OnOpenIntegrationsDiagnosticsClicked" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- 1. ACTIVE WORK -->
+                                    <TextBlock x:Name="AgentActiveWorkHeader" Text="ACTIVE WORK" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,6" Visibility="Collapsed" />
+                                    <StackPanel x:Name="AgentActiveWorkPanel" />
+
+                                    <!-- 2. DOWNLOADS -->
+                                    <TextBlock x:Name="AgentDownloadsHeader" Text="DOWNLOADS" Style="{StaticResource Type.MicroSection}" Margin="2,8,0,6" Visibility="Collapsed" />
+                                    <StackPanel x:Name="AgentDownloadsPanel" />
+
+                                    <!-- 3. SYSTEM ACTIVITY -->
+                                    <TextBlock x:Name="AgentSystemActivityHeader" Text="SYSTEM ACTIVITY" Style="{StaticResource Type.MicroSection}" Margin="2,8,0,6" Visibility="Collapsed" />
+                                    <StackPanel x:Name="AgentSystemActivityPanel" />
+
+                                    <!-- 4. RECENT ACTIVITY -->
+                                    <Grid x:Name="AgentRecentActivityHeaderGrid" Margin="2,8,2,6" Visibility="Collapsed">
+                                        <TextBlock Text="RECENT ACTIVITY" Style="{StaticResource Type.MicroSection}" VerticalAlignment="Center" />
+                                        <Button Style="{StaticResource GhostIconButtonStyle}" Height="20" Padding="6,0" HorizontalAlignment="Right"
+                                                Content="View all →" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Click="OnAgentTabHistoryClicked" />
+                                    </Grid>
+                                    <StackPanel x:Name="AgentRecentActivityPanel" />
+
+                                    <!-- Secondary Collapsed Applications & Diagnostics Drawer -->
+                                    <Border x:Name="AgentAppsDrawerCard" Style="{StaticResource AuroraSurfaceCardStyle}" Padding="11,8" Margin="0,8,0,2" Visibility="Collapsed">
+                                        <StackPanel>
+                                            <Grid>
+                                                <Button x:Name="AgentAppsToggleBtn" Background="Transparent" BorderThickness="0" Padding="0" HorizontalAlignment="Left"
+                                                        Cursor="Hand" Click="OnToggleRunningAppsDrawerClicked">
+                                                    <TextBlock x:Name="AgentAppsSummaryText" Text="Applications · 0 running" Style="{StaticResource Type.Caption}"
+                                                               Foreground="{DynamicResource Brush.TextSecondary}" FontWeight="Medium" />
+                                                </Button>
+                                                <Button Style="{StaticResource GhostIconButtonStyle}" Height="20" Padding="6,0" HorizontalAlignment="Right"
+                                                        Content="Diagnostics ↗" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}"
+                                                        Click="OnOpenIntegrationsDiagnosticsClicked" />
+                                            </Grid>
+                                            <StackPanel x:Name="AgentAppsDrawerList" Visibility="Collapsed" Margin="0,8,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </ScrollViewer>
+
+                            <!-- Expanded Agent Task Detail View (opened on Expand click) -->
+                            <Border x:Name="AgentSessionDetail" Grid.Row="1" Style="{StaticResource AuroraSurfaceCardStyle}" Padding="14,12" Visibility="Collapsed">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,8">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Style="{StaticResource PillTabButtonStyle}" Padding="8,3" Margin="0,0,8,0"
+                                                        Content="← All" Click="OnAgentDetailBackClicked" />
+                                                <Border Width="28" Height="28" CornerRadius="8" Background="{DynamicResource Brush.ElevatedCard}" Margin="0,0,8,0">
+                                                    <Path x:Name="SelectedAgentIcon" Width="13" Height="13" Stretch="Uniform"
+                                                          Fill="{DynamicResource Brush.AccentPrimary}"
+                                                          Data="M12,2L14.5,9.5L22,12L14.5,14.5L12,22L9.5,14.5L2,12L9.5,9.5L12,2Z" />
+                                                </Border>
+                                                <StackPanel MaxWidth="220">
+                                                    <TextBlock x:Name="SelectedAgentTitleText" Text="Antigravity · Task" Style="{StaticResource Type.Headline}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock x:Name="SelectedAgentSessionMetaText" Text="Working · Project" Style="{StaticResource Type.Caption}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                            </StackPanel>
+
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                <TextBlock x:Name="SelectedAgentStatusText" Text="Working" FontSize="11" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource Brush.AccentPrimary}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="SelectedAgentElapsedText" Text="00:00" Style="{StaticResource Type.Headline}" FontSize="12.5" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <TextBlock x:Name="SelectedAgentActivityText" Text="Planning next implementation step" Style="{StaticResource Type.Body}" FontWeight="Medium" TextWrapping="Wrap" Margin="0,0,0,6" />
+
+                                        <!-- Detail Progress & Estimate -->
+                                        <StackPanel x:Name="SelectedAgentProgressPanel" Margin="0,0,0,8">
+                                            <Grid Margin="0,0,0,4">
+                                                <TextBlock x:Name="SelectedAgentMilestoneText" Text="Current milestone" Style="{StaticResource Type.Caption}" FontWeight="Medium" />
+                                                <TextBlock x:Name="SelectedAgentPercentText" Text="" HorizontalAlignment="Right" Style="{StaticResource Type.Caption}" FontWeight="SemiBold" />
+                                            </Grid>
+                                            <Border Height="5" CornerRadius="2.5" Background="{DynamicResource Brush.ControlFill}" ClipToBounds="True">
+                                                <Grid x:Name="SelectedAgentProgressTrack">
+                                                    <Border x:Name="SelectedAgentProgressFill" HorizontalAlignment="Left" Width="0" CornerRadius="2.5"
+                                                            Background="{DynamicResource Brush.AccentPrimary}" />
+                                                </Grid>
+                                            </Border>
+                                            <TextBlock x:Name="SelectedAgentEtaText" Text="Completion time unavailable" Style="{StaticResource Type.MicroSection}"
+                                                       Foreground="{DynamicResource Brush.TextMuted}" Margin="0,4,0,0" />
+                                        </StackPanel>
+
+                                        <TextBlock x:Name="SelectedAgentFileText" Text="" Style="{StaticResource Type.Caption}" Margin="0,0,0,2" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock x:Name="SelectedAgentCommandText" Text="" Style="{StaticResource Type.Caption}" Margin="0,0,0,2" Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
+                                        <TextBlock x:Name="SelectedAgentTimingsText" Text="" Style="{StaticResource Type.Caption}" Margin="0,0,0,2" Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock x:Name="SelectedAgentTestsText" Text="" Style="{StaticResource Type.Caption}" Margin="0,0,0,6" Foreground="{DynamicResource Brush.AccentSecondary}" TextWrapping="Wrap" Visibility="Collapsed" />
+
+                                        <!-- Detailed Telemetry, Files, Commands & Event Log -->
+                                        <Border Background="{DynamicResource Brush.ElevatedCard}" CornerRadius="10" Padding="11,8" Margin="0,2,0,0">
+                                            <StackPanel>
+                                                <Grid Margin="0,0,0,4">
+                                                    <TextBlock Text="DETAILS &amp; EVENT TIMELINE" Style="{StaticResource Type.MicroSection}" />
+                                                    <TextBlock x:Name="SelectedAgentChangedCountText" Text="" HorizontalAlignment="Right" Style="{StaticResource Type.MicroSection}" Foreground="{DynamicResource Brush.AccentSecondary}" />
+                                                </Grid>
+                                                <StackPanel x:Name="SelectedAgentRecentList" />
+                                                <TextBlock x:Name="SelectedAgentNoticeText" Text=""
+                                                           Style="{StaticResource Type.Caption}" Foreground="{DynamicResource Brush.AccentPrimary}"
+                                                           Margin="0,5,0,0" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Border>
+
+                            <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Margin="0,6,0,0">
+                                <StackPanel x:Name="AgentActionButtonsPanel" Orientation="Horizontal" HorizontalAlignment="Left" />
+                            </ScrollViewer>
+                        </Grid>
+
+                        <!-- TAB 2: QUEUE (PENDING APPROVALS, INPUT & COLLISIONS) -->
+                        <Grid x:Name="AgentAttentionTabContent" Grid.Row="2" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Border x:Name="AgentCollisionBanner"
+                                    Visibility="Collapsed"
+                                    CornerRadius="10"
+                                    Padding="12,7"
+                                    Margin="0,0,0,8"
+                                    Background="#2AE57373"
+                                    BorderBrush="#66E57373"
+                                    BorderThickness="1">
+                                <TextBlock x:Name="AgentCollisionBannerText"
+                                           Text=""
+                                           Style="{StaticResource Type.Caption}"
+                                           Foreground="#FFE57373"
+                                           TextWrapping="Wrap" />
+                            </Border>
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="AgentAttentionListPanel" />
+                            </ScrollViewer>
+                        </Grid>
+
+                        <!-- TAB 3: PROJECTS -->
+                        <Grid x:Name="AgentProjectsTabContent" Grid.Row="2" Visibility="Collapsed">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="AgentProjectsListPanel" />
+                            </ScrollViewer>
+                        </Grid>
+
+                        <!-- TAB 4: RECENT ACTIVITY & FILTERED HISTORY -->
+                        <Grid x:Name="AgentHistoryTabContent" Grid.Row="2" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="6" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Agent Filter + Clear -->
+                            <Grid Grid.Row="0" Margin="0,0,0,5">
+                                <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Margin="0,0,64,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="HistFilterAllBtn" Style="{StaticResource PillTabButtonStyle}" Padding="9,3.5" Margin="0,0,4,0" Content="All" Click="OnHistFilterAllClicked" />
+                                        <Button x:Name="HistFilterCodexBtn" Style="{StaticResource PillTabButtonStyle}" Padding="9,3.5" Margin="0,0,4,0" Content="Codex" Click="OnHistFilterCodexClicked" />
+                                        <Button x:Name="HistFilterClaudeBtn" Style="{StaticResource PillTabButtonStyle}" Padding="9,3.5" Margin="0,0,4,0" Content="Claude" Click="OnHistFilterClaudeClicked" />
+                                        <Button x:Name="HistFilterAgyBtn" Style="{StaticResource PillTabButtonStyle}" Padding="9,3.5" Margin="0,0,4,0" Content="Antigravity" Click="OnHistFilterAgyClicked" />
+                                        <Button x:Name="HistFilterChatGptBtn" Style="{StaticResource PillTabButtonStyle}" Padding="9,3.5" Content="ChatGPT" Click="OnHistFilterChatGptClicked" />
+                                    </StackPanel>
+                                </ScrollViewer>
+                                <Button HorizontalAlignment="Right" Style="{StaticResource PillTabButtonStyle}" Padding="10,3.5" Content="Clear" Click="OnHistClearClicked" />
+                            </Grid>
+
+                            <!-- Activity Type & Time Period Filters (WrapPanel avoids edge clipping) -->
+                            <WrapPanel Grid.Row="1" Margin="0,0,0,3">
+                                <Button x:Name="HistCatAllBtn" Style="{StaticResource PillTabButtonStyle}" Padding="8,3" Margin="0,0,4,4" Content="Everything" Click="OnHistCatAllClicked" />
+                                <Button x:Name="HistCatAgentBtn" Style="{StaticResource PillTabButtonStyle}" Padding="8,3" Margin="0,0,4,4" Content="Agent Tasks" Click="OnHistCatAgentClicked" />
+                                <Button x:Name="HistCatBuildBtn" Style="{StaticResource PillTabButtonStyle}" Padding="8,3" Margin="0,0,4,4" Content="Builds &amp; Tests" Click="OnHistCatBuildClicked" />
+                                <Button x:Name="HistCatDownloadBtn" Style="{StaticResource PillTabButtonStyle}" Padding="8,3" Margin="0,0,4,4" Content="Downloads" Click="OnHistCatDownloadClicked" />
+                                <Button x:Name="HistCatSystemBtn" Style="{StaticResource PillTabButtonStyle}" Padding="8,3" Margin="0,0,10,4" Content="Git &amp; Alerts" Click="OnHistCatSystemClicked" />
+                                <Button x:Name="HistTimeAllBtn" Style="{StaticResource PillTabButtonStyle}" Padding="8,3" Margin="0,0,4,4" Content="All Time" Click="OnHistTimeAllClicked" />
+                                <Button x:Name="HistTimeTodayBtn" Style="{StaticResource PillTabButtonStyle}" Padding="8,3" Margin="0,0,4,4" Content="Today" Click="OnHistTimeTodayClicked" />
+                                <Button x:Name="HistTime24hBtn" Style="{StaticResource PillTabButtonStyle}" Padding="8,3" Margin="0,0,4,4" Content="24h" Click="OnHistTime24hClicked" />
+                            </WrapPanel>
+
+                            <!-- Dynamic Project Filter Chips -->
+                            <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+                                <StackPanel x:Name="HistoryProjectChipsPanel" Orientation="Horizontal" />
+                            </ScrollViewer>
+
+                            <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel x:Name="AgentHistoryListPanel" />
+                            </ScrollViewer>
+                        </Grid>
+                    </Grid>
+                </Grid>
+
+                <!-- 9. WINDOWS INTELLIGENCE LAYER: RADAR, MEMORY & SMART CLIPBOARD (492x360) -->
+                <Grid x:Name="IntelligencePanel"
+                      Visibility="Collapsed"
+                      Width="492" Height="360"
+                      HorizontalAlignment="Center" VerticalAlignment="Top">
+                    <Grid Margin="20,16,20,16">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="12" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26" Margin="0,0,6,0"
+                                        Click="OnBackToHubClicked" ToolTip="Hub">
+                                    <Path Width="10" Height="10" Stretch="Uniform"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Data="M15,18L9,12L15,6V18Z" />
+                                </Button>
+                                <TextBlock Text="Activity &amp; Memory" Style="{StaticResource Type.DisplayTitle}" FontSize="15" VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Button x:Name="IntelTabRadarBtn" Style="{StaticResource PillTabButtonStyle}" Padding="9,4" Margin="0,0,4,0"
+                                        Content="Radar" Click="OnIntelTabRadarClicked" />
+                                <Button x:Name="IntelTabMemoryBtn" Style="{StaticResource PillTabButtonStyle}" Padding="9,4" Margin="0,0,4,0"
+                                        Content="Memory" Click="OnIntelTabMemoryClicked" />
+                                <Button x:Name="IntelTabClipboardBtn" Style="{StaticResource PillTabButtonStyle}" Padding="9,4" Margin="0,0,6,0"
+                                        Content="Clipboard" Click="OnIntelTabClipboardClicked" />
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26"
+                                        Click="OnCollapseClicked" ToolTip="Collapse">
+                                    <Path Width="10" Height="10" Stretch="Uniform"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.8"
+                                          Data="M1,7 L5,3 L9,7" />
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- TAB A: DESKTOP ACTIVITY RADAR -->
+                        <Grid x:Name="IntelRadarTabContent" Grid.Row="2" Visibility="Visible">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="8" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Grid Grid.Row="0">
+                                <TextBlock x:Name="IntelContextSummaryText" Text="Mode: Ambient" Style="{StaticResource Type.Caption}" VerticalAlignment="Center" />
+                                <Button HorizontalAlignment="Right" Style="{StaticResource PillTabButtonStyle}" Padding="10,4" Content="Scan Tools" Click="OnIntelScanProcessesClicked" />
+                            </Grid>
+                            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="IntelRadarListPanel" />
+                            </ScrollViewer>
+                        </Grid>
+
+                        <!-- TAB B: SEARCHABLE DESKTOP MEMORY -->
+                        <Grid x:Name="IntelMemoryTabContent" Grid.Row="2" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="8" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Grid Grid.Row="0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="IntelMemorySearchBox"
+                                         Grid.Column="0"
+                                         Background="{DynamicResource Brush.ControlFill}"
+                                         Foreground="{DynamicResource Brush.TextPrimary}"
+                                         BorderBrush="{DynamicResource Brush.GlassBorder}"
+                                         BorderThickness="1"
+                                         Padding="10,5"
+                                         FontSize="12"
+                                         TextChanged="OnIntelMemorySearchChanged" />
+                                <Button Grid.Column="2" Style="{StaticResource PillTabButtonStyle}" Padding="10,5" Content="Clear" Click="OnIntelClearMemoryClicked" />
+                            </Grid>
+                            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="IntelMemoryListPanel" />
+                            </ScrollViewer>
+                        </Grid>
+
+                        <!-- TAB C: PRIVACY-FIRST SMART CLIPBOARD -->
+                        <Grid x:Name="IntelClipboardTabContent" Grid.Row="2" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="8" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Grid Grid.Row="0">
+                                <TextBlock x:Name="IntelClipboardStatusText" Text="Opt-in disabled for privacy" Style="{StaticResource Type.Caption}" VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button x:Name="IntelClipboardPauseBtn" Style="{StaticResource PillTabButtonStyle}" Padding="10,4" Margin="0,0,6,0" Content="Pause" Click="OnIntelClipboardPauseClicked" />
+                                    <Button Style="{StaticResource PillTabButtonStyle}" Padding="10,4" Content="Clear" Click="OnIntelClipboardClearClicked" />
+                                </StackPanel>
+                            </Grid>
+                            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="IntelClipboardListPanel" />
+                            </ScrollViewer>
+                        </Grid>
+                    </Grid>
+                </Grid>
+                <!-- 10. DAILY COMPANION PANEL (Weather, Briefing, Tasks, Notes, Clocks) -->
+                <controls:DailyCompanionView x:Name="DailyCompanionPanel"
+                                             Visibility="Collapsed"
+                                             HorizontalAlignment="Center" VerticalAlignment="Top" />
+
+                <!-- 11. PC CONTROL CENTRE PANEL (Audio, Network, Brightness & Quick Controls) -->
+                <controls:ControlCentreView x:Name="ControlCentrePanel"
+                                            Visibility="Collapsed"
+                                            HorizontalAlignment="Center" VerticalAlignment="Top" />
+
+                <!-- 12. MINI TOOLS PANEL (Calc, Units, Offline QR, Color Picker) -->
+                <controls:MiniToolsView x:Name="MiniToolsPanel"
+                                        Visibility="Collapsed"
+                                        HorizontalAlignment="Center" VerticalAlignment="Top" />
+
+                <!-- 13. FILE DROP ZONE PANEL -->
+                <controls:FileDropView x:Name="FileDropPanel"
+                                       Visibility="Collapsed"
+                                       HorizontalAlignment="Center" VerticalAlignment="Top" />
+        </Grid>
+    </Grid>
+</Window>

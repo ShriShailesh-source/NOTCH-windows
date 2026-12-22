@@ -1,0 +1,4611 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Island.App.Animation;
+using Island.App.Services;
+using Island.App.Themes;
+using Island.Core.Intelligence;
+using Island.Core.Interop;
+using Island.Core.Models;
+using Island.Core.Services;
+using Island.Core.State;
+using Microsoft.Win32;
+
+namespace Island.App.Views;
+
+public partial class IslandWindow : Window
+{
+    private const double FixedHostWidth = 568.0;
+    private const double FixedHostHeight = 536.0;
+    private const double ShadowPadX = 64.0; // 32 left + 32 right
+    private const double ShadowPadTop = 26.0;
+    private const double StageWidth = 504.0; // FixedHostWidth - ShadowPadX
+    private readonly RectangleGeometry _capsuleClipGeometry = new();
+
+    private readonly SettingsService _settingsService;
+    private readonly DisplayMonitorService _monitorService;
+    private readonly SmtcMediaService _mediaService;
+    private readonly CalendarService _calendarService;
+    private readonly SystemMonitorService _systemMonitorService;
+    private readonly NotificationQueueService _notificationService;
+    private readonly LiveActivityService _liveActivityService;
+    private readonly FullscreenDetectorService _fullscreenDetector;
+    private readonly AgentEventRouter _agentRouter;
+    private readonly AgentHistoryService _agentHistoryService;
+    private readonly IslandStateMachine _stateMachine;
+    private readonly UnifiedIntelligenceEngine _intelligence;
+    private readonly AgentPresenceService _agentPresenceService;
+
+    private AgentKind? _liveAgentFilter;
+    private bool _showAgentDetailView;
+    private readonly DispatcherTimer _agentPresenceTimer;
+    private int _presenceScanInFlight;
+
+    private const int CommandHotKeyId = 0x4953;
+    private bool _hotkeyRegistered;
+    private bool _clipboardHookAttached;
+    private string _registeredHotkeyCombo = string.Empty;
+    private DateTimeOffset _lastRadarProcessScanUtc = DateTimeOffset.MinValue;
+    private DateTimeOffset _lastGpuCacheWarmUtc = DateTimeOffset.MinValue;
+
+    private readonly SpringAnimator _animator;
+    private readonly OutsideClickMonitor _outsideClickMonitor = new();
+    private readonly PointerProximityMonitor _pointerMonitor;
+    private readonly ForegroundWindowMonitor _foregroundMonitor = new();
+    private readonly bool _suppressEnvironmentHooks;
+
+    private readonly DispatcherTimer _clockTimer;
+    private readonly DispatcherTimer _systemMetricsTimer;
+    private readonly DispatcherTimer _mediaTimelineTimer;
+    private readonly DispatcherTimer _liveActivityTimer;
+    private readonly DispatcherTimer _agentElapsedTimer;
+    private readonly DispatcherTimer _gamingModeTimer;
+    private readonly DispatcherTimer _notificationTimer;
+
+    private IntPtr _ownHwnd;
+    private AppSettings _settings;
+    private DisplayMonitorInfo _targetMonitor;
+    private MediaSessionInfo _latestMedia = MediaSessionInfo.Empty;
+    private SystemMetricsSnapshot _latestMetrics = SystemMetricsSnapshot.Empty;
+    private LiveActivitySnapshot _latestLiveActivity = LiveActivitySnapshot.Idle;
+    private AgentSession? _primaryAgentSession;
+    private string? _selectedAgentSessionKey;
+    private AgentKind? _historyAgentFilter;
+    private RecentActivityCategory _historyCategoryFilter = RecentActivityCategory.All;
+    private RecentActivityTimePeriod _historyTimeFilter = RecentActivityTimePeriod.AllTime;
+    private string? _historyProjectFilter;
+    private bool _runningAppsExpanded;
+    private readonly HashSet<string> _expandedSystemGroups = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _expandedHistoryEntries = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<(AgentSession Session, TextBlock Label)> _liveElapsedLabels = new();
+    private readonly List<(AgentSession Session, TextBlock Label)> _liveRelativeEventLabels = new();
+    private int _calendarRenderSeq;
+    private byte[]? _cachedArtBytes;
+    private BitmapImage? _cachedArtImage;
+
+    private bool _isSessionPinned;
+    private bool _isHoverRevealed;
+    private bool _interactiveSession;
+    private bool _isFullscreenBlocked;
+    internal enum IslandMotionPhase
+    {
+        HiddenBehind = 0,
+        EmergingToCompact = 1,
+        SettledCompact = 2,
+        ExpandedInteractive = 3,
+        CollapsingToCompact = 4,
+        RetreatingBehind = 5
+    }
+
+    private IslandWindowLayer _currentLayer = IslandWindowLayer.Background;
+    private IslandMotionPhase _motionPhase = IslandMotionPhase.SettledCompact;
+    private IslandState _previousVisualState = IslandState.Compact;
+    private bool _hoverEmergencePendingExpand;
+    private bool _waitForPointerEntryOnNextExpand;
+    private bool _qaHoverLock;
+    private double _baseShadowOpacity = 0.50;
+    private bool _suppressOutsideCollapse;
+    private string? _confirmDeleteEventId;
+
+    internal IslandWindowLayer CurrentLayer => _currentLayer;
+    internal IslandMotionPhase CurrentMotionPhase => _motionPhase;
+    internal SpringStateSnapshot CurrentSpringSnapshot => _animator.CurrentSnapshot;
+    internal void TriggerHoverForQa()
+    {
+        _qaHoverLock = true;
+        _pointerMonitor.SetPaused(true);
+        OnHoverActivated();
+    }
+    internal void TriggerHoverExitForQa()
+    {
+        _qaHoverLock = true;
+        _pointerMonitor.SetPaused(true);
+        OnHoverGraceExpired();
+    }
+    internal void EmergeCompactOnlyForQa()
+    {
+        var cg = GetTargetGeometry(IslandState.Compact);
+        _isFullscreenBlocked = false;
+        _hoverEmergencePendingExpand = false;
+        _isHoverRevealed = true;
+        SetZOrderAndClickThrough(IslandWindowLayer.InteractiveOverlay);
+        _animator.PrimeState(new SpringStateSnapshot(cg.Width * 0.90, cg.Height * 0.90, cg.CornerRadius, 0.92, 0.0, 0.08));
+        _motionPhase = IslandMotionPhase.EmergingToCompact;
+        _animator.AnimateTo(new SpringStateSnapshot(cg.Width, cg.Height, cg.CornerRadius, 1.0, 1.0, 0.45), MotionProfile.Emergence);
+    }
+    internal void RetreatCompactToHiddenForQa()
+    {
+        _hoverEmergencePendingExpand = false;
+        _isHoverRevealed = false;
+        _interactiveSession = false;
+        StartRetreatToBackground(IslandWindowLayer.Background);
+    }
+    internal double QaMeasuredCenterOffsetX()
+    {
+        UpdateLayout();
+        if (HostRootGrid.ActualWidth <= 0 || CapsuleRoot.ActualWidth <= 0)
+            return 0;
+        var p = CapsuleRoot.TransformToAncestor(HostRootGrid).Transform(new Point(CapsuleRoot.ActualWidth / 2.0, 0));
+        return Math.Round(p.X - (HostRootGrid.ActualWidth / 2.0), 3);
+    }
+    internal void TriggerFullscreenForQa(bool hidden)
+    {
+        _isFullscreenBlocked = hidden;
+        if (hidden)
+        {
+            _hoverEmergencePendingExpand = false;
+            _isHoverRevealed = false;
+            _interactiveSession = false;
+            if (_stateMachine.CurrentState != IslandState.Compact)
+                _stateMachine.TransitionTo(IslandState.Compact);
+            else
+                StartRetreatToBackground(IslandWindowLayer.FullscreenHidden);
+        }
+        else
+        {
+            EmergeCleanlyFromFullscreen();
+        }
+    }
+    internal string QaHoverDiagnostics()
+    {
+        var fs = _fullscreenDetector.Detect(_ownHwnd);
+        return $"SuppressEnv={_suppressEnvironmentHooks}, FullscreenBlocked={_isFullscreenBlocked}, HoverEnabled={_settings.HoverActivationEnabled}, HoverRevealed={_isHoverRevealed}, Interactive={_interactiveSession}, FsDetect=({fs.IsGameFullscreen},{fs.IsVideoOrAppFullscreen},{fs.Reason})";
+    }
+
+    public event EventHandler? OpenSettingsRequested;
+    public event EventHandler? OpenIntegrationsDiagnosticsRequested;
+    public event EventHandler? OpenWallpapersRequested;
+    public event EventHandler? OpenCommandCentreRequested;
+
+    public IslandWindow(
+        SettingsService settingsService,
+        DisplayMonitorService monitorService,
+        SmtcMediaService mediaService,
+        CalendarService calendarService,
+        SystemMonitorService systemMonitorService,
+        NotificationQueueService notificationService,
+        LiveActivityService liveActivityService,
+        FullscreenDetectorService fullscreenDetector,
+        AgentEventRouter agentRouter,
+        AgentHistoryService agentHistoryService,
+        IslandStateMachine stateMachine,
+        bool suppressEnvironmentHooks = false,
+        UnifiedIntelligenceEngine? intelligenceEngine = null,
+        AgentPresenceService? agentPresenceService = null)
+    {
+        InitializeComponent();
+
+        _settingsService = settingsService;
+        _monitorService = monitorService;
+        _mediaService = mediaService;
+        _calendarService = calendarService;
+        _systemMonitorService = systemMonitorService;
+        _notificationService = notificationService;
+        _liveActivityService = liveActivityService;
+        _fullscreenDetector = fullscreenDetector;
+        _agentRouter = agentRouter;
+        _agentHistoryService = agentHistoryService;
+        _stateMachine = stateMachine;
+        _suppressEnvironmentHooks = suppressEnvironmentHooks;
+
+        _settings = _settingsService.Current;
+        _intelligence = intelligenceEngine ?? new UnifiedIntelligenceEngine(_agentRouter, _settings);
+        _agentPresenceService = agentPresenceService ?? new AgentPresenceService();
+        _isSessionPinned = _settings.PersistPinState && _settings.IsPinned;
+        _targetMonitor = _monitorService.ResolveTargetMonitor(_settings.SelectedMonitorDeviceName);
+
+        var initialGeom = IslandStateMachine.GetTargetGeometry(IslandState.Compact, _settings, false, false, false);
+        bool startHidden = _settings.VisibilityMode == IslandVisibilityMode.HiddenUntilInvoked && !IsPinnedEffective && !_suppressEnvironmentHooks;
+        _motionPhase = startHidden ? IslandMotionPhase.HiddenBehind : IslandMotionPhase.SettledCompact;
+
+        _animator = new SpringAnimator(
+            new SpringStateSnapshot(
+                initialGeom.Width,
+                initialGeom.Height,
+                initialGeom.CornerRadius,
+                Scale: startHidden ? 0.92 : 1.0,
+                Opacity: startHidden ? 0.0 : 1.0,
+                ShadowStrength: startHidden ? 0.0 : 0.45),
+            OnSpringStep,
+            OnSpringSettled)
+        {
+            AnimationsEnabled = _settings.AnimationsEnabled,
+            ReducedMotion = _settings.ReducedMotion,
+            SpeedMultiplier = _settings.AnimationSpeed
+        };
+
+        _pointerMonitor = new PointerProximityMonitor(
+            GetHoverActivationRectPx,
+            GetExpandedInteractionRectPx,
+            OnHoverActivated,
+            OnHoverGraceExpired);
+
+        _clockTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(15) };
+        _clockTimer.Tick += (_, _) =>
+        {
+            UpdateCompactDisplay();
+            _systemMonitorService.CheckPowerOnly();
+            if (_calendarService.SyncMidnightTransition())
+            {
+                if (_stateMachine.CurrentState == IslandState.Calendar)
+                    _ = RefreshCalendarAsync();
+                else if (_stateMachine.CurrentState == IslandState.ExpandedHub)
+                    UpdateExpandedHubSummaries();
+            }
+            DispatchDueCalendarReminders();
+            foreach (var rem in _intelligence.Companion.EvaluateDueReminders())
+            {
+                if (_settings.NotificationsEnabled)
+                {
+                    _notificationService.Enqueue(new IslandNotification
+                    {
+                        Title = "Reminder",
+                        Subtitle = rem.Title,
+                        Kind = NotificationKind.Info,
+                        Priority = NotificationPriority.High,
+                        SourceApp = "Daily Companion",
+                        Duration = TimeSpan.FromSeconds(Math.Max(_settings.NotificationDurationSeconds, 6))
+                    });
+                }
+            }
+        };
+
+        _systemMetricsTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(1500) };
+        _systemMetricsTimer.Tick += (_, _) => SampleAndRenderSystemMetrics();
+
+        _mediaTimelineTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
+        _mediaTimelineTimer.Tick += (_, _) => RenderMediaTimelineProgress();
+
+        _liveActivityTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
+        _liveActivityTimer.Tick += (_, _) => _liveActivityService.Tick();
+
+        _agentElapsedTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
+        _agentElapsedTimer.Tick += (_, _) =>
+        {
+            RefreshAgentElapsedTick();
+            DailyCompanionPanel.TickClocks();
+        };
+
+        _gamingModeTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(3) };
+        _gamingModeTimer.Tick += (_, _) => EvaluateGamingMode();
+
+        _agentPresenceTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(5) };
+        _agentPresenceTimer.Tick += (_, _) => TriggerAsyncAgentPresenceRefresh();
+
+        _notificationTimer = new DispatcherTimer(DispatcherPriority.Normal);
+        _notificationTimer.Tick += (_, _) =>
+        {
+            _notificationTimer.Stop();
+            AdvanceOrCloseNotification();
+        };
+
+        DailyCompanionPanel.Initialize(_intelligence, _calendarService, _settingsService, _liveActivityService);
+        DailyCompanionPanel.BackRequested += (_, _) => _stateMachine.TransitionTo(IslandState.ExpandedHub);
+        DailyCompanionPanel.CollapseRequested += (_, _) => _stateMachine.TransitionTo(IslandState.Compact);
+
+        ControlCentrePanel.Initialize(_intelligence, _settingsService);
+        ControlCentrePanel.BackRequested += (_, _) => _stateMachine.TransitionTo(IslandState.ExpandedHub);
+        ControlCentrePanel.CollapseRequested += (_, _) => _stateMachine.TransitionTo(IslandState.Compact);
+
+        MiniToolsPanel.Initialize(_intelligence);
+        MiniToolsPanel.BackRequested += (_, _) => _stateMachine.TransitionTo(IslandState.ExpandedHub);
+        MiniToolsPanel.CollapseRequested += (_, _) => _stateMachine.TransitionTo(IslandState.Compact);
+
+        FileDropPanel.Initialize(_intelligence);
+        FileDropPanel.BackRequested += (_, _) => _stateMachine.TransitionTo(IslandState.ExpandedHub);
+        FileDropPanel.CollapseRequested += (_, _) => _stateMachine.TransitionTo(IslandState.Compact);
+
+        HookEvents();
+        ApplyThemeAndSettings(_settings);
+        UpdateCompactDisplay();
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+
+        _ownHwnd = new WindowInteropHelper(this).Handle;
+        IntPtr exStyle = NativeMethods.GetWindowLongPtr(_ownHwnd, NativeMethods.GWL_EXSTYLE);
+        long updatedStyle = exStyle.ToInt64() | NativeMethods.WS_EX_NOACTIVATE | NativeMethods.WS_EX_TOOLWINDOW;
+        NativeMethods.SetWindowLongPtr(_ownHwnd, NativeMethods.GWL_EXSTYLE, new IntPtr(updatedStyle));
+
+        RepositionFixedHost();
+        SnapToCurrentState();
+        EvaluateAndApplyWindowLayer(allowBackgroundTransition: true);
+
+        if (!_suppressEnvironmentHooks)
+        {
+            if (HwndSource.FromHwnd(_ownHwnd) is { } src)
+                src.AddHook(WindowMessageHook);
+
+            if (_settings.ActivityRadarEnabled && _settings.RadarMonitorDownloads)
+                _intelligence.StartDownloadsMonitoring();
+
+            SyncHotkeyAndClipboardHooks();
+        }
+    }
+
+    private IntPtr WindowMessageHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == NativeMethods.WM_HOTKEY && wParam.ToInt32() == CommandHotKeyId)
+        {
+            handled = true;
+            Dispatcher.BeginInvoke(() => OpenCommandCentreRequested?.Invoke(this, EventArgs.Empty));
+        }
+        else if (msg == NativeMethods.WM_CLIPBOARDUPDATE)
+        {
+            HandleOsClipboardChanged();
+        }
+        return IntPtr.Zero;
+    }
+
+    private void SyncHotkeyAndClipboardHooks()
+    {
+        if (_ownHwnd == IntPtr.Zero || _suppressEnvironmentHooks)
+            return;
+
+        // Global hotkey registration (Ctrl+Alt+Space default)
+        if (!string.Equals(_registeredHotkeyCombo, _settings.CommandCentreHotkey, StringComparison.OrdinalIgnoreCase))
+        {
+            if (_hotkeyRegistered)
+            {
+                NativeMethods.UnregisterHotKey(_ownHwnd, CommandHotKeyId);
+                _hotkeyRegistered = false;
+            }
+
+            if (TryParseHotkey(_settings.CommandCentreHotkey, out uint mods, out uint vk))
+            {
+                _hotkeyRegistered = NativeMethods.RegisterHotKey(_ownHwnd, CommandHotKeyId, mods | NativeMethods.MOD_NOREPEAT, vk);
+                _registeredHotkeyCombo = _settings.CommandCentreHotkey;
+            }
+        }
+
+        // Clipboard format listener ONLY when user explicitly opts in
+        bool wantClipboard = _settings.ClipboardMonitoringEnabled;
+        if (wantClipboard && !_clipboardHookAttached)
+        {
+            _clipboardHookAttached = NativeMethods.AddClipboardFormatListener(_ownHwnd);
+        }
+        else if (!wantClipboard && _clipboardHookAttached)
+        {
+            NativeMethods.RemoveClipboardFormatListener(_ownHwnd);
+            _clipboardHookAttached = false;
+        }
+    }
+
+    private static bool TryParseHotkey(string? combo, out uint modifiers, out uint vk)
+    {
+        modifiers = NativeMethods.MOD_CONTROL | NativeMethods.MOD_ALT;
+        vk = NativeMethods.VK_SPACE;
+        if (string.IsNullOrWhiteSpace(combo))
+            return true;
+
+        uint parsedMods = 0;
+        uint parsedVk = 0;
+        foreach (var rawPart in combo.Split('+', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var token = rawPart.Trim().ToUpperInvariant();
+            switch (token)
+            {
+                case "CTRL":
+                case "CONTROL":
+                    parsedMods |= NativeMethods.MOD_CONTROL;
+                    break;
+                case "ALT":
+                    parsedMods |= NativeMethods.MOD_ALT;
+                    break;
+                case "SHIFT":
+                    parsedMods |= NativeMethods.MOD_SHIFT;
+                    break;
+                case "SPACE":
+                    parsedVk = NativeMethods.VK_SPACE;
+                    break;
+                default:
+                    if (token.Length == 1 && token[0] is >= 'A' and <= 'Z')
+                        parsedVk = (uint)token[0];
+                    break;
+            }
+        }
+
+        if (parsedMods != 0 && parsedVk != 0)
+        {
+            modifiers = parsedMods;
+            vk = parsedVk;
+            return true;
+        }
+
+        return true;
+    }
+
+    private void HandleOsClipboardChanged()
+    {
+        if (!_settings.ClipboardMonitoringEnabled || _intelligence.Clipboard.IsPaused)
+            return;
+
+        try
+        {
+            if (Clipboard.ContainsText())
+            {
+                var txt = Clipboard.GetText();
+                _intelligence.Clipboard.IngestText(txt);
+            }
+            else if (Clipboard.ContainsImage())
+            {
+                var bmp = Clipboard.GetImage();
+                if (bmp != null)
+                    _intelligence.Clipboard.IngestImageMetadata(bmp.PixelWidth, bmp.PixelHeight, "Clipboard image");
+            }
+
+            if (_stateMachine.CurrentState == IslandState.Intelligence &&
+                IntelClipboardTabContent.Visibility == Visibility.Visible)
+            {
+                RenderIntelligenceClipboardTab();
+            }
+        }
+        catch
+        {
+            // Clipboard may be locked transiently by another process; fail silently.
+        }
+    }
+
+    private void HookEvents()
+    {
+        _settingsService.SettingsChanged += (_, s) => Dispatcher.BeginInvoke(() => ApplyThemeAndSettings(s));
+        _stateMachine.StateChanged += (_, st) => Dispatcher.BeginInvoke(() => OnStateChanged(st));
+        _mediaService.MediaUpdated += (_, m) => Dispatcher.BeginInvoke(() => OnMediaUpdated(m));
+        _mediaService.TrackChanged += (_, m) => Dispatcher.BeginInvoke(() => OnTrackChanged(m));
+        _notificationService.ActiveNotificationChanged += (_, n) => Dispatcher.BeginInvoke(() => OnActiveNotificationChanged(n));
+        _liveActivityService.Updated += (_, snap) => Dispatcher.BeginInvoke(() => OnLiveActivityUpdated(snap));
+        _agentRouter.SessionUpdated += (_, s) => Dispatcher.BeginInvoke(() => OnAgentSessionUpdated(s));
+        _agentRouter.PresenceSynchronized += (_, _) => Dispatcher.BeginInvoke(() =>
+        {
+            _primaryAgentSession = _agentRouter.GetPrimarySession();
+            if (_stateMachine.CurrentState == IslandState.AgentActivity)
+                RenderAgentActivityView();
+            else if (_stateMachine.CurrentState == IslandState.ExpandedHub)
+                UpdateExpandedHubSummaries();
+        });
+        _intelligence.Downloads.DownloadsChanged += (_, _) => Dispatcher.BeginInvoke(() =>
+        {
+            if (_stateMachine.CurrentState == IslandState.AgentActivity)
+                RenderAgentActivityView();
+            else if (_stateMachine.CurrentState == IslandState.ExpandedHub)
+                UpdateExpandedHubSummaries();
+        });
+        _agentRouter.NotificationReady += (_, n) => Dispatcher.BeginInvoke(() => OnAgentNotificationReady(n));
+        _calendarService.EventsChanged += (_, _) => Dispatcher.BeginInvoke(async () =>
+        {
+            if (_stateMachine.CurrentState == IslandState.Calendar)
+                await RefreshCalendarAsync();
+        });
+
+        _liveActivityService.Completed += (_, label) => Dispatcher.BeginInvoke(() =>
+        {
+            if (!_settings.NotificationsEnabled) return;
+            _notificationService.Enqueue(new IslandNotification
+            {
+                Title = $"{label} Complete",
+                Subtitle = "Your Live Activity timer finished",
+                Kind = NotificationKind.Info,
+                Priority = NotificationPriority.High,
+                Duration = TimeSpan.FromSeconds(Math.Max(_settings.NotificationDurationSeconds, 5))
+            });
+        });
+
+        _systemMonitorService.PowerStateChanged += (_, p) => Dispatcher.BeginInvoke(() =>
+        {
+            if (!_settings.NotificationsEnabled || _isFullscreenBlocked) return;
+            _notificationService.Enqueue(new IslandNotification
+            {
+                Title = p.PowerOnline ? "Power Connected" : "On Battery Power",
+                Subtitle = p.IsCharging ? $"Charging · {p.BatteryPercent}%" : $"{p.BatteryPercent}% remaining",
+                Kind = NotificationKind.Battery,
+                Priority = NotificationPriority.High,
+                Duration = TimeSpan.FromSeconds(_settings.NotificationDurationSeconds)
+            });
+        });
+
+        _systemMonitorService.LowBatteryThresholdCrossed += (_, pct) => Dispatcher.BeginInvoke(() =>
+        {
+            if (!_settings.NotificationsEnabled) return;
+            _notificationService.Enqueue(new IslandNotification
+            {
+                Title = "Low Battery",
+                Subtitle = $"{pct}% remaining — connect charger soon",
+                Kind = NotificationKind.Battery,
+                Priority = NotificationPriority.High,
+                Duration = TimeSpan.FromSeconds(Math.Max(_settings.NotificationDurationSeconds, 5))
+            });
+        });
+
+        SystemEvents.DisplaySettingsChanged += OnSystemDisplayChanged;
+        SystemEvents.PowerModeChanged += OnSystemPowerModeChanged;
+
+        Loaded += async (_, _) =>
+        {
+            _clockTimer.Start();
+            if (!_suppressEnvironmentHooks)
+            {
+                _foregroundMonitor.ForegroundWindowChanged += (_, hwnd) => Dispatcher.BeginInvoke(() => OnForegroundWindowChanged(hwnd));
+                _foregroundMonitor.Start();
+                _gamingModeTimer.Start();
+                _agentPresenceTimer.Start();
+                TriggerAsyncAgentPresenceRefresh();
+                ConfigurePointerMonitor();
+                EvaluateFullscreenVisibility();
+            }
+
+            await _calendarService.InitializeWindowsCalendarAsync();
+            if (_settings.MediaIntegrationEnabled)
+                await _mediaService.InitializeAsync();
+            if (_settings.NotificationsEnabled && _settings.WindowsNotificationsBridgeEnabled)
+                await _notificationService.TryAttachWindowsNotificationListenerAsync();
+        };
+
+        Closed += (_, _) =>
+        {
+            if (_ownHwnd != IntPtr.Zero)
+            {
+                if (_hotkeyRegistered) NativeMethods.UnregisterHotKey(_ownHwnd, CommandHotKeyId);
+                if (_clipboardHookAttached) NativeMethods.RemoveClipboardFormatListener(_ownHwnd);
+            }
+            _outsideClickMonitor.Dispose();
+            _pointerMonitor.Dispose();
+            _foregroundMonitor.Dispose();
+            _clockTimer.Stop();
+            _systemMetricsTimer.Stop();
+            _mediaTimelineTimer.Stop();
+            _liveActivityTimer.Stop();
+            _agentElapsedTimer.Stop();
+            _agentPresenceTimer.Stop();
+            _gamingModeTimer.Stop();
+            _notificationTimer.Stop();
+            _animator.Dispose();
+            _intelligence.Dispose();
+            SystemEvents.DisplaySettingsChanged -= OnSystemDisplayChanged;
+            SystemEvents.PowerModeChanged -= OnSystemPowerModeChanged;
+        };
+    }
+
+    private bool IsPinnedEffective => _isSessionPinned || _settings.VisibilityMode == IslandVisibilityMode.AlwaysVisible;
+
+    private void DispatchDueCalendarReminders()
+    {
+        if (!_settings.CalendarEnabled || !_settings.NotificationsEnabled || _isFullscreenBlocked)
+            return;
+
+        var due = _calendarService.ConsumeDueReminders(DateTimeOffset.Now);
+        foreach (var ev in due)
+        {
+            _notificationService.Enqueue(new IslandNotification
+            {
+                Title = ev.Subject,
+                Subtitle = string.IsNullOrWhiteSpace(ev.Location)
+                    ? $"Calendar · {ev.TimeSummary}"
+                    : $"Calendar · {ev.TimeSummary} · {ev.Location}",
+                Kind = NotificationKind.Info,
+                Priority = NotificationPriority.High,
+                SourceApp = "Calendar",
+                Duration = TimeSpan.FromSeconds(Math.Max(_settings.NotificationDurationSeconds, 6))
+            });
+        }
+    }
+
+    private void ConfigurePointerMonitor()
+    {
+        if (_suppressEnvironmentHooks)
+            return;
+
+        _pointerMonitor.Configure(
+            hoverActivationEnabled: _settings.HoverActivationEnabled,
+            sensitivity: _settings.HoverSensitivity,
+            collapseDelayMs: _settings.HoverCollapseDelayMs,
+            monitorTopPx: _targetMonitor.BoundsPx.Top);
+        _pointerMonitor.SetPaused(_isFullscreenBlocked);
+    }
+
+    private PixelRect GetHoverActivationRectPx()
+        => VisibilityPolicyService.CalculateHoverActivationRectPx(_targetMonitor, _settings);
+
+    private PixelRect? GetExpandedInteractionRectPx()
+    {
+        if (!IsLoaded || CapsuleRoot.ActualWidth <= 0 || _stateMachine.CurrentState == IslandState.Compact)
+            return null;
+
+        try
+        {
+            var topLeft = CapsuleRoot.PointToScreen(new Point(0, 0));
+            var bottomRight = CapsuleRoot.PointToScreen(new Point(CapsuleRoot.ActualWidth, CapsuleRoot.ActualHeight));
+            // 18px forgiveness halo + extends to top bezel so top-edge hover never self-cancels
+            return new PixelRect(
+                (int)Math.Floor(topLeft.X) - 18,
+                Math.Min((int)Math.Floor(topLeft.Y) - 18, _targetMonitor.BoundsPx.Top),
+                (int)Math.Ceiling(bottomRight.X) + 18,
+                (int)Math.Ceiling(bottomRight.Y) + 18);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private void OnHoverActivated()
+    {
+        if (_suppressEnvironmentHooks || _isFullscreenBlocked || !_settings.HoverActivationEnabled)
+            return;
+
+        // Interruptible re-entry: if collapsing or retreating mid-flight, reverse seamlessly!
+        if (_stateMachine.CurrentState != IslandState.Compact ||
+            _motionPhase is IslandMotionPhase.CollapsingToCompact or IslandMotionPhase.ExpandedInteractive)
+        {
+            _isHoverRevealed = true;
+            _interactiveSession = false;
+            _hoverEmergencePendingExpand = false;
+            _motionPhase = IslandMotionPhase.ExpandedInteractive;
+            SetZOrderAndClickThrough(IslandWindowLayer.InteractiveOverlay);
+            _pointerMonitor.SetExpandedHoverTracking(true);
+            ExpandToContextualTarget(MotionProfile.Expansion);
+            return;
+        }
+
+        _isHoverRevealed = true;
+        _interactiveSession = false;
+        _pointerMonitor.SetExpandedHoverTracking(true);
+
+        bool needsEmergence = _currentLayer == IslandWindowLayer.Background ||
+                              _motionPhase == IslandMotionPhase.RetreatingBehind ||
+                              HostRootGrid.Opacity < 0.85;
+
+        if (needsEmergence && _settings.AnimationsEnabled)
+        {
+            var compactGeom = GetTargetGeometry(IslandState.Compact);
+            // If coming from behind an overlapping app or hidden (never reset if already mid-retreat!)
+            if (_currentLayer == IslandWindowLayer.Background && HostRootGrid.Opacity < 0.08)
+            {
+                _animator.PrimeState(new SpringStateSnapshot(
+                    compactGeom.Width * 0.90,
+                    compactGeom.Height * 0.90,
+                    compactGeom.CornerRadius,
+                    Scale: 0.92,
+                    Opacity: 0.0,
+                    ShadowStrength: 0.08));
+            }
+            else if (_currentLayer == IslandWindowLayer.Background && IsForegroundOverlappingActivationBand())
+            {
+                _animator.PrimeState(new SpringStateSnapshot(
+                    compactGeom.Width * 0.91,
+                    compactGeom.Height * 0.91,
+                    compactGeom.CornerRadius,
+                    Scale: 0.92,
+                    Opacity: 0.0,
+                    ShadowStrength: 0.08));
+            }
+
+            SetZOrderAndClickThrough(IslandWindowLayer.InteractiveOverlay);
+            _motionPhase = IslandMotionPhase.EmergingToCompact;
+            _hoverEmergencePendingExpand = true;
+            _animator.AnimateTo(
+                new SpringStateSnapshot(compactGeom.Width, compactGeom.Height, compactGeom.CornerRadius, 1.0, 1.0, 0.50),
+                MotionProfile.Emergence);
+        }
+        else
+        {
+            SetZOrderAndClickThrough(IslandWindowLayer.InteractiveOverlay);
+            _motionPhase = IslandMotionPhase.ExpandedInteractive;
+            _hoverEmergencePendingExpand = false;
+            ExpandToContextualTarget(MotionProfile.Expansion);
+        }
+    }
+
+    private void ExpandToContextualTarget(MotionProfile profile)
+    {
+        bool hasMedia = IsActivelyPlayingMedia;
+        bool hasAgent = _settings.AgentIntelligenceEnabled && (_primaryAgentSession?.IsActive == true);
+        _stateMachine.ToggleCompactOrHub(hasMedia, _latestLiveActivity.IsActive, hasAgent);
+
+        // ToggleCompactOrHub synchronously transitions state & fires AnimateToState; ensure requested profile
+        if (_stateMachine.CurrentState != IslandState.Compact)
+        {
+            var geom = GetTargetGeometry(_stateMachine.CurrentState);
+            _animator.AnimateTo(new SpringStateSnapshot(geom.Width, geom.Height, geom.CornerRadius, 1.0, 1.0, 1.0), profile);
+        }
+    }
+
+    private void OnHoverGraceExpired()
+    {
+        if (_suppressOutsideCollapse || HostRootGrid.ContextMenu?.IsOpen == true)
+        {
+            if (_stateMachine.CurrentState is not (IslandState.Compact or IslandState.Notification))
+                _pointerMonitor.SetExpandedHoverTracking(true, waitForEntryFirst: false);
+            return;
+        }
+
+        _hoverEmergencePendingExpand = false;
+        _isHoverRevealed = false;
+        _interactiveSession = false;
+
+        if (_stateMachine.CurrentState != IslandState.Compact)
+        {
+            _motionPhase = IslandMotionPhase.CollapsingToCompact;
+            _stateMachine.TransitionTo(IslandState.Compact);
+        }
+        else if (_motionPhase == IslandMotionPhase.EmergingToCompact)
+        {
+            StartRetreatToBackground(IslandWindowLayer.Background);
+        }
+    }
+
+    private void OnForegroundWindowChanged(IntPtr hwnd)
+    {
+        if (_suppressEnvironmentHooks || hwnd == _ownHwnd)
+            return;
+
+        EvaluateFullscreenVisibility();
+
+        // Keep Background layer safely tucked behind active desktop applications (Chrome tabs, VS Code, Explorer)
+        if (_currentLayer == IslandWindowLayer.Background && _ownHwnd != IntPtr.Zero)
+        {
+            NativeMethods.SetWindowPos(
+                _ownHwnd,
+                NativeMethods.HWND_BOTTOM,
+                0, 0, 0, 0,
+                NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+        }
+
+        if (hwnd != _ownHwnd &&
+            _currentLayer == IslandWindowLayer.Background &&
+            !_isFullscreenBlocked &&
+            _settings.VisibilityMode == IslandVisibilityMode.Automatic)
+        {
+            if (IsForegroundOverlappingActivationBand())
+            {
+                if (HostRootGrid.Opacity > 0.05 && _stateMachine.CurrentState == IslandState.Compact && _motionPhase != IslandMotionPhase.RetreatingBehind)
+                    StartRetreatToBackground(IslandWindowLayer.Background);
+            }
+            else if (HostRootGrid.Opacity < 0.95 && _stateMachine.CurrentState == IslandState.Compact && _motionPhase != IslandMotionPhase.EmergingToCompact)
+            {
+                var cg = GetTargetGeometry(IslandState.Compact);
+                _motionPhase = IslandMotionPhase.EmergingToCompact;
+                _hoverEmergencePendingExpand = false;
+                _animator.AnimateTo(new SpringStateSnapshot(cg.Width, cg.Height, cg.CornerRadius, 1.0, 1.0, 0.45), MotionProfile.Emergence);
+            }
+        }
+    }
+
+    private void EvaluateFullscreenVisibility()
+    {
+        if (_suppressEnvironmentHooks || _ownHwnd == IntPtr.Zero)
+            return;
+
+        bool hideAny = _settings.HideInFullscreen || _settings.HideInGames || _settings.GamingModeEnabled;
+        bool shouldHide = false;
+        if (hideAny)
+        {
+            var res = _fullscreenDetector.Detect(_ownHwnd);
+            shouldHide = res.ShouldHide(
+                hideInGames: _settings.HideInGames || _settings.GamingModeEnabled,
+                hideInFullscreen: _settings.HideInFullscreen || _settings.GamingModeEnabled);
+        }
+
+        // If explicitly invoked via Tray while in fullscreen, allow temporary interactive viewing until collapsed
+        if (_interactiveSession && _stateMachine.CurrentState != IslandState.Compact)
+            shouldHide = false;
+
+        if (shouldHide == _isFullscreenBlocked)
+            return;
+
+        _isFullscreenBlocked = shouldHide;
+        if (shouldHide)
+        {
+            _hoverEmergencePendingExpand = false;
+            _isHoverRevealed = false;
+            _interactiveSession = false;
+            _outsideClickMonitor.Stop();
+            _pointerMonitor.SetExpandedHoverTracking(false);
+            _pointerMonitor.SetPaused(true);
+            if (_stateMachine.CurrentState != IslandState.Compact)
+            {
+                _motionPhase = IslandMotionPhase.CollapsingToCompact;
+                _stateMachine.TransitionTo(IslandState.Compact);
+            }
+            else
+            {
+                StartRetreatToBackground(IslandWindowLayer.FullscreenHidden);
+            }
+        }
+        else if (_settings.RestoreAfterFullscreen)
+        {
+            _pointerMonitor.SetPaused(false);
+            EmergeCleanlyFromFullscreen();
+        }
+    }
+
+    private void EmergeCleanlyFromFullscreen()
+    {
+        if (IsPinnedEffective)
+        {
+            SetZOrderAndClickThrough(IslandWindowLayer.InteractiveOverlay);
+            var geom = GetTargetGeometry(_stateMachine.CurrentState);
+            _motionPhase = IslandMotionPhase.EmergingToCompact;
+            _animator.AnimateTo(new SpringStateSnapshot(geom.Width, geom.Height, geom.CornerRadius, 1.0, 1.0, 0.55), MotionProfile.Emergence);
+        }
+        else
+        {
+            SetZOrderAndClickThrough(IslandWindowLayer.Background);
+            var geom = GetTargetGeometry(IslandState.Compact);
+            if (_settings.VisibilityMode == IslandVisibilityMode.HiddenUntilInvoked)
+            {
+                _motionPhase = IslandMotionPhase.HiddenBehind;
+                _animator.SnapTo(new SpringStateSnapshot(geom.Width, geom.Height, geom.CornerRadius, 0.93, 0.0, 0.0), MotionProfile.Disappearance);
+            }
+            else
+            {
+                _motionPhase = IslandMotionPhase.SettledCompact;
+                _animator.AnimateTo(new SpringStateSnapshot(geom.Width, geom.Height, geom.CornerRadius, 1.0, 1.0, 0.45), MotionProfile.Emergence);
+            }
+        }
+    }
+
+    private void EvaluateGamingMode() => EvaluateFullscreenVisibility();
+
+    private void OnSystemDisplayChanged(object? sender, EventArgs e)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            _targetMonitor = _monitorService.ResolveTargetMonitor(_settings.SelectedMonitorDeviceName);
+            RepositionFixedHost();
+        });
+    }
+
+    private void OnSystemPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+        => Dispatcher.BeginInvoke(() => _systemMonitorService.CheckPowerOnly());
+
+    private void ApplyThemeAndSettings(AppSettings settings)
+    {
+        _settings = settings;
+        _targetMonitor = _monitorService.ResolveTargetMonitor(settings.SelectedMonitorDeviceName);
+
+        var palette = ThemePalette.ForTheme(settings.Theme, settings.Accent, settings.Opacity);
+        palette.ApplyToResourceDictionary(Application.Current.Resources);
+        _baseShadowOpacity = palette.ShadowOpacity;
+        CapsuleShadow.Opacity = _baseShadowOpacity * Math.Clamp(_animator.CurrentSnapshot.ShadowStrength, 0.0, 1.0);
+
+        _animator.AnimationsEnabled = settings.AnimationsEnabled;
+        _animator.ReducedMotion = settings.ReducedMotion;
+        _animator.SpeedMultiplier = settings.AnimationSpeed;
+
+        var align = settings.PositionAnchor switch
+        {
+            IslandPositionAnchor.TopLeft => HorizontalAlignment.Left,
+            IslandPositionAnchor.TopRight => HorizontalAlignment.Right,
+            _ => HorizontalAlignment.Center
+        };
+        double anchorX = settings.PositionAnchor switch
+        {
+            IslandPositionAnchor.TopLeft => 0.0,
+            IslandPositionAnchor.TopRight => 1.0,
+            _ => 0.5
+        };
+        CapsuleRoot.HorizontalAlignment = align;
+        CapsuleRoot.RenderTransformOrigin = new Point(anchorX, 0.0);
+        CompactPanel.RenderTransformOrigin = new Point(anchorX, 0.0);
+        CompactPanel.HorizontalAlignment = align;
+        NotificationPanel.HorizontalAlignment = align;
+        ExpandedHubPanel.HorizontalAlignment = align;
+        MediaPanel.HorizontalAlignment = align;
+        CalendarPanel.HorizontalAlignment = align;
+        SystemPanel.HorizontalAlignment = align;
+        LiveActivityPanel.HorizontalAlignment = align;
+        AgentActivityPanel.HorizontalAlignment = align;
+        IntelligencePanel.HorizontalAlignment = align;
+        DailyCompanionPanel.HorizontalAlignment = align;
+        ControlCentrePanel.HorizontalAlignment = align;
+        MiniToolsPanel.HorizontalAlignment = align;
+        FileDropPanel.HorizontalAlignment = align;
+
+        _intelligence.ApplySettings(settings);
+        if (!_suppressEnvironmentHooks)
+        {
+            if (settings.ActivityRadarEnabled && settings.RadarMonitorDownloads)
+                _intelligence.StartDownloadsMonitoring();
+            else
+                _intelligence.StopDownloadsMonitoring();
+
+            SyncHotkeyAndClipboardHooks();
+        }
+
+        RepositionFixedHost();
+        UpdatePinIndicators();
+
+        if (!settings.AutoCollapseOnOutsideClick)
+            _outsideClickMonitor.Stop();
+
+        if (settings.VisibilityMode == IslandVisibilityMode.AlwaysVisible)
+            _isSessionPinned = true;
+        else if (!settings.PersistPinState)
+            _isSessionPinned = false;
+
+        if (!_suppressEnvironmentHooks)
+        {
+            if ((settings.HideInFullscreen || settings.HideInGames || settings.GamingModeEnabled) && !_gamingModeTimer.IsEnabled)
+                _gamingModeTimer.Start();
+            else if (!settings.HideInFullscreen && !settings.HideInGames && !settings.GamingModeEnabled)
+            {
+                _gamingModeTimer.Stop();
+                _isFullscreenBlocked = false;
+                _pointerMonitor.SetPaused(false);
+            }
+
+            ConfigurePointerMonitor();
+            EvaluateAndApplyWindowLayer(allowBackgroundTransition: true);
+        }
+
+        if (settings.MediaIntegrationEnabled && !_mediaService.IsInitialized)
+            _ = _mediaService.InitializeAsync();
+
+        if (!settings.MediaIntegrationEnabled && _stateMachine.CurrentState == IslandState.Media)
+            _stateMachine.TransitionTo(IslandState.Compact);
+
+        if (settings.NotificationsEnabled && settings.WindowsNotificationsBridgeEnabled)
+            _ = _notificationService.TryAttachWindowsNotificationListenerAsync();
+        else
+            _notificationService.DetachWindowsNotificationListener();
+
+        AnimateToState(_stateMachine.CurrentState);
+        UpdateCompactDisplay();
+    }
+
+    private void RepositionFixedHost()
+    {
+        Width = FixedHostWidth;
+        Height = FixedHostHeight;
+
+        // Calculate position for the fixed-width capsule envelope (504px content + 56px shadow pad = 560px)
+        var (leftDip, topDip) = MonitorLayoutCalculator.CalculateIslandPositionDip(
+            _targetMonitor,
+            FixedHostWidth - ShadowPadX,
+            _settings.PositionAnchor,
+            _settings.TopMarginPx,
+            _settings.HorizontalOffsetPx);
+
+        Left = leftDip - (ShadowPadX / 2.0);
+        Top = topDip - ShadowPadTop;
+    }
+
+    private bool IsActivelyPlayingMedia
+        => _settings.MediaIntegrationEnabled && _latestMedia.IsActivelyPlaying;
+
+    private IslandGeometry GetTargetGeometry(IslandState state)
+    {
+        bool hasMedia = IsActivelyPlayingMedia;
+        bool hasAgent = (_settings.AgentIntelligenceEnabled && (_primaryAgentSession?.HasConfirmedTaskActivity == true))
+            || _intelligence.Radar.GetActiveActivities().Any()
+            || _intelligence.Downloads.GetActiveDownloads().Any();
+        return IslandStateMachine.GetTargetGeometry(state, _settings, hasMedia, _latestLiveActivity.IsActive, hasAgent);
+    }
+
+    private void EvaluateAndApplyWindowLayer(bool allowBackgroundTransition)
+    {
+        if (_suppressEnvironmentHooks)
+        {
+            UpdatePinIndicators();
+            return;
+        }
+
+        var desired = VisibilityPolicyService.EvaluateWindowLayer(
+            _settings,
+            _stateMachine.CurrentState,
+            _isSessionPinned,
+            _isHoverRevealed,
+            _interactiveSession,
+            _isFullscreenBlocked);
+
+        // Wait until spring contraction settles before stepping behind active apps to avoid mid-collapse flicker
+        if (desired is IslandWindowLayer.Background or IslandWindowLayer.FullscreenHidden && !allowBackgroundTransition)
+            return;
+
+        ApplyWindowLayer(desired);
+    }
+
+    private void ApplyWindowLayer(IslandWindowLayer layer)
+    {
+        var previousLayer = _currentLayer;
+
+        if (layer == IslandWindowLayer.InteractiveOverlay)
+        {
+            SetZOrderAndClickThrough(IslandWindowLayer.InteractiveOverlay);
+
+            bool shouldEmerge = (previousLayer != IslandWindowLayer.InteractiveOverlay || _motionPhase is IslandMotionPhase.HiddenBehind or IslandMotionPhase.RetreatingBehind)
+                                && HostRootGrid.Opacity < 0.96;
+
+            if (shouldEmerge && _settings.AnimationsEnabled)
+            {
+                var geom = GetTargetGeometry(_stateMachine.CurrentState);
+                if (HostRootGrid.Opacity < 0.08)
+                {
+                    _animator.PrimeState(new SpringStateSnapshot(
+                        geom.Width * 0.92,
+                        geom.Height * 0.92,
+                        geom.CornerRadius,
+                        Scale: 0.92,
+                        Opacity: 0.0,
+                        ShadowStrength: 0.08));
+                }
+
+                _motionPhase = _stateMachine.CurrentState == IslandState.Compact
+                    ? IslandMotionPhase.EmergingToCompact
+                    : IslandMotionPhase.ExpandedInteractive;
+
+                double shadow = _stateMachine.CurrentState == IslandState.Compact ? 0.45 : 1.0;
+                MotionProfile profile = _stateMachine.CurrentState == IslandState.Compact
+                    ? MotionProfile.Emergence
+                    : MotionProfile.Expansion;
+                _animator.AnimateTo(new SpringStateSnapshot(geom.Width, geom.Height, geom.CornerRadius, 1.0, 1.0, shadow), profile);
+            }
+            else if (HostRootGrid.Opacity < 0.99)
+            {
+                var geom = GetTargetGeometry(_stateMachine.CurrentState);
+                double shadow = _stateMachine.CurrentState == IslandState.Compact ? 0.45 : 1.0;
+                _motionPhase = _stateMachine.CurrentState == IslandState.Compact
+                    ? IslandMotionPhase.SettledCompact
+                    : IslandMotionPhase.ExpandedInteractive;
+                _animator.SnapTo(new SpringStateSnapshot(geom.Width, geom.Height, geom.CornerRadius, 1.0, 1.0, shadow), MotionProfile.StateMorph);
+            }
+            return;
+        }
+
+        bool shouldDisappear = layer == IslandWindowLayer.FullscreenHidden ||
+                               _settings.VisibilityMode == IslandVisibilityMode.HiddenUntilInvoked ||
+                               IsForegroundOverlappingActivationBand();
+
+        if (shouldDisappear)
+        {
+            if (previousLayer == layer && _motionPhase is IslandMotionPhase.HiddenBehind or IslandMotionPhase.RetreatingBehind)
+            {
+                SetZOrderAndClickThrough(layer);
+                return;
+            }
+
+            if (_settings.AnimationsEnabled && HostRootGrid.Opacity > 0.04)
+            {
+                StartRetreatToBackground(layer);
+            }
+            else
+            {
+                SetZOrderAndClickThrough(layer);
+                _motionPhase = IslandMotionPhase.HiddenBehind;
+                var cg = GetTargetGeometry(IslandState.Compact);
+                _animator.SnapTo(
+                    new SpringStateSnapshot(cg.Width * 0.93, cg.Height * 0.93, cg.CornerRadius, 0.93, 0.0, 0.0),
+                    MotionProfile.Disappearance);
+            }
+        }
+        else
+        {
+            // Desktop is clear in Automatic mode: step behind desktop z-order cleanly while keeping compact pill visible
+            SetZOrderAndClickThrough(layer);
+            _motionPhase = IslandMotionPhase.SettledCompact;
+            if (HostRootGrid.Opacity < 0.96 && _settings.AnimationsEnabled)
+            {
+                var cg = GetTargetGeometry(IslandState.Compact);
+                _animator.AnimateTo(new SpringStateSnapshot(cg.Width, cg.Height, cg.CornerRadius, 1.0, 1.0, 0.45), MotionProfile.Emergence);
+            }
+            else if (HostRootGrid.Opacity < 0.99)
+            {
+                var cg = GetTargetGeometry(IslandState.Compact);
+                _animator.SnapTo(new SpringStateSnapshot(cg.Width, cg.Height, cg.CornerRadius, 1.0, 1.0, 0.45), MotionProfile.StateMorph);
+            }
+        }
+    }
+
+    private void StartRetreatToBackground(IslandWindowLayer targetBgLayer)
+    {
+        _currentLayer = targetBgLayer;
+        _motionPhase = IslandMotionPhase.RetreatingBehind;
+        _hoverEmergencePendingExpand = false;
+        UpdatePinIndicators();
+
+        // Make click-through immediately while animating disappearance cleanly before dropping to HWND_BOTTOM
+        SetClickThroughStyle(clickThrough: true);
+        IsHitTestVisible = false;
+
+        var cg = GetTargetGeometry(IslandState.Compact);
+        _animator.AnimateTo(
+            new SpringStateSnapshot(cg.Width * 0.93, cg.Height * 0.93, cg.CornerRadius, 0.93, 0.0, 0.0),
+            MotionProfile.Disappearance);
+    }
+
+    private void SetZOrderAndClickThrough(IslandWindowLayer layer)
+    {
+        _currentLayer = layer;
+        UpdatePinIndicators();
+
+        if (_ownHwnd == IntPtr.Zero)
+            return;
+
+        bool clickThrough = layer == IslandWindowLayer.FullscreenHidden ||
+            (layer == IslandWindowLayer.Background &&
+             (_settings.VisibilityMode == IslandVisibilityMode.HiddenUntilInvoked || _settings.HoverActivationEnabled));
+
+        SetClickThroughStyle(clickThrough);
+        IsHitTestVisible = !clickThrough;
+
+        if (layer == IslandWindowLayer.InteractiveOverlay)
+        {
+            Topmost = true;
+            NativeMethods.SetWindowPos(
+                _ownHwnd,
+                NativeMethods.HWND_TOPMOST,
+                0, 0, 0, 0,
+                NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+        }
+        else
+        {
+            Topmost = false;
+            NativeMethods.SetWindowPos(
+                _ownHwnd,
+                NativeMethods.HWND_BOTTOM,
+                0, 0, 0, 0,
+                NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+        }
+    }
+
+    private void SetClickThroughStyle(bool clickThrough)
+    {
+        if (_ownHwnd == IntPtr.Zero)
+            return;
+
+        IntPtr exStyle = NativeMethods.GetWindowLongPtr(_ownHwnd, NativeMethods.GWL_EXSTYLE);
+        long raw = exStyle.ToInt64() | NativeMethods.WS_EX_NOACTIVATE | NativeMethods.WS_EX_TOOLWINDOW;
+        if (clickThrough)
+            raw |= NativeMethods.WS_EX_TRANSPARENT;
+        else
+            raw &= ~NativeMethods.WS_EX_TRANSPARENT;
+
+        NativeMethods.SetWindowLongPtr(_ownHwnd, NativeMethods.GWL_EXSTYLE, new IntPtr(raw));
+    }
+
+    private bool IsForegroundOverlappingActivationBand()
+    {
+        try
+        {
+            IntPtr fg = NativeMethods.GetForegroundWindow();
+            if (fg == IntPtr.Zero || fg == _ownHwnd)
+                return false;
+
+            var sb = new System.Text.StringBuilder(64);
+            _ = NativeMethods.GetClassName(fg, sb, sb.Capacity);
+            var cls = sb.ToString();
+            if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd")
+                return false;
+
+            if (!NativeMethods.GetWindowRect(fg, out var rect))
+                return false;
+
+            var zone = GetHoverActivationRectPx();
+            return rect.Right >= zone.Left && rect.Left <= zone.Right &&
+                   rect.Bottom >= zone.Top && rect.Top <= zone.Bottom + 40;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void UpdatePinIndicators()
+    {
+        bool pinned = IsPinnedEffective;
+        CompactPinGlyph.Visibility = pinned ? Visibility.Visible : Visibility.Collapsed;
+        MenuPinItem.Header = pinned ? "Unpin from Above Windows" : "Pin Above Windows";
+
+        if (pinned)
+        {
+            HeaderPinBtn.Background = (Brush)Application.Current.Resources["Brush.ControlFill"];
+            HeaderPinPath.Fill = (Brush)Application.Current.Resources["Brush.AccentPrimary"];
+            HeaderPinBtn.ToolTip = "Pinned above windows (Click to unpin)";
+        }
+        else
+        {
+            HeaderPinBtn.ClearValue(Control.BackgroundProperty);
+            HeaderPinPath.Fill = (Brush)Application.Current.Resources["Brush.TextSecondary"];
+            HeaderPinBtn.ToolTip = "Pin above windows";
+        }
+    }
+
+    public void TogglePinFromTray() => OnTogglePinClicked(this, new RoutedEventArgs());
+
+    private void OnTogglePinClicked(object sender, RoutedEventArgs e)
+    {
+        bool currentlyPinned = IsPinnedEffective;
+        if (currentlyPinned)
+        {
+            _isSessionPinned = false;
+            var updated = _settings.Clone();
+            updated.IsPinned = false;
+            if (updated.VisibilityMode == IslandVisibilityMode.AlwaysVisible)
+                updated.VisibilityMode = IslandVisibilityMode.Automatic;
+            updated.AlwaysOnTop = false;
+            _settingsService.Update(updated);
+        }
+        else
+        {
+            _isSessionPinned = true;
+            if (_settings.PersistPinState)
+            {
+                var updated = _settings.Clone();
+                updated.IsPinned = true;
+                _settingsService.Update(updated);
+            }
+        }
+
+        EvaluateAndApplyWindowLayer(allowBackgroundTransition: true);
+    }
+
+    public void SwitchToState(IslandState state)
+    {
+        if (state == IslandState.Media && !_settings.MediaIntegrationEnabled)
+            state = IslandState.ExpandedHub;
+        if (state == IslandState.Calendar && !_settings.CalendarEnabled)
+            state = IslandState.ExpandedHub;
+        if (state == IslandState.SystemStatus && !_settings.SystemMonitorEnabled)
+            state = IslandState.ExpandedHub;
+        if (state == IslandState.AgentActivity && !_settings.AgentIntelligenceEnabled)
+            state = IslandState.ExpandedHub;
+
+        _interactiveSession = state != IslandState.Compact;
+        _isHoverRevealed = state != IslandState.Compact;
+        _isFullscreenBlocked = false;
+        if (!_qaHoverLock)
+            _pointerMonitor.SetPaused(false);
+        _waitForPointerEntryOnNextExpand = state != IslandState.Compact && _stateMachine.CurrentState == IslandState.Compact;
+        if (state != IslandState.Compact)
+            EvaluateAndApplyWindowLayer(allowBackgroundTransition: false);
+
+        _stateMachine.TransitionTo(state);
+    }
+
+    public void ToggleFromTray()
+    {
+        bool hasMedia = IsActivelyPlayingMedia;
+        bool hasAgent = _settings.AgentIntelligenceEnabled && (_primaryAgentSession?.IsActive == true);
+        bool expanding = _stateMachine.CurrentState is IslandState.Compact or IslandState.Notification;
+
+        _isHoverRevealed = expanding;
+        _interactiveSession = expanding;
+        if (expanding)
+        {
+            _isFullscreenBlocked = false;
+            _pointerMonitor.SetPaused(false);
+            _waitForPointerEntryOnNextExpand = true;
+            EvaluateAndApplyWindowLayer(allowBackgroundTransition: false);
+        }
+
+        _stateMachine.ToggleCompactOrHub(hasMedia, _latestLiveActivity.IsActive, hasAgent);
+    }
+
+    private void OnStateChanged(IslandState nextState)
+    {
+        FrameworkElement?[] allPanels =
+        {
+            CompactPanel, NotificationPanel, ExpandedHubPanel,
+            MediaPanel, CalendarPanel, SystemPanel, LiveActivityPanel, AgentActivityPanel, IntelligencePanel,
+            DailyCompanionPanel, ControlCentrePanel, MiniToolsPanel, FileDropPanel
+        };
+
+        FrameworkElement activePanel = nextState switch
+        {
+            IslandState.Notification => NotificationPanel,
+            IslandState.ExpandedHub => ExpandedHubPanel,
+            IslandState.Media => MediaPanel,
+            IslandState.Calendar => CalendarPanel,
+            IslandState.SystemStatus => SystemPanel,
+            IslandState.LiveActivity => LiveActivityPanel,
+            IslandState.AgentActivity => AgentActivityPanel,
+            IslandState.Intelligence => IntelligencePanel,
+            IslandState.DailyCompanion => DailyCompanionPanel,
+            IslandState.ControlCentre => ControlCentrePanel,
+            IslandState.MiniTools => MiniToolsPanel,
+            IslandState.FileDrop => FileDropPanel,
+            _ => CompactPanel
+        };
+
+        MotionProfile profile;
+        int dismissMs;
+        int revealDelayMs;
+        if (nextState == IslandState.Compact)
+        {
+            profile = _previousVisualState != IslandState.Compact ? MotionProfile.Collapse : MotionProfile.StateMorph;
+            if (_previousVisualState != IslandState.Compact)
+                _motionPhase = IslandMotionPhase.CollapsingToCompact;
+            dismissMs = 52;
+            revealDelayMs = _previousVisualState != IslandState.Compact ? 64 : 0;
+        }
+        else if (_previousVisualState == IslandState.Compact)
+        {
+            profile = MotionProfile.Expansion;
+            _motionPhase = IslandMotionPhase.ExpandedInteractive;
+            _hoverEmergencePendingExpand = false;
+            dismissMs = 58;
+            revealDelayMs = 115;
+        }
+        else
+        {
+            profile = MotionProfile.StateMorph;
+            _motionPhase = IslandMotionPhase.ExpandedInteractive;
+            _hoverEmergencePendingExpand = false;
+            dismissMs = 60;
+            revealDelayMs = 35;
+        }
+
+        foreach (var panel in allPanels)
+        {
+            if (panel is not null && !ReferenceEquals(panel, activePanel))
+            {
+                ContentTransitionHelper.DismissPanel(
+                    panel,
+                    _settings.AnimationsEnabled,
+                    _settings.ReducedMotion,
+                    _settings.AnimationSpeed,
+                    dismissMs);
+            }
+        }
+
+        ContentTransitionHelper.RevealPanel(
+            activePanel,
+            _settings.AnimationsEnabled,
+            _settings.ReducedMotion,
+            _settings.AnimationSpeed,
+            revealDelayMs);
+
+        // Install outside-click monitor strictly while expanded (zero idle overhead in Compact)
+        bool shouldHookOutside = _settings.AutoCollapseOnOutsideClick
+            && nextState is not (IslandState.Compact or IslandState.Notification);
+        if (shouldHookOutside)
+        {
+            _outsideClickMonitor.Start(IsScreenPointInsideCapsule, () =>
+            {
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (!_suppressOutsideCollapse &&
+                        _stateMachine.CurrentState is not (IslandState.Compact or IslandState.Notification))
+                    {
+                        _isHoverRevealed = false;
+                        _interactiveSession = false;
+                        _pointerMonitor.SetExpandedHoverTracking(false);
+                        _stateMachine.TransitionTo(IslandState.Compact);
+                    }
+                });
+            });
+        }
+        else
+        {
+            _outsideClickMonitor.Stop();
+        }
+
+        if (nextState == IslandState.Compact)
+        {
+            _isHoverRevealed = false;
+            _interactiveSession = false;
+            _waitForPointerEntryOnNextExpand = false;
+            _pointerMonitor.SetExpandedHoverTracking(false);
+        }
+        else
+        {
+            if (!_suppressEnvironmentHooks && nextState != IslandState.Notification)
+                _pointerMonitor.SetExpandedHoverTracking(true, waitForEntryFirst: _waitForPointerEntryOnNextExpand);
+            _waitForPointerEntryOnNextExpand = false;
+            EvaluateAndApplyWindowLayer(allowBackgroundTransition: false);
+        }
+
+        if (nextState is IslandState.SystemStatus or IslandState.ExpandedHub)
+        {
+            SampleAndRenderSystemMetrics();
+            if (!_systemMetricsTimer.IsEnabled)
+                _systemMetricsTimer.Start();
+        }
+        else
+        {
+            _systemMetricsTimer.Stop();
+        }
+
+        if (nextState == IslandState.Media && _latestMedia.PlaybackState == MediaPlaybackState.Playing)
+        {
+            if (!_mediaTimelineTimer.IsEnabled)
+                _mediaTimelineTimer.Start();
+        }
+        else
+        {
+            _mediaTimelineTimer.Stop();
+        }
+
+        if (nextState == IslandState.Calendar)
+        {
+            if (_previousVisualState != IslandState.Calendar)
+                _calendarService.OnCalendarOpened();
+            _ = RefreshCalendarAsync();
+        }
+
+        if (nextState == IslandState.ExpandedHub)
+            UpdateExpandedHubSummaries();
+
+        if (nextState == IslandState.Media)
+            RenderMediaView();
+
+        if (nextState == IslandState.LiveActivity)
+            RenderLiveActivityView();
+
+        if (nextState == IslandState.AgentActivity)
+        {
+            AgentActivityPanel.Width = GetTargetGeometry(IslandState.AgentActivity).Width;
+            RenderAgentActivityView();
+            bool hasLiveWorkOrDl = _agentRouter.GetSessionsSnapshot().Any(s => s.HasConfirmedTaskActivity)
+                || _intelligence.Downloads.GetActiveDownloads().Count > 0;
+            if (hasLiveWorkOrDl && !_agentElapsedTimer.IsEnabled)
+                _agentElapsedTimer.Start();
+        }
+        else if (nextState == IslandState.Compact)
+        {
+            // Clear expanded animated cards so zero off-screen/hidden progress storyboards keep rendering at idle
+            AgentActiveWorkPanel.Children.Clear();
+            AgentDownloadsPanel.Children.Clear();
+            UpdateCompactDisplay();
+        }
+
+        if (nextState == IslandState.Intelligence)
+            RenderIntelligenceView();
+
+        if (nextState == IslandState.DailyCompanion)
+        {
+            DailyCompanionPanel.Render();
+            if (!_agentElapsedTimer.IsEnabled)
+                _agentElapsedTimer.Start();
+        }
+        else if (nextState == IslandState.ControlCentre)
+        {
+            ControlCentrePanel.Render();
+        }
+        else if (nextState == IslandState.MiniTools)
+        {
+            MiniToolsPanel.Render();
+        }
+        else if (nextState == IslandState.FileDrop)
+        {
+            FileDropPanel.Render();
+        }
+
+        _previousVisualState = nextState;
+        AnimateToState(nextState, profile);
+    }
+
+    private bool IsScreenPointInsideCapsule(int screenX, int screenY)
+    {
+        try
+        {
+            if (!IsLoaded || CapsuleRoot.ActualWidth <= 0)
+                return true;
+
+            var topLeft = CapsuleRoot.PointToScreen(new Point(0, 0));
+            var bottomRight = CapsuleRoot.PointToScreen(new Point(CapsuleRoot.ActualWidth, CapsuleRoot.ActualHeight));
+
+            return screenX >= topLeft.X - 6 && screenX <= bottomRight.X + 6 &&
+                   screenY >= topLeft.Y - 6 && screenY <= bottomRight.Y + 6;
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    private void AnimateToState(IslandState state, MotionProfile profile = MotionProfile.StateMorph)
+    {
+        var target = GetTargetGeometry(state);
+        bool keepHidden = state == IslandState.Compact &&
+            (_isFullscreenBlocked ||
+             _currentLayer == IslandWindowLayer.FullscreenHidden ||
+             _motionPhase is IslandMotionPhase.HiddenBehind or IslandMotionPhase.RetreatingBehind ||
+             (_currentLayer == IslandWindowLayer.Background && _settings.VisibilityMode == IslandVisibilityMode.HiddenUntilInvoked && !IsPinnedEffective));
+
+        if (keepHidden)
+        {
+            if (_isFullscreenBlocked)
+            {
+                _currentLayer = IslandWindowLayer.FullscreenHidden;
+                _motionPhase = IslandMotionPhase.RetreatingBehind;
+                SetClickThroughStyle(clickThrough: true);
+                IsHitTestVisible = false;
+            }
+            _animator.AnimateTo(
+                new SpringStateSnapshot(target.Width * 0.93, target.Height * 0.93, target.CornerRadius, 0.93, 0.0, 0.0),
+                MotionProfile.Disappearance);
+            return;
+        }
+
+        double shadowStrength = state == IslandState.Compact ? 0.45 : 1.0;
+        _animator.AnimateTo(
+            new SpringStateSnapshot(target.Width, target.Height, target.CornerRadius, 1.0, 1.0, shadowStrength),
+            profile);
+    }
+
+    private void SnapToCurrentState()
+    {
+        var target = GetTargetGeometry(_stateMachine.CurrentState);
+        bool isHidden = _stateMachine.CurrentState == IslandState.Compact &&
+            (_motionPhase is IslandMotionPhase.HiddenBehind or IslandMotionPhase.RetreatingBehind ||
+             _currentLayer == IslandWindowLayer.FullscreenHidden);
+
+        if (isHidden)
+        {
+            _animator.SnapTo(
+                new SpringStateSnapshot(target.Width * 0.93, target.Height * 0.93, target.CornerRadius, 0.93, 0.0, 0.0),
+                MotionProfile.Disappearance);
+            return;
+        }
+
+        double shadowStrength = _stateMachine.CurrentState == IslandState.Compact ? 0.45 : 1.0;
+        _animator.SnapTo(
+            new SpringStateSnapshot(target.Width, target.Height, target.CornerRadius, 1.0, 1.0, shadowStrength),
+            MotionProfile.StateMorph);
+    }
+
+    private void OnSpringStep(SpringStateSnapshot snap)
+    {
+        // Only morph CapsuleRoot, transforms, opacity, shadow & clip geometry inside stationary 504x468 stage: zero child reflow!
+        double clampedW = Math.Max(48.0, snap.Width);
+        double clampedH = Math.Max(20.0, snap.Height);
+        double clampedCorner = Math.Max(8.0, snap.CornerRadius);
+        double clampedScale = Math.Clamp(snap.Scale, 0.5, 1.25);
+        double clampedOpacity = Math.Clamp(snap.Opacity, 0.0, 1.0);
+        double clampedShadow = Math.Clamp(snap.ShadowStrength, 0.0, 1.0);
+
+        CapsuleRoot.Width = clampedW;
+        CapsuleRoot.Height = clampedH;
+        CapsuleRoot.CornerRadius = new CornerRadius(clampedCorner);
+
+        CapsuleScaleTransform.ScaleX = clampedScale;
+        CapsuleScaleTransform.ScaleY = clampedScale;
+        CompactScaleTransform.ScaleX = clampedScale;
+        CompactScaleTransform.ScaleY = clampedScale;
+
+        HostRootGrid.Opacity = clampedOpacity;
+        CapsuleShadow.Opacity = _baseShadowOpacity * clampedShadow;
+        CapsuleShadow.BlurRadius = 18.0 + (22.0 * clampedShadow);
+
+        if (_stateMachine.CurrentState == IslandState.Compact)
+        {
+            CompactPanel.Width = clampedW;
+            CompactPanel.Height = clampedH;
+        }
+
+        double clipX = _settings.PositionAnchor switch
+        {
+            IslandPositionAnchor.TopLeft => 1.0,
+            IslandPositionAnchor.TopRight => Math.Max(1.0, StageWidth - clampedW + 1.0),
+            _ => Math.Max(1.0, ((StageWidth - clampedW) / 2.0) + 1.0)
+        };
+
+        double innerW = Math.Max(1, clampedW - 2);
+        double innerH = Math.Max(1, clampedH - 2);
+        double innerR = Math.Max(6, clampedCorner - 1);
+        _capsuleClipGeometry.Rect = new Rect(clipX, 1.0, innerW, innerH);
+        _capsuleClipGeometry.RadiusX = innerR;
+        _capsuleClipGeometry.RadiusY = innerR;
+        if (!ReferenceEquals(CapsuleClipLayer.Clip, _capsuleClipGeometry))
+            CapsuleClipLayer.Clip = _capsuleClipGeometry;
+
+        // Fluid emergence-to-expansion bridge: once wake reaches ~76% opacity & 97.5% scale, unfold smoothly
+        if (_hoverEmergencePendingExpand &&
+            _motionPhase == IslandMotionPhase.EmergingToCompact &&
+            clampedOpacity >= 0.76 &&
+            clampedScale >= 0.975)
+        {
+            _hoverEmergencePendingExpand = false;
+            _motionPhase = IslandMotionPhase.ExpandedInteractive;
+            ExpandToContextualTarget(MotionProfile.Expansion);
+        }
+    }
+
+    private void OnSpringSettled(MotionProfile settledProfile)
+    {
+        if (_hoverEmergencePendingExpand && _motionPhase == IslandMotionPhase.EmergingToCompact)
+        {
+            _hoverEmergencePendingExpand = false;
+            _motionPhase = IslandMotionPhase.ExpandedInteractive;
+            ExpandToContextualTarget(MotionProfile.Expansion);
+            return;
+        }
+
+        if (_motionPhase == IslandMotionPhase.RetreatingBehind)
+        {
+            SetZOrderAndClickThrough(_currentLayer);
+            _motionPhase = IslandMotionPhase.HiddenBehind;
+            return;
+        }
+
+        if (_stateMachine.CurrentState == IslandState.Compact)
+        {
+            if (_motionPhase == IslandMotionPhase.CollapsingToCompact)
+            {
+                _motionPhase = IslandMotionPhase.SettledCompact;
+                EvaluateAndApplyWindowLayer(allowBackgroundTransition: true);
+            }
+            else if (_motionPhase == IslandMotionPhase.EmergingToCompact)
+            {
+                _motionPhase = IslandMotionPhase.SettledCompact;
+            }
+        }
+        else
+        {
+            _motionPhase = IslandMotionPhase.ExpandedInteractive;
+        }
+    }
+
+    private void OnWindowMouseEnter(object sender, MouseEventArgs e)
+    {
+        if (_settings.HoverHighlightEnabled && _stateMachine.CurrentState == IslandState.Compact)
+        {
+            var accent = (SolidColorBrush)Application.Current.Resources["Brush.AccentPrimary"];
+            var c = accent.Color;
+            CapsuleRoot.BorderBrush = new SolidColorBrush(Color.FromArgb(100, c.R, c.G, c.B));
+        }
+    }
+
+    private void OnWindowMouseLeave(object sender, MouseEventArgs e)
+        => CapsuleRoot.SetResourceReference(Border.BorderBrushProperty, "Brush.GlassBorder");
+
+    private void OnClipLayerPreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        // Keep cursor-leave auto-collapse active after interacting inside the expanded island,
+        // so moving the cursor away automatically shrinks it back down without an outside click.
+        if (_stateMachine.CurrentState is not (IslandState.Compact or IslandState.Notification))
+        {
+            _interactiveSession = true;
+            _isHoverRevealed = true;
+            if (!_suppressEnvironmentHooks)
+                _pointerMonitor.SetExpandedHoverTracking(true, waitForEntryFirst: false);
+        }
+    }
+
+    private void OnCompactClicked(object sender, MouseButtonEventArgs e)
+    {
+        if (!_settings.ClickToExpandEnabled)
+            return;
+
+        _isHoverRevealed = true;
+        _interactiveSession = true;
+        _waitForPointerEntryOnNextExpand = false;
+        EvaluateAndApplyWindowLayer(allowBackgroundTransition: false);
+
+        bool hasMedia = IsActivelyPlayingMedia;
+        bool hasAgent = _settings.AgentIntelligenceEnabled && (_primaryAgentSession?.IsActive == true);
+        _stateMachine.ToggleCompactOrHub(hasMedia, _latestLiveActivity.IsActive, hasAgent);
+    }
+
+    private void OnCollapseClicked(object sender, RoutedEventArgs e)
+    {
+        _isHoverRevealed = false;
+        _interactiveSession = false;
+        _pointerMonitor.SetExpandedHoverTracking(false);
+        _pointerMonitor.SetCooldownUntilPointerLeaves();
+        _stateMachine.TransitionTo(IslandState.Compact);
+    }
+    private void OnBackToHubClicked(object sender, RoutedEventArgs e) => _stateMachine.TransitionTo(IslandState.ExpandedHub);
+    private void OnSwitchToMediaClicked(object sender, RoutedEventArgs e) => SwitchToState(IslandState.Media);
+    private void OnSwitchToCalendarClicked(object sender, RoutedEventArgs e) => SwitchToState(IslandState.Calendar);
+    private void OnSwitchToSystemClicked(object sender, RoutedEventArgs e) => SwitchToState(IslandState.SystemStatus);
+    private void OnSwitchToLiveActivityClicked(object sender, RoutedEventArgs e) => SwitchToState(IslandState.LiveActivity);
+    private void OnSwitchToAgentActivityClicked(object sender, RoutedEventArgs e) => SwitchToState(IslandState.AgentActivity);
+    private void OnSwitchToIntelligenceClicked(object sender, RoutedEventArgs e) => SwitchToState(IslandState.Intelligence);
+    private void OnOpenCommandCentreClicked(object sender, RoutedEventArgs e) => OpenCommandCentreRequested?.Invoke(this, EventArgs.Empty);
+    private void OnOpenSettingsClicked(object sender, RoutedEventArgs e) => OpenSettingsRequested?.Invoke(this, EventArgs.Empty);
+    private void OnOpenWallpapersClicked(object sender, RoutedEventArgs e) => OpenWallpapersRequested?.Invoke(this, EventArgs.Empty);
+    private void OnQuitFromMenuClicked(object sender, RoutedEventArgs e) => Application.Current.Shutdown();
+
+    #region Live Activity Focus Timer
+
+    private void OnQuickFocus5Clicked(object sender, RoutedEventArgs e) => StartFocusMinutes(5);
+    private void OnQuickFocus15Clicked(object sender, RoutedEventArgs e) => StartFocusMinutes(15);
+    private void OnQuickFocus25Clicked(object sender, RoutedEventArgs e) => StartFocusMinutes(25);
+    private void OnQuickFocus45Clicked(object sender, RoutedEventArgs e) => StartFocusMinutes(45);
+
+    private void StartFocusMinutes(int mins)
+    {
+        _liveActivityService.StartPreset(mins, "Focus");
+        if (!_liveActivityTimer.IsEnabled)
+            _liveActivityTimer.Start();
+        if (_stateMachine.CurrentState != IslandState.LiveActivity)
+            _stateMachine.TransitionTo(IslandState.LiveActivity);
+    }
+
+    private void OnLiveActivityToggleClicked(object sender, RoutedEventArgs e)
+    {
+        if (!_latestLiveActivity.IsActive)
+        {
+            _liveActivityService.StartPreset(25, "Focus");
+            if (!_liveActivityTimer.IsEnabled)
+                _liveActivityTimer.Start();
+        }
+        else
+        {
+            _liveActivityService.TogglePauseResume();
+        }
+    }
+
+    private void OnLiveActivityResetClicked(object sender, RoutedEventArgs e)
+    {
+        _liveActivityService.StopAndClear();
+        _liveActivityTimer.Stop();
+    }
+
+    private void OnLiveActivityUpdated(LiveActivitySnapshot snap)
+    {
+        _latestLiveActivity = snap;
+        if (snap.IsActive && snap.IsRunning && !_liveActivityTimer.IsEnabled)
+            _liveActivityTimer.Start();
+        else if (!snap.IsActive || !snap.IsRunning)
+            _liveActivityTimer.Stop();
+
+        UpdateCompactDisplay();
+        if (_stateMachine.CurrentState == IslandState.Compact)
+            AnimateToState(IslandState.Compact);
+        else if (_stateMachine.CurrentState == IslandState.LiveActivity)
+            RenderLiveActivityView();
+        else if (_stateMachine.CurrentState == IslandState.ExpandedHub)
+            UpdateExpandedHubSummaries();
+    }
+
+    private void RenderLiveActivityView()
+    {
+        var snap = _liveActivityService.GetSnapshot();
+        _latestLiveActivity = snap;
+        LiveActivityTimerDisplay.Text = snap.FormattedRemaining;
+        LiveActivityStatusLabel.Text = snap.IsActive
+            ? (snap.IsRunning ? $"{snap.Label.ToUpperInvariant()} · ACTIVE" : $"{snap.Label.ToUpperInvariant()} · PAUSED")
+            : "FOCUS SESSION · READY";
+
+        LiveActivityPlayBtn.Content = !snap.IsActive
+            ? "Start 25m"
+            : (snap.IsRunning ? "Pause" : "Resume");
+    }
+
+    #endregion
+
+    #region Media Rendering, Controls & Seek
+
+    private void OnMediaUpdated(MediaSessionInfo info)
+    {
+        bool trackSwitched = _latestMedia.HasActiveSession && info.HasActiveSession && !_latestMedia.IsSameTrack(info);
+        _latestMedia = info;
+        UpdateCachedArtwork(info.AlbumArtBytes);
+        UpdateCompactDisplay();
+
+        if (_stateMachine.CurrentState == IslandState.Compact)
+        {
+            AnimateToState(IslandState.Compact);
+        }
+        else if (_stateMachine.CurrentState == IslandState.Media)
+        {
+            if (trackSwitched)
+                ContentTransitionHelper.CrossfadeElement(MediaMainContent, _settings.AnimationsEnabled, _settings.ReducedMotion, _settings.AnimationSpeed);
+            RenderMediaView();
+            if (info.PlaybackState == MediaPlaybackState.Playing && !_mediaTimelineTimer.IsEnabled)
+                _mediaTimelineTimer.Start();
+            else if (info.PlaybackState != MediaPlaybackState.Playing)
+                _mediaTimelineTimer.Stop();
+        }
+        else if (_stateMachine.CurrentState == IslandState.ExpandedHub)
+        {
+            UpdateExpandedHubSummaries();
+        }
+    }
+
+    private void OnTrackChanged(MediaSessionInfo info)
+    {
+        if (_suppressEnvironmentHooks || !_settings.MediaIntegrationEnabled || !_settings.NotificationsEnabled || _isFullscreenBlocked || !info.IsActivelyPlaying)
+            return;
+
+        if (_stateMachine.CurrentState == IslandState.Media)
+            return;
+
+        _notificationService.Enqueue(new IslandNotification
+        {
+            Title = info.Title,
+            Subtitle = $"{info.Artist} · {info.DisplaySourceName}",
+            Kind = NotificationKind.Media,
+            Priority = NotificationPriority.Low,
+            SourceApp = info.DisplaySourceName,
+            ThumbnailBytes = info.AlbumArtBytes,
+            Duration = TimeSpan.FromSeconds(_settings.NotificationDurationSeconds)
+        });
+    }
+
+    private void UpdateCompactDisplay()
+    {
+        var allSessions = _agentRouter.GetSessionsSnapshot();
+        var downloads = _intelligence.Downloads.GetActiveDownloads();
+        var radarActive = _intelligence.Radar.GetActiveActivities();
+        var unified = _intelligence.UnifiedActivity.BuildSnapshot(
+            allSessions,
+            downloads,
+            _latestLiveActivity,
+            _latestMedia,
+            radarActive);
+
+        bool showAgent = _settings.AgentIntelligenceEnabled && (_primaryAgentSession?.HasConfirmedTaskActivity == true);
+        bool showMedia = IsActivelyPlayingMedia;
+        bool showLive = _latestLiveActivity.IsActive;
+        var activeDl = downloads.FirstOrDefault();
+        var primaryUnified = unified.FirstOrDefault(u => u.IsLive && u.Category != Island.Core.Activity.UnifiedActivityCategory.Media);
+
+        if (showLive)
+        {
+            CompactLiveActivityBadge.Visibility = Visibility.Visible;
+            CompactLiveTimerText.Text = _latestLiveActivity.FormattedRemaining;
+        }
+        else
+        {
+            CompactLiveActivityBadge.Visibility = Visibility.Collapsed;
+        }
+
+        CompactProgressTrack.Visibility = Visibility.Collapsed;
+
+        // Priority: Waiting Agent OR Explorer/Transfer/Build/Download live desktop operation OR Working Agent
+        bool urgentAgentWaiting = _primaryAgentSession is { IsWaiting: true };
+        int liveCount = unified.Count(u => u.IsLive);
+
+        if (!urgentAgentWaiting && primaryUnified is not null &&
+            primaryUnified.Category is Island.Core.Activity.UnifiedActivityCategory.FileTransfer
+                or Island.Core.Activity.UnifiedActivityCategory.Download
+                or Island.Core.Activity.UnifiedActivityCategory.Build
+                or Island.Core.Activity.UnifiedActivityCategory.Tests
+                or Island.Core.Activity.UnifiedActivityCategory.BackgroundOperation)
+        {
+            CompactArtBorder.Visibility = Visibility.Collapsed;
+            CompactStatusDot.Visibility = Visibility.Visible;
+            CompactEqualizer.Visibility = Visibility.Collapsed;
+            CompactEqualizer.IsPlaying = false;
+            CompactAgentBadge.Visibility = Visibility.Collapsed;
+
+            CompactPrimaryText.MaxWidth = 178;
+            CompactPrimaryText.Text = primaryUnified.Title;
+
+            double? pct = primaryUnified.SafeProgressPercent;
+            if (pct.HasValue)
+            {
+                CompactSecondaryText.Text = $"{pct.Value:0}%";
+                CompactProgressTrack.Visibility = Visibility.Visible;
+                double trackWidth = Math.Max(140.0, GetTargetGeometry(IslandState.Compact).Width - 40.0);
+                CompactProgressFill.Width = Math.Clamp(pct.Value / 100.0, 0.02, 1.0) * trackWidth;
+            }
+            else if (primaryUnified.Category == Island.Core.Activity.UnifiedActivityCategory.Download && activeDl is not null)
+            {
+                CompactSecondaryText.Text = activeDl.FormattedSizeProgress;
+            }
+            else
+            {
+                CompactSecondaryText.Text = (DateTimeOffset.UtcNow - primaryUnified.CreatedUtc).ToString(@"mm\:ss");
+            }
+            CompactSecondaryText.Visibility = Visibility.Visible;
+
+            if (liveCount > 1)
+            {
+                CompactAgentExtraText.Text = $"+{liveCount - 1}";
+                CompactAgentExtraText.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                CompactAgentExtraText.Visibility = Visibility.Collapsed;
+            }
+            return;
+        }
+
+        if (showAgent && _primaryAgentSession is not null)
+        {
+            CompactArtBorder.Visibility = Visibility.Collapsed;
+            CompactStatusDot.Visibility = Visibility.Collapsed;
+            CompactEqualizer.Visibility = Visibility.Collapsed;
+            CompactEqualizer.IsPlaying = false;
+
+            CompactAgentBadge.Visibility = Visibility.Visible;
+            CompactAgentIcon.Data = GetAgentGeometry(_primaryAgentSession.Agent);
+            CompactAgentIcon.Fill = GetAgentStateBrush(_primaryAgentSession.State);
+
+            int totalActivities = Math.Max(1, liveCount);
+            string currentAction = !string.IsNullOrWhiteSpace(_primaryAgentSession.LastActionLabel)
+                ? _primaryAgentSession.LastActionLabel
+                : _primaryAgentSession.CompactStatusText.TrimEnd('.');
+            CompactPrimaryText.MaxWidth = 186;
+            CompactPrimaryText.Text = $"{GetShortProviderName(_primaryAgentSession.Agent)} · {currentAction}";
+
+            if (totalActivities > 1)
+            {
+                CompactAgentExtraText.Text = $"+{totalActivities - 1}";
+                CompactAgentExtraText.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                CompactAgentExtraText.Visibility = Visibility.Collapsed;
+            }
+
+            CompactSecondaryText.Text = _primaryAgentSession.FormattedElapsed;
+            CompactSecondaryText.Visibility = Visibility.Visible;
+            return;
+        }
+
+        CompactPrimaryText.MaxWidth = 156;
+        CompactAgentBadge.Visibility = Visibility.Collapsed;
+        CompactAgentExtraText.Visibility = Visibility.Collapsed;
+
+        if (showMedia)
+        {
+            CompactPrimaryText.Text = _latestMedia.Title;
+            CompactSecondaryText.Visibility = Visibility.Collapsed;
+            CompactEqualizer.Visibility = Visibility.Visible;
+            CompactEqualizer.IsPlaying = _latestMedia.PlaybackState == MediaPlaybackState.Playing;
+
+            if (_cachedArtImage is not null)
+            {
+                CompactArtImage.Source = _cachedArtImage;
+                CompactArtBorder.Visibility = Visibility.Visible;
+                CompactStatusDot.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                CompactArtBorder.Visibility = Visibility.Collapsed;
+                CompactStatusDot.Visibility = Visibility.Visible;
+            }
+        }
+        else
+        {
+            var now = DateTime.Now;
+            CompactArtBorder.Visibility = Visibility.Collapsed;
+            CompactStatusDot.Visibility = Visibility.Visible;
+            CompactEqualizer.Visibility = Visibility.Collapsed;
+            CompactEqualizer.IsPlaying = false;
+
+            CompactPrimaryText.Text = _settings.Use24HourClock
+                ? now.ToString("HH:mm")
+                : now.ToString("h:mm tt");
+
+            if (!showLive && _settings.ShowDateInCompact)
+            {
+                CompactSecondaryText.Text = now.ToString("ddd d");
+                CompactSecondaryText.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                CompactSecondaryText.Visibility = Visibility.Collapsed;
+            }
+        }
+    }
+
+    private void RenderMediaView()
+    {
+        if (!_latestMedia.HasActiveSession)
+        {
+            MediaSourceBadge.Text = "No Active Session";
+            MediaTitleText.Text = "Nothing Playing";
+            MediaArtistText.Text = "Play audio in Spotify, Chrome, or Edge";
+            MediaAlbumText.Text = string.Empty;
+            MediaHeaderEqualizer.IsPlaying = false;
+            MediaArtImage.Source = null;
+            MediaArtFallbackIcon.Visibility = Visibility.Visible;
+            MediaElapsedText.Text = "0:00";
+            MediaDurationText.Text = "0:00";
+            MediaProgressFill.Width = 0;
+            SetPlayPauseIcon(isPlaying: false);
+            return;
+        }
+
+        MediaSourceBadge.Text = _latestMedia.DisplaySourceName;
+        MediaTitleText.Text = _latestMedia.Title;
+        MediaArtistText.Text = _latestMedia.Artist;
+        MediaAlbumText.Text = _latestMedia.AlbumTitle;
+
+        bool playing = _latestMedia.PlaybackState == MediaPlaybackState.Playing;
+        MediaHeaderEqualizer.IsPlaying = playing;
+        SetPlayPauseIcon(playing);
+
+        if (_cachedArtImage is not null)
+        {
+            MediaArtImage.Source = _cachedArtImage;
+            MediaArtFallbackIcon.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            MediaArtImage.Source = null;
+            MediaArtFallbackIcon.Visibility = Visibility.Visible;
+        }
+
+        RenderMediaTimelineProgress();
+    }
+
+    private void RenderMediaTimelineProgress()
+    {
+        if (!_latestMedia.HasActiveSession || !_latestMedia.HasTimeline)
+        {
+            MediaElapsedText.Text = "--:--";
+            MediaDurationText.Text = "--:--";
+            MediaProgressFill.Width = 0;
+            return;
+        }
+
+        TimeSpan pos = _latestMedia.Position;
+        if (_latestMedia.PlaybackState == MediaPlaybackState.Playing)
+        {
+            var delta = DateTimeOffset.UtcNow - _latestMedia.LastUpdatedUtc;
+            if (delta > TimeSpan.Zero)
+                pos += delta;
+        }
+
+        if (_latestMedia.Duration > TimeSpan.Zero && pos > _latestMedia.Duration)
+            pos = _latestMedia.Duration;
+
+        MediaElapsedText.Text = MetricsFormatter.FormatTimeSpan(pos);
+        MediaDurationText.Text = MetricsFormatter.FormatTimeSpan(_latestMedia.Duration);
+
+        double trackWidth = MediaProgressTrack.ActualWidth > 10 ? MediaProgressTrack.ActualWidth : 332;
+        double frac = _latestMedia.Duration.TotalSeconds > 0.5
+            ? Math.Clamp(pos.TotalSeconds / _latestMedia.Duration.TotalSeconds, 0, 1)
+            : 0;
+        MediaProgressFill.Width = trackWidth * frac;
+    }
+
+    private async void OnMediaSeekClicked(object sender, MouseButtonEventArgs e)
+    {
+        if (!_latestMedia.HasActiveSession || !_latestMedia.HasTimeline || _latestMedia.Duration.TotalSeconds <= 1)
+            return;
+
+        double w = MediaProgressTrack.ActualWidth;
+        if (w <= 10) return;
+
+        double x = e.GetPosition(MediaProgressTrack).X;
+        double fraction = Math.Clamp(x / w, 0, 1);
+        var targetPos = TimeSpan.FromSeconds(_latestMedia.Duration.TotalSeconds * fraction);
+        await _mediaService.SeekToAsync(targetPos);
+        await _mediaService.RefreshTimelineAsync();
+    }
+
+    private void SetPlayPauseIcon(bool isPlaying)
+    {
+        MediaPlayPauseGlyph.Data = Geometry.Parse(isPlaying
+            ? "M6,5H10V19H6V5M14,5H18V19H14V5Z"
+            : "M8,5.14V19.14L19,12.14L8,5.14Z");
+    }
+
+    private void UpdateCachedArtwork(byte[]? bytes)
+    {
+        if (bytes is null || bytes.Length == 0)
+        {
+            _cachedArtBytes = null;
+            _cachedArtImage = null;
+            return;
+        }
+
+        if (_cachedArtBytes is not null && ReferenceEquals(_cachedArtBytes, bytes))
+            return;
+
+        try
+        {
+            using var ms = new MemoryStream(bytes);
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.DecodePixelWidth = 160;
+            bmp.StreamSource = ms;
+            bmp.EndInit();
+            bmp.Freeze();
+
+            _cachedArtBytes = bytes;
+            _cachedArtImage = bmp;
+        }
+        catch
+        {
+            _cachedArtBytes = null;
+            _cachedArtImage = null;
+        }
+    }
+
+    private async void OnMediaPlayPauseClicked(object sender, RoutedEventArgs e)
+        => await _mediaService.TogglePlayPauseAsync();
+
+    private async void OnMediaPrevClicked(object sender, RoutedEventArgs e)
+        => await _mediaService.PreviousTrackAsync();
+
+    private async void OnMediaNextClicked(object sender, RoutedEventArgs e)
+        => await _mediaService.NextTrackAsync();
+
+    #endregion
+
+    #region Calendar Rendering & Full Event CRUD
+
+    private async Task RefreshCalendarAsync()
+    {
+        int seq = Interlocked.Increment(ref _calendarRenderSeq);
+        var snap = await _calendarService.GetMonthSnapshotAsync();
+        if (seq == _calendarRenderSeq)
+            RenderCalendarSnapshot(snap);
+    }
+
+    private void RenderCalendarSnapshot(CalendarMonthSnapshot snap)
+    {
+        CalendarMonthTitle.Text = snap.MonthTitle;
+        CalendarSourceStatusText.Text = snap.CalendarSourceStatus;
+
+        var selectedDt = snap.SelectedDate.ToDateTime(TimeOnly.MinValue);
+        CalendarSelectedDateText.Text = snap.SelectedDate == snap.Today
+            ? $"{selectedDt:dddd, MMMM d} · Today"
+            : selectedDt.ToString("dddd, MMMM d");
+
+        CalendarDaysGrid.Children.Clear();
+        var primaryBrush = (Brush)Application.Current.Resources["Brush.TextPrimary"];
+        var mutedBrush = (Brush)Application.Current.Resources["Brush.TextMuted"];
+        var accentBrush = (Brush)Application.Current.Resources["Brush.AccentPrimary"];
+        var accentFg = (Brush)Application.Current.Resources["Brush.AccentForeground"];
+        var accentSecondary = (Brush)Application.Current.Resources["Brush.AccentSecondary"];
+
+        foreach (var day in snap.Days)
+        {
+            var cellButton = new Button
+            {
+                Style = (Style)Application.Current.Resources["GhostIconButtonStyle"],
+                Width = 30,
+                Height = 30,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Padding = new Thickness(0),
+                Tag = day.Date
+            };
+
+            var stack = new StackPanel
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+
+            var pill = new Border
+            {
+                Width = 23,
+                Height = 23,
+                CornerRadius = new CornerRadius(11.5),
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+
+            if (day.IsSelected && day.IsToday)
+            {
+                pill.Background = accentBrush;
+                pill.BorderBrush = accentSecondary;
+                pill.BorderThickness = new Thickness(1.2);
+            }
+            else if (day.IsSelected)
+            {
+                pill.Background = accentBrush;
+            }
+            else if (day.IsToday)
+            {
+                pill.BorderBrush = accentBrush;
+                pill.BorderThickness = new Thickness(1.4);
+            }
+
+            var text = new TextBlock
+            {
+                Text = day.Date.Day.ToString(),
+                FontSize = 11.8,
+                FontWeight = day.IsToday || day.IsSelected ? FontWeights.SemiBold : FontWeights.Normal,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Foreground = day.IsSelected
+                    ? accentFg
+                    : (day.IsCurrentMonth ? primaryBrush : mutedBrush)
+            };
+
+            pill.Child = text;
+            stack.Children.Add(pill);
+
+            if (day.HasEvents)
+            {
+                stack.Children.Add(new System.Windows.Shapes.Ellipse
+                {
+                    Width = 4,
+                    Height = 4,
+                    Margin = new Thickness(0, 1.5, 0, 0),
+                    Fill = accentSecondary,
+                    HorizontalAlignment = HorizontalAlignment.Center
+                });
+            }
+
+            cellButton.Content = stack;
+            cellButton.Click += async (_, _) =>
+            {
+                _confirmDeleteEventId = null;
+                _calendarService.SelectDate(day.Date);
+                await RefreshCalendarAsync();
+            };
+
+            CalendarDaysGrid.Children.Add(cellButton);
+        }
+
+        RenderSelectedDayEvents(snap.SelectedDateEvents);
+    }
+
+    private void RenderSelectedDayEvents(IReadOnlyList<CalendarEventItem> events)
+    {
+        CalendarEventsListPanel.Children.Clear();
+
+        if (events.Count == 0)
+        {
+            CalendarEventsListPanel.Children.Add(new TextBlock
+            {
+                Text = "No events scheduled — click + New to add one.",
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Margin = new Thickness(0, 6, 0, 0)
+            });
+            return;
+        }
+
+        foreach (var ev in events)
+        {
+            var row = new Border
+            {
+                Background = (Brush)Application.Current.Resources["Brush.ElevatedCard"],
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(11, 8, 10, 8),
+                Margin = new Thickness(0, 0, 0, 6)
+            };
+
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var left = new StackPanel();
+            left.Children.Add(new TextBlock
+            {
+                Text = ev.Subject,
+                Style = (Style)Application.Current.Resources["Type.Body"],
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+
+            string meta = string.IsNullOrWhiteSpace(ev.Location)
+                ? ev.TimeSummary
+                : $"{ev.TimeSummary} · {ev.Location}";
+            if (ev.ReminderMinutesBefore.HasValue)
+                meta += ev.ReminderMinutesBefore.Value == 0 ? " · Reminder at start" : $" · Reminder {ev.ReminderMinutesBefore.Value}m";
+            if (!ev.IsLocalEditable)
+                meta += " · Windows";
+
+            left.Children.Add(new TextBlock
+            {
+                Text = meta,
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                FontSize = 11.5,
+                Foreground = ev.IsAllDay
+                    ? (Brush)Application.Current.Resources["Brush.AccentSecondary"]
+                    : (Brush)Application.Current.Resources["Brush.TextSecondary"],
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+
+            Grid.SetColumn(left, 0);
+            grid.Children.Add(left);
+
+            if (ev.IsLocalEditable)
+            {
+                var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+
+                var editBtn = new Button
+                {
+                    Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                    Content = "Edit",
+                    Padding = new Thickness(9, 3, 9, 3),
+                    Margin = new Thickness(6, 0, 4, 0)
+                };
+                editBtn.Click += (_, _) => OpenCalendarEventEditor(ev.Id);
+
+                bool isConfirming = _confirmDeleteEventId == ev.Id;
+                var delBtn = new Button
+                {
+                    Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                    Content = isConfirming ? "Confirm" : "Delete",
+                    Foreground = isConfirming
+                        ? new SolidColorBrush(Color.FromRgb(255, 160, 160))
+                        : (Brush)Application.Current.Resources["Brush.TextSecondary"],
+                    Padding = new Thickness(9, 3, 9, 3)
+                };
+                delBtn.Click += async (_, _) =>
+                {
+                    if (_confirmDeleteEventId != ev.Id)
+                    {
+                        _confirmDeleteEventId = ev.Id;
+                        await RefreshCalendarAsync();
+                        return;
+                    }
+
+                    _confirmDeleteEventId = null;
+                    _calendarService.DeleteEvent(ev.Id);
+                    await RefreshCalendarAsync();
+                };
+
+                actions.Children.Add(editBtn);
+                actions.Children.Add(delBtn);
+                Grid.SetColumn(actions, 1);
+                grid.Children.Add(actions);
+            }
+
+            row.Child = grid;
+            CalendarEventsListPanel.Children.Add(row);
+        }
+    }
+
+    private void OnNewCalendarEventClicked(object sender, RoutedEventArgs e)
+        => OpenCalendarEventEditor(existingId: null);
+
+    private async void OpenCalendarEventEditor(string? existingId)
+    {
+        LocalCalendarEventRecord? existing = existingId is null
+            ? null
+            : _calendarService.GetLocalEventRecord(existingId);
+
+        _suppressOutsideCollapse = true;
+        try
+        {
+            var dlg = new CalendarEventWindow(_calendarService, _calendarService.SelectedDate, existing)
+            {
+                Topmost = true
+            };
+            dlg.ShowDialog();
+            if (dlg.SavedOrDeleted)
+                await RefreshCalendarAsync();
+        }
+        finally
+        {
+            _suppressOutsideCollapse = false;
+            if (!_suppressEnvironmentHooks && _stateMachine.CurrentState is not (IslandState.Compact or IslandState.Notification))
+                _pointerMonitor.SetExpandedHoverTracking(true, waitForEntryFirst: true);
+        }
+    }
+
+    private async void OnCalendarPrevMonthClicked(object sender, RoutedEventArgs e)
+    {
+        _calendarService.NavigateMonth(-1);
+        ContentTransitionHelper.CrossfadeElement(CalendarDaysGrid, _settings.AnimationsEnabled, _settings.ReducedMotion, _settings.AnimationSpeed);
+        ContentTransitionHelper.CrossfadeElement(CalendarMonthTitle, _settings.AnimationsEnabled, _settings.ReducedMotion, _settings.AnimationSpeed);
+        await RefreshCalendarAsync();
+    }
+
+    private async void OnCalendarNextMonthClicked(object sender, RoutedEventArgs e)
+    {
+        _calendarService.NavigateMonth(1);
+        ContentTransitionHelper.CrossfadeElement(CalendarDaysGrid, _settings.AnimationsEnabled, _settings.ReducedMotion, _settings.AnimationSpeed);
+        ContentTransitionHelper.CrossfadeElement(CalendarMonthTitle, _settings.AnimationsEnabled, _settings.ReducedMotion, _settings.AnimationSpeed);
+        await RefreshCalendarAsync();
+    }
+
+    private async void OnCalendarTodayClicked(object sender, RoutedEventArgs e)
+    {
+        _calendarService.GoToToday();
+        ContentTransitionHelper.CrossfadeElement(CalendarDaysGrid, _settings.AnimationsEnabled, _settings.ReducedMotion, _settings.AnimationSpeed);
+        ContentTransitionHelper.CrossfadeElement(CalendarMonthTitle, _settings.AnimationsEnabled, _settings.ReducedMotion, _settings.AnimationSpeed);
+        await RefreshCalendarAsync();
+    }
+
+    #endregion
+
+    #region System Intelligence & Expanded Hub
+
+    private void SampleAndRenderSystemMetrics()
+    {
+        var snap = _systemMonitorService.Sample(includeThermalProbe: true);
+        _latestMetrics = snap;
+
+        if (_stateMachine.CurrentState == IslandState.ExpandedHub)
+        {
+            UpdateExpandedHubSummaries();
+            return;
+        }
+
+        SysCpuValueText.Text = $"{snap.CpuPercent:0}%";
+        SysCpuSubText.Text = snap.IsCpuFrequencyAvailable
+            ? $"{snap.CpuFrequencyGHz:0.0} GHz · {snap.LogicalProcessorCount}T"
+            : $"{snap.LogicalProcessorCount} threads";
+        SysCpuSparkline.SetSamples(snap.CpuHistory, autoScale: false, fixedMax: 100.0);
+
+        SysRamValueText.Text = $"{snap.RamPercent:0}%";
+        SysRamSubText.Text = $"{MetricsFormatter.FormatBytesToGb(snap.RamUsedBytes)} / {MetricsFormatter.FormatBytesToGb(snap.RamTotalBytes)}";
+        SysRamPressureText.Text = $"Mem {snap.MemoryPressureLabel}";
+        SysRamBar.Width = 180 * (snap.RamPercent / 100.0);
+
+        if (snap.IsBatteryPresent)
+        {
+            SysBatteryValueText.Text = $"{snap.BatteryPercent}%";
+            SysBatteryStateText.Text = snap.IsCharging ? "Charging" : (snap.PowerLineOnline ? "On AC" : "Battery");
+            SysBatteryBar.Width = 180 * (snap.BatteryPercent / 100.0);
+        }
+        else
+        {
+            SysBatteryValueText.Text = "AC";
+            SysBatteryStateText.Text = "Desktop";
+            SysBatteryBar.Width = 180;
+        }
+
+        SysNetDownText.Text = $"↓ {MetricsFormatter.FormatBandwidth(snap.NetworkDownBytesPerSec)}";
+        SysNetUpText.Text = $"↑ {MetricsFormatter.FormatBandwidth(snap.NetworkUpBytesPerSec)}";
+        SysNetSparkline.SetSamples(snap.NetworkDownHistory, autoScale: true);
+
+        string diskIo = snap.IsDiskAvailable ? MetricsFormatter.FormatBandwidth(snap.DiskBytesPerSec) : "Idle";
+        SysDiskValueText.Text = snap.DiskTotalGb > 0
+            ? $"{diskIo} · {snap.DiskFreeGb:0} GB free"
+            : diskIo;
+
+        if (snap.IsGpuAvailable)
+        {
+            string gpuLabel = string.IsNullOrWhiteSpace(snap.GpuName) ? "GPU" : snap.GpuName.Replace("NVIDIA GeForce ", "", StringComparison.OrdinalIgnoreCase).Replace(" Laptop GPU", "", StringComparison.OrdinalIgnoreCase);
+            SysGpuValueText.Text = $"{gpuLabel} {snap.GpuPercent:0}%" +
+                                   (snap.IsGpuTemperatureAvailable ? $" · {snap.GpuTemperatureCelsius:0}°C" : "");
+            var details = new List<string>();
+            if (snap.IsVramAvailable)
+                details.Add($"{snap.VramUsedMb / 1024.0:F1}/{snap.VramTotalMb / 1024.0:F1} GB VRAM");
+            if (snap.IsGpuPowerAvailable)
+                details.Add($"{snap.GpuPowerWatts:0.0} W");
+            SysGpuDetailText.Text = string.Join(" · ", details);
+        }
+        else
+        {
+            SysGpuValueText.Text = "Unavailable";
+            SysGpuDetailText.Text = string.Empty;
+        }
+
+        SysThermalText.Text = snap.IsTemperatureAvailable
+            ? $"CPU {snap.CpuTemperatureCelsius:0.0}°C"
+            : (snap.IsGpuTemperatureAvailable ? $"GPU {snap.GpuTemperatureCelsius:0}°C" : string.Empty);
+
+        var healthObs = _intelligence.EvaluateHardwareHealth(snap);
+        if (healthObs.Count > 0)
+        {
+            SysAdvisoryText.Text = $"{healthObs[0].Headline}: {healthObs[0].Detail}";
+            SysAdvisoryBanner.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            SysAdvisoryBanner.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private AdaptiveContextSnapshot RefreshAdaptiveContext()
+    {
+        string procName = string.Empty;
+        string winTitle = string.Empty;
+        if (!_suppressEnvironmentHooks)
+        {
+            try
+            {
+                IntPtr fg = NativeMethods.GetForegroundWindow();
+                if (fg != IntPtr.Zero && fg != _ownHwnd)
+                {
+                    var sb = new System.Text.StringBuilder(256);
+                    if (NativeMethods.GetWindowText(fg, sb, sb.Capacity) > 0)
+                        winTitle = sb.ToString();
+
+                    _ = NativeMethods.GetWindowThreadProcessId(fg, out uint pid);
+                    if (pid > 0)
+                    {
+                        using var p = Process.GetProcessById((int)pid);
+                        procName = p.ProcessName;
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore transient exited process
+            }
+        }
+
+        var fs = _suppressEnvironmentHooks
+            ? new FullscreenDetectionResult(false, false, "OffscreenQA")
+            : _fullscreenDetector.Detect(_ownHwnd);
+
+        return _intelligence.EvaluateContext(
+            procName,
+            winTitle,
+            fs.IsGameFullscreen,
+            fs.IsVideoOrAppFullscreen,
+            IsActivelyPlayingMedia,
+            _latestMedia.Title,
+            _latestMetrics);
+    }
+
+    private void UpdateExpandedHubSummaries()
+    {
+        var now = DateTime.Now;
+        HubDateText.Text = $" · {now:ddd, MMM d}";
+        HubCalendarSubtext.Text = now.ToString("dddd, MMM d");
+
+        var ctx = RefreshAdaptiveContext();
+        if (ctx.Mode != DesktopContextMode.Ambient)
+        {
+            HubContextText.Text = ctx.ModeLabel;
+            HubContextBadge.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            HubContextBadge.Visibility = Visibility.Collapsed;
+        }
+
+        HubMediaSubtext.Text = _settings.MediaIntegrationEnabled && _latestMedia.HasActiveSession
+            ? (_latestMedia.IsActivelyPlaying ? _latestMedia.Title : $"Paused · {_latestMedia.Title}")
+            : "No playback";
+
+        HubSystemSubtext.Text = _latestMetrics.IsGpuAvailable && _latestMetrics.IsGpuTemperatureAvailable
+            ? $"CPU {_latestMetrics.CpuPercent:0}% · GPU {_latestMetrics.GpuTemperatureCelsius:0}°C"
+            : _latestMetrics.IsBatteryPresent
+                ? $"CPU {_latestMetrics.CpuPercent:0}% · {_latestMetrics.BatteryPercent}%"
+                : $"CPU {_latestMetrics.CpuPercent:0}% · RAM {_latestMetrics.RamPercent:0}%";
+
+        HubLiveActivityText.Text = _latestLiveActivity.IsActive
+            ? $"Focus · {_latestLiveActivity.FormattedRemaining}"
+            : "Focus Live Activity";
+
+        var counts = _agentRouter.GetOverviewCounts();
+        int runningApps = counts.AppsOpenCount;
+        int activeTasks = counts.WorkingCount + counts.WaitingCount;
+        int activeDownloads = _intelligence.Downloads.GetActiveDownloads().Count;
+        if (!_settings.AgentIntelligenceEnabled)
+            HubAgentSubtext.Text = "Disabled";
+        else if (activeTasks > 0 && _primaryAgentSession is not null)
+            HubAgentSubtext.Text = activeTasks == 1
+                ? $"{_primaryAgentSession.AgentDisplayName} · {(!string.IsNullOrWhiteSpace(_primaryAgentSession.LastActionLabel) ? _primaryAgentSession.LastActionLabel : _primaryAgentSession.CompactStatusText)}"
+                : $"{counts.WorkingCount} working" + (counts.WaitingCount > 0 ? $" · {counts.WaitingCount} waiting" : (activeDownloads > 0 ? $" · {activeDownloads} dl" : ""));
+        else if (activeDownloads > 0)
+            HubAgentSubtext.Text = activeDownloads == 1 ? "1 active download" : $"{activeDownloads} active downloads";
+        else if (runningApps > 0)
+            HubAgentSubtext.Text = runningApps == 1
+                ? "1 app open · 0 working"
+                : $"{runningApps} apps open · 0 working";
+        else
+            HubAgentSubtext.Text = "Idle";
+
+        HubAgentsBtn.IsEnabled = _settings.AgentIntelligenceEnabled;
+        HubMediaBtn.IsEnabled = _settings.MediaIntegrationEnabled;
+        HubCalendarBtn.IsEnabled = _settings.CalendarEnabled;
+        HubSystemBtn.IsEnabled = _settings.SystemMonitorEnabled;
+    }
+
+    #endregion
+
+    #region ISLAND Intelligence (AI Agent Command Centre & Downloads)
+
+    private void OnAgentSessionUpdated(AgentSession session)
+    {
+        _primaryAgentSession = _agentRouter.GetPrimarySession();
+        if (string.IsNullOrEmpty(_selectedAgentSessionKey))
+            _selectedAgentSessionKey = session.SessionKey;
+
+        bool anyActive = _agentRouter.GetSessionsSnapshot().Any(s => s.HasConfirmedTaskActivity)
+            || _intelligence.Downloads.GetActiveDownloads().Count > 0;
+        if (anyActive && !_agentElapsedTimer.IsEnabled)
+            _agentElapsedTimer.Start();
+        else if (!anyActive && _stateMachine.CurrentState != IslandState.AgentActivity)
+            _agentElapsedTimer.Stop();
+
+        UpdateCompactDisplay();
+
+        if (_stateMachine.CurrentState == IslandState.Compact)
+            AnimateToState(IslandState.Compact);
+        else if (_stateMachine.CurrentState == IslandState.AgentActivity)
+            RenderAgentActivityView();
+        else if (_stateMachine.CurrentState == IslandState.ExpandedHub)
+            UpdateExpandedHubSummaries();
+    }
+
+    private void OnAgentNotificationReady(AgentNotification notif)
+    {
+        if (_isFullscreenBlocked && !notif.IsHighPriority)
+            return;
+
+        if (_stateMachine.CurrentState == IslandState.AgentActivity)
+            return;
+
+        _notificationService.Enqueue(new IslandNotification
+        {
+            Title = notif.Title,
+            Subtitle = notif.Subtitle,
+            Kind = NotificationKind.Info,
+            Priority = notif.IsHighPriority ? NotificationPriority.High : NotificationPriority.Normal,
+            SourceApp = GetAgentDisplayName(notif.Agent),
+            Duration = TimeSpan.FromSeconds(notif.IsHighPriority
+                ? Math.Max(_settings.NotificationDurationSeconds, 6)
+                : _settings.NotificationDurationSeconds)
+        });
+    }
+
+    private void RefreshAgentElapsedTick()
+    {
+        var now = DateTimeOffset.UtcNow;
+        bool staleChanged = _agentRouter.EvaluateStaleSessions(now);
+
+        if (_stateMachine.CurrentState == IslandState.Compact && _primaryAgentSession is { HasConfirmedTaskActivity: true })
+        {
+            CompactSecondaryText.Text = _primaryAgentSession.FormattedElapsed;
+        }
+        else if (_stateMachine.CurrentState == IslandState.AgentActivity && !staleChanged)
+        {
+            if (_settings.ActivityRadarEnabled && _settings.RadarMonitorDownloads)
+                _intelligence.Downloads.RefreshActiveDownloads();
+
+            if (_showAgentDetailView)
+            {
+                var sessions = _agentRouter.GetSessionsSnapshot();
+                var selected = sessions.FirstOrDefault(s => s.SessionKey == _selectedAgentSessionKey) ?? _primaryAgentSession;
+                if (selected is not null)
+                {
+                    SelectedAgentElapsedText.Text = selected.FormattedElapsed;
+                    var startAnchor = selected.TaskStartedUtc != default ? selected.TaskStartedUtc : selected.StartedUtc;
+                    SelectedAgentTimingsText.Text = $"Started: {startAnchor.LocalDateTime:HH:mm:ss} · Last event: {selected.GetRelativeLastEventText(now)} ({selected.UpdatedUtc.LocalDateTime:HH:mm:ss})";
+                }
+            }
+            else
+            {
+                foreach (var (sess, lbl) in _liveElapsedLabels)
+                {
+                    lbl.Text = sess.State == AgentActivityState.Completed
+                        ? $"Completed: {(sess.CompletedAtUtc ?? sess.UpdatedUtc).LocalDateTime:HH:mm} · Elapsed: {sess.FormattedElapsed}"
+                        : (sess.EstimatedRemaining.HasValue
+                            ? $"Elapsed: {sess.FormattedElapsed} · {sess.CompletionEstimateText}"
+                            : $"Elapsed: {sess.FormattedElapsed}");
+                }
+                foreach (var (sess, lbl) in _liveRelativeEventLabels)
+                {
+                    if (sess.State is AgentActivityState.WaitingForApproval or AgentActivityState.WaitingForUserInput)
+                        continue;
+                    lbl.Text = $"Last event: {sess.GetRelativeLastEventText(now)}";
+                }
+            }
+        }
+    }
+
+    private void TriggerAsyncAgentPresenceRefresh()
+    {
+        if (_suppressEnvironmentHooks)
+            return;
+
+        if (Interlocked.CompareExchange(ref _presenceScanInFlight, 1, 0) != 0)
+            return;
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                if (_settings.AgentIntelligenceEnabled)
+                {
+                    var found = _agentPresenceService.Refresh();
+                    _agentRouter.SyncProcessPresence(found);
+                }
+
+                bool radarChanged = false;
+                if (_settings.ActivityRadarEnabled)
+                {
+                    var exChanges = _intelligence.Radar.SampleExplorerOperations();
+                    var procChanges = _intelligence.Radar.SampleActiveBuildAndToolProcesses();
+                    if (_settings.RadarMonitorDownloads)
+                        _intelligence.Downloads.RefreshActiveDownloads();
+                    radarChanged = exChanges.Count > 0 || procChanges.Count > 0;
+                }
+
+                if (radarChanged)
+                {
+                    Dispatcher.BeginInvoke(() =>
+                    {
+                        UpdateCompactDisplay();
+                        if (_stateMachine.CurrentState == IslandState.Compact)
+                            AnimateToState(IslandState.Compact);
+                        else if (_stateMachine.CurrentState == IslandState.AgentActivity)
+                            RenderAgentActivityView();
+                        else if (_stateMachine.CurrentState == IslandState.Intelligence)
+                            RenderIntelligenceView();
+                    });
+                }
+            }
+            catch
+            {
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _presenceScanInFlight, 0);
+            }
+        });
+    }
+
+    private void OnLiveFilterAllClicked(object sender, RoutedEventArgs e) { _liveAgentFilter = null; _showAgentDetailView = false; RenderAgentActivityView(); }
+    private void OnLiveFilterAgyClicked(object sender, RoutedEventArgs e) { _liveAgentFilter = AgentKind.Antigravity; _showAgentDetailView = false; RenderAgentActivityView(); }
+    private void OnLiveFilterCodexClicked(object sender, RoutedEventArgs e) { _liveAgentFilter = AgentKind.OpenAICodex; _showAgentDetailView = false; RenderAgentActivityView(); }
+    private void OnLiveFilterClaudeClicked(object sender, RoutedEventArgs e) { _liveAgentFilter = AgentKind.ClaudeCode; _showAgentDetailView = false; RenderAgentActivityView(); }
+    private void OnLiveFilterChatGptClicked(object sender, RoutedEventArgs e) { _liveAgentFilter = AgentKind.ChatGPT; _showAgentDetailView = false; RenderAgentActivityView(); }
+    private void OnAgentDetailBackClicked(object sender, RoutedEventArgs e) { _showAgentDetailView = false; RenderAgentActivityView(); }
+    private void OnOpenIntegrationsDiagnosticsClicked(object sender, RoutedEventArgs e)
+        => (OpenIntegrationsDiagnosticsRequested ?? OpenSettingsRequested)?.Invoke(this, EventArgs.Empty);
+    private void OnToggleRunningAppsDrawerClicked(object sender, RoutedEventArgs e)
+    {
+        _runningAppsExpanded = !_runningAppsExpanded;
+        RenderAgentActivityView();
+    }
+
+    private void RenderAgentActivityView()
+    {
+        var allSessions = _agentRouter.GetSessionsSnapshot();
+        var filtered = _liveAgentFilter.HasValue
+            ? allSessions.Where(s => s.Agent == _liveAgentFilter.Value).ToList()
+            : allSessions.ToList();
+
+        var now = DateTimeOffset.UtcNow;
+
+        // Strictly separate ACTIVE WORK (confirmed live tasks, waiting tasks, or brief 20s completion transition)
+        // from passive running apps & disconnected processes
+        var activeWork = filtered
+            .Where(s => s.HasConfirmedTaskActivity ||
+                        s.IsRecentlyCompleted(now) ||
+                        (s.DetectionMethod == AgentDetectionMethod.BrowserUiObserver && s.State == AgentActivityState.Composing))
+            .OrderByDescending(s => s.NeedsAttention)
+            .ThenByDescending(s => s.IsActive)
+            .ThenByDescending(s => s.UpdatedUtc)
+            .ToList();
+
+        var processOnlyApps = filtered
+            .Where(s => s.DetectionMethod == AgentDetectionMethod.ProcessOnly && s.IsProcessAlive)
+            .ToList();
+
+        var downloads = _intelligence.Downloads.GetActiveDownloads().ToList();
+        if (downloads.Count == 0)
+        {
+            downloads = _intelligence.Downloads.GetRecentDownloads(3)
+                .Where(d => (now - (d.CompletedUtc ?? d.LastUpdatedUtc)) <= TimeSpan.FromSeconds(45))
+                .ToList();
+        }
+
+        var sysGroups = _intelligence.GetGroupedSystemActivity(6)
+            .Where(g => g.Kind != DesktopActivityKind.Download)
+            .Take(4)
+            .ToList();
+
+        var recentPreview = _intelligence.GetRecentActivity(
+                new RecentActivityFilter(Agent: _liveAgentFilter),
+                maxCount: 3,
+                nowUtc: now)
+            .ToList();
+
+        var counts = _agentRouter.GetOverviewCounts(_liveAgentFilter, now);
+        int dlCount = _intelligence.Downloads.GetActiveDownloads().Count;
+        AgentCountBadgeText.Text = dlCount > 0 && counts.WorkingCount == 0 && counts.WaitingCount == 0
+            ? $"{counts.HeaderText} · {dlCount} DL"
+            : counts.HeaderText;
+
+        HighlightAgentHeaderTabs();
+        HighlightLiveFilterPills();
+
+        if (filtered.Count > 0)
+            _agentRouter.MarkSessionsUiNotified(filtered.Select(s => s.SessionKey));
+
+        // Detail mode when user clicks Expand on an agent task card
+        if (_showAgentDetailView)
+        {
+            var selected = filtered.FirstOrDefault(s => s.SessionKey == _selectedAgentSessionKey)
+                           ?? activeWork.FirstOrDefault()
+                           ?? filtered.FirstOrDefault();
+            if (selected is not null)
+            {
+                _selectedAgentSessionKey = selected.SessionKey;
+                AgentEmptyState.Visibility = Visibility.Collapsed;
+                AgentLiveOverviewScroll.Visibility = Visibility.Collapsed;
+                AgentSessionDetail.Visibility = Visibility.Visible;
+                RenderSingleSessionDetail(selected);
+                return;
+            }
+            _showAgentDetailView = false;
+        }
+
+        AgentLiveOverviewScroll.Visibility = Visibility.Visible;
+        AgentSessionDetail.Visibility = Visibility.Collapsed;
+        AgentActionButtonsPanel.Children.Clear();
+        _liveElapsedLabels.Clear();
+        _liveRelativeEventLabels.Clear();
+
+        bool nothingInLive = activeWork.Count == 0 && downloads.Count == 0 && sysGroups.Count == 0 && recentPreview.Count == 0;
+        AgentEmptyState.Visibility = nothingInLive ? Visibility.Visible : Visibility.Collapsed;
+
+        // 1. ACTIVE WORK
+        PopulateActiveWorkCards(activeWork);
+
+        // 2. DOWNLOADS
+        PopulateDownloadsSection(downloads);
+
+        // 3. SYSTEM ACTIVITY
+        PopulateSystemActivitySection(sysGroups);
+
+        // 4. RECENT ACTIVITY
+        PopulateRecentActivityPreview(recentPreview);
+
+        // Secondary collapsed Applications & Diagnostics drawer (keeps process-only/disconnected out of Active Work)
+        PopulateRunningAppsDrawer(processOnlyApps, filtered.Where(s => s.State == AgentActivityState.Disconnected && s.EventCount == 0).ToList());
+
+        if (AgentHistoryTabContent.Visibility == Visibility.Visible)
+            RenderAgentHistoryList();
+        if (AgentAttentionTabContent.Visibility == Visibility.Visible)
+            RenderAgentAttentionQueue();
+        if (AgentProjectsTabContent.Visibility == Visibility.Visible)
+            RenderAgentProjectGroups();
+    }
+
+    private void HighlightAgentHeaderTabs()
+    {
+        (Button Btn, Grid Content)[] tabs =
+        {
+            (AgentTabLiveBtn, AgentLiveTabContent),
+            (AgentTabAttentionBtn, AgentAttentionTabContent),
+            (AgentTabProjectsBtn, AgentProjectsTabContent),
+            (AgentTabHistoryBtn, AgentHistoryTabContent)
+        };
+        foreach (var (btn, grid) in tabs)
+        {
+            bool active = grid.Visibility == Visibility.Visible;
+            btn.Background = (Brush)Application.Current.Resources[active ? "Brush.ElevatedCard" : "Brush.ControlFill"];
+            btn.Foreground = (Brush)Application.Current.Resources[active ? "Brush.TextPrimary" : "Brush.TextSecondary"];
+        }
+    }
+
+    private void HighlightLiveFilterPills()
+    {
+        (Button Btn, AgentKind? Kind)[] filters =
+        {
+            (LiveFilterAllBtn, null),
+            (LiveFilterCodexBtn, AgentKind.OpenAICodex),
+            (LiveFilterClaudeBtn, AgentKind.ClaudeCode),
+            (LiveFilterAgyBtn, AgentKind.Antigravity),
+            (LiveFilterChatGptBtn, AgentKind.ChatGPT)
+        };
+        foreach (var (btn, kind) in filters)
+        {
+            bool active = _liveAgentFilter == kind;
+            btn.Background = (Brush)Application.Current.Resources[active ? "Brush.ElevatedCard" : "Brush.ControlFill"];
+            btn.Foreground = (Brush)Application.Current.Resources[active ? "Brush.TextPrimary" : "Brush.TextSecondary"];
+        }
+    }
+
+    private static string FormatAgentStateBadge(AgentSession s) => s.State switch
+    {
+        AgentActivityState.Initialising or AgentActivityState.Working or AgentActivityState.ReadingFiles
+            or AgentActivityState.EditingFiles or AgentActivityState.RunningCommands or AgentActivityState.RunningTests
+            or AgentActivityState.Generating or AgentActivityState.Sending
+            => "WORKING",
+        AgentActivityState.Composing => "COMPOSING",
+        AgentActivityState.WaitingForApproval or AgentActivityState.WaitingForUserInput => "WAITING",
+        AgentActivityState.Completed => "COMPLETED",
+        AgentActivityState.Failed => "FAILED",
+        AgentActivityState.Cancelled => "CANCELLED",
+        AgentActivityState.Disconnected => "CLOSED",
+        AgentActivityState.Idle => s.IsStale ? "STALE" : "IDLE",
+        _ => "PRESENT"
+    };
+
+    public void SwitchToModule(string moduleId)
+    {
+        switch (moduleId.Trim().ToLowerInvariant())
+        {
+            case "weather":
+            case "daily-briefing":
+                DailyCompanionPanel.SelectTab("briefing");
+                SwitchToState(IslandState.DailyCompanion);
+                break;
+            case "tasks":
+                DailyCompanionPanel.SelectTab("tasks");
+                SwitchToState(IslandState.DailyCompanion);
+                break;
+            case "notes":
+                DailyCompanionPanel.SelectTab("notes");
+                SwitchToState(IslandState.DailyCompanion);
+                break;
+            case "clock":
+            case "reminders":
+                DailyCompanionPanel.SelectTab("clocks");
+                SwitchToState(IslandState.DailyCompanion);
+                break;
+            case "audio-control":
+                ControlCentrePanel.SelectTab("audio");
+                SwitchToState(IslandState.ControlCentre);
+                break;
+            case "network":
+                ControlCentrePanel.SelectTab("network");
+                SwitchToState(IslandState.ControlCentre);
+                break;
+            case "quick-controls":
+                ControlCentrePanel.SelectTab("shortcuts");
+                SwitchToState(IslandState.ControlCentre);
+                break;
+            case "mini-tools":
+                MiniToolsPanel.SelectTab("calc");
+                SwitchToState(IslandState.MiniTools);
+                break;
+            case "file-drop":
+                SwitchToState(IslandState.FileDrop);
+                break;
+            case "calendar":
+                SwitchToState(IslandState.Calendar);
+                break;
+            case "media":
+                SwitchToState(IslandState.Media);
+                break;
+            case "hardware":
+                SwitchToState(IslandState.SystemStatus);
+                break;
+            case "agents":
+            case "downloads":
+                SwitchToState(IslandState.AgentActivity);
+                break;
+            case "clipboard-studio":
+                IntelTabClipboardBtn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                SwitchToState(IslandState.Intelligence);
+                break;
+            case "recap-timeline":
+                IntelTabMemoryBtn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                SwitchToState(IslandState.Intelligence);
+                break;
+            default:
+                SwitchToState(IslandState.ExpandedHub);
+                break;
+        }
+    }
+
+    private void OnSwitchToCompanionClicked(object sender, RoutedEventArgs e) => _stateMachine.TransitionTo(IslandState.DailyCompanion);
+    private void OnSwitchToControlCentreClicked(object sender, RoutedEventArgs e) => _stateMachine.TransitionTo(IslandState.ControlCentre);
+    private void OnSwitchToMiniToolsClicked(object sender, RoutedEventArgs e) => _stateMachine.TransitionTo(IslandState.MiniTools);
+    private void OnSwitchToFileDropClicked(object sender, RoutedEventArgs e) => _stateMachine.TransitionTo(IslandState.FileDrop);
+
+    private void PopulateActiveWorkCards(List<AgentSession> items)
+    {
+        AgentActiveWorkPanel.Children.Clear();
+        if (items.Count == 0)
+        {
+            AgentActiveWorkHeader.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        AgentActiveWorkHeader.Visibility = Visibility.Visible;
+        foreach (var s in items)
+        {
+            var accentBrush = GetAgentStateBrush(s.State);
+            var card = new Border
+            {
+                Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
+                Background = (Brush)Application.Current.Resources["Brush.ElevatedCard"],
+                BorderBrush = s.NeedsAttention ? accentBrush : (Brush)Application.Current.Resources["Brush.GlassBorder"],
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(12, 9, 12, 9),
+                Margin = new Thickness(0, 0, 0, 6)
+            };
+
+            var stack = new StackPanel();
+
+            // Row 1: Uppercase provider label left + authoritative uppercase status right
+            var topGrid = new Grid { Margin = new Thickness(0, 0, 0, 3) };
+            var providerStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            providerStack.Children.Add(new System.Windows.Shapes.Ellipse
+            {
+                Width = 6,
+                Height = 6,
+                Fill = accentBrush,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 6, 0)
+            });
+            providerStack.Children.Add(new TextBlock
+            {
+                Text = GetShortProviderName(s.Agent).ToUpperInvariant(),
+                Style = (Style)Application.Current.Resources["Type.MicroSection"],
+                FontSize = 10,
+                Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"]
+            });
+            topGrid.Children.Add(providerStack);
+
+            topGrid.Children.Add(new TextBlock
+            {
+                Text = FormatAgentStateBadge(s),
+                FontSize = 10,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = accentBrush,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            stack.Children.Add(topGrid);
+
+            // Row 2: Task headline (never use raw project name as the task!)
+            string headline = !string.IsNullOrWhiteSpace(s.TaskTitle)
+                ? s.TaskTitle
+                : (!string.IsNullOrWhiteSpace(s.TaskDescription) && !s.TaskDescription.StartsWith("Working in ", StringComparison.OrdinalIgnoreCase)
+                    ? s.TaskDescription
+                    : $"{s.AgentDisplayName} task");
+            stack.Children.Add(new TextBlock
+            {
+                Text = headline,
+                Style = (Style)Application.Current.Resources["Type.Headline"],
+                FontSize = 13.5,
+                FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+
+            // Row 3: Real-time action ("Currently: ..." or test summary when completed)
+            string currentAction = !string.IsNullOrWhiteSpace(s.LastActionLabel)
+                ? s.LastActionLabel
+                : (!string.IsNullOrWhiteSpace(s.SummarizedActivity) ? s.SummarizedActivity : "Activity unavailable");
+            string actionLine = s.State switch
+            {
+                AgentActivityState.Completed => !string.IsNullOrWhiteSpace(s.TestOutcome)
+                    ? $"Tests: {s.TestOutcome}"
+                    : (!string.IsNullOrWhiteSpace(s.LastActionLabel) ? s.LastActionLabel : "Task completed"),
+                AgentActivityState.Failed => string.IsNullOrWhiteSpace(s.LastErrorMessage)
+                    ? "Execution failed"
+                    : $"Error: {AgentActivityAggregator.SanitizeText(s.LastErrorMessage, 54)}",
+                AgentActivityState.WaitingForApproval or AgentActivityState.WaitingForUserInput => currentAction,
+                _ => $"Currently: {currentAction}"
+            };
+            stack.Children.Add(new TextBlock
+            {
+                Text = actionLine,
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                FontSize = 11.5,
+                Foreground = s.NeedsAttention ? accentBrush : (Brush)Application.Current.Resources["Brush.TextSecondary"],
+                Margin = new Thickness(0, 2, 0, 1),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+
+            // Row 4: Separate project attribution
+            if (!string.IsNullOrWhiteSpace(s.ProjectName))
+            {
+                stack.Children.Add(new TextBlock
+                {
+                    Text = $"Project: {s.ProjectName}",
+                    Style = (Style)Application.Current.Resources["Type.Caption"],
+                    FontSize = 10.8,
+                    Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+                    Margin = new Thickness(0, 0, 0, 6),
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+            }
+
+            // Row 5: Safe Progress Bar (ProgressSnapshot guarantees Working NEVER renders 100%)
+            var prog = s.ProgressSnapshot;
+            stack.Children.Add(BuildProgressBarElement(prog.Percent, accentBrush, isActive: s.IsActivelyWorking));
+
+            // Row 6: Elapsed + Live Relative Last Event + Expand Details button
+            var footer = new Grid { Margin = new Thickness(0, 7, 0, 0) };
+            footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var metaLeft = new StackPanel();
+            string elapsedText = s.State == AgentActivityState.Completed
+                ? $"Completed: {(s.CompletedAtUtc ?? s.UpdatedUtc).LocalDateTime:HH:mm} · Elapsed: {s.FormattedElapsed}"
+                : (s.State == AgentActivityState.Failed
+                    ? $"Failed · Elapsed: {s.FormattedElapsed}"
+                    : (prog.EstimatedRemaining.HasValue
+                        ? $"Elapsed: {s.FormattedElapsed} · {prog.CompletionEstimateText}"
+                        : $"Elapsed: {s.FormattedElapsed}"));
+
+            var elapsedLbl = new TextBlock
+            {
+                Text = elapsedText,
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                FontSize = 11,
+                Foreground = (Brush)Application.Current.Resources["Brush.TextSecondary"],
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            _liveElapsedLabels.Add((s, elapsedLbl));
+            metaLeft.Children.Add(elapsedLbl);
+
+            bool isWaiting = s.State is AgentActivityState.WaitingForApproval or AgentActivityState.WaitingForUserInput;
+            var relLbl = new TextBlock
+            {
+                Text = isWaiting ? "Attention required." : $"Last event: {s.GetRelativeLastEventText(now)}",
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                FontSize = 10.8,
+                Foreground = isWaiting ? accentBrush : (Brush)Application.Current.Resources["Brush.TextMuted"],
+                Margin = new Thickness(0, 1, 0, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            _liveRelativeEventLabels.Add((s, relLbl));
+            metaLeft.Children.Add(relLbl);
+
+            Grid.SetColumn(metaLeft, 0);
+            footer.Children.Add(metaLeft);
+
+            var expandBtn = new Button
+            {
+                Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                Content = "Expand details",
+                Padding = new Thickness(10, 4, 10, 4),
+                Margin = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var sessionCopy = s;
+            expandBtn.Click += (_, _) =>
+            {
+                _selectedAgentSessionKey = sessionCopy.SessionKey;
+                _showAgentDetailView = true;
+                RenderAgentActivityView();
+            };
+            Grid.SetColumn(expandBtn, 1);
+            footer.Children.Add(expandBtn);
+
+            stack.Children.Add(footer);
+            card.Child = stack;
+            AgentActiveWorkPanel.Children.Add(card);
+        }
+    }
+
+    private void PopulateDownloadsSection(List<DownloadItem> downloads)
+    {
+        AgentDownloadsPanel.Children.Clear();
+        if (downloads.Count == 0)
+        {
+            AgentDownloadsHeader.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        AgentDownloadsHeader.Visibility = Visibility.Visible;
+        foreach (var dl in downloads)
+        {
+            var barColor = dl.Status switch
+            {
+                DownloadStatus.Completed => new SolidColorBrush(Color.FromRgb(102, 212, 132)),
+                DownloadStatus.Failed or DownloadStatus.Interrupted => new SolidColorBrush(Color.FromRgb(229, 115, 115)),
+                DownloadStatus.Cancelled => (Brush)Application.Current.Resources["Brush.TextMuted"],
+                _ => (Brush)Application.Current.Resources["Brush.AccentPrimary"]
+            };
+
+            var card = new Border
+            {
+                Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
+                Background = (Brush)Application.Current.Resources["Brush.ElevatedCard"],
+                CornerRadius = new CornerRadius(11),
+                Padding = new Thickness(12, 9, 12, 9),
+                Margin = new Thickness(0, 0, 0, 6)
+            };
+
+            var stack = new StackPanel();
+
+            var topGrid = new Grid { Margin = new Thickness(0, 0, 0, 5) };
+            topGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            topGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            topGrid.Children.Add(new TextBlock
+            {
+                Text = dl.FileName,
+                Style = (Style)Application.Current.Resources["Type.Body"],
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+
+            if (!string.IsNullOrWhiteSpace(dl.DestinationPath) &&
+                (File.Exists(dl.DestinationPath) || Directory.Exists(Path.GetDirectoryName(dl.DestinationPath))))
+            {
+                var dirPath = Path.GetDirectoryName(dl.DestinationPath) ?? string.Empty;
+                var openBtn = new Button
+                {
+                    Style = (Style)Application.Current.Resources["GhostIconButtonStyle"],
+                    Content = "Folder",
+                    Height = 20,
+                    Padding = new Thickness(7, 0, 7, 0),
+                    FontSize = 10.5,
+                    Margin = new Thickness(6, 0, 0, 0)
+                };
+                openBtn.Click += (_, _) => ExecuteAgentAction(new AgentAction(AgentActionKind.OpenProjectDirectory, "Folder", dirPath, true));
+                Grid.SetColumn(openBtn, 1);
+                topGrid.Children.Add(openBtn);
+            }
+            stack.Children.Add(topGrid);
+
+            stack.Children.Add(BuildProgressBarElement(dl.ProgressPercent, barColor, isActive: dl.IsActive));
+
+            var sizeRow = new Grid { Margin = new Thickness(0, 5, 0, 1) };
+            sizeRow.Children.Add(new TextBlock
+            {
+                Text = dl.FormattedSizeProgress,
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                FontSize = 11,
+                Foreground = (Brush)Application.Current.Resources["Brush.TextSecondary"]
+            });
+            string sourceInfo = string.IsNullOrWhiteSpace(dl.SafeDomain)
+                ? $"{dl.SourceApplication} · {dl.DestinationLabel}"
+                : $"{dl.SourceApplication} · {dl.SafeDomain}";
+            sizeRow.Children.Add(new TextBlock
+            {
+                Text = sourceInfo,
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                FontSize = 10.5,
+                Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+                HorizontalAlignment = HorizontalAlignment.Right
+            });
+            stack.Children.Add(sizeRow);
+
+            stack.Children.Add(new TextBlock
+            {
+                Text = dl.FormattedSpeedAndEta,
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                FontSize = 11,
+                Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+
+            card.Child = stack;
+            AgentDownloadsPanel.Children.Add(card);
+        }
+    }
+
+    private void PopulateSystemActivitySection(List<SystemActivityGroup> groups)
+    {
+        AgentSystemActivityPanel.Children.Clear();
+        if (groups.Count == 0)
+        {
+            AgentSystemActivityHeader.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        AgentSystemActivityHeader.Visibility = Visibility.Visible;
+        foreach (var grp in groups)
+        {
+            bool expanded = _expandedSystemGroups.Contains(grp.GroupKey);
+            var statusColor = grp.Status switch
+            {
+                DesktopActivityStatus.Completed => new SolidColorBrush(Color.FromRgb(102, 212, 132)),
+                DesktopActivityStatus.Failed => new SolidColorBrush(Color.FromRgb(229, 115, 115)),
+                _ => (Brush)Application.Current.Resources["Brush.AccentPrimary"]
+            };
+
+            var card = new Border
+            {
+                Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(11, 7, 11, 7),
+                Margin = new Thickness(0, 0, 0, 5),
+                Cursor = Cursors.Hand
+            };
+
+            var outer = new StackPanel();
+            var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var badgeText = new TextBlock
+            {
+                Text = grp.CategoryBadge,
+                Style = (Style)Application.Current.Resources["Type.MicroSection"],
+                FontSize = 9.5,
+                Foreground = statusColor,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(badgeText, 0);
+            row.Children.Add(badgeText);
+
+            var titleBlock = new TextBlock
+            {
+                Text = grp.Headline,
+                Style = (Style)Application.Current.Resources["Type.Body"],
+                FontSize = 12,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(titleBlock, 2);
+            row.Children.Add(titleBlock);
+
+            var timeOrCount = new TextBlock
+            {
+                Text = grp.OperationCount > 1 ? $"{grp.OperationCount} ops · {grp.LastUpdatedAtUtc.LocalDateTime:HH:mm}" : $"{grp.LastUpdatedAtUtc.LocalDateTime:HH:mm}",
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                FontSize = 10.5,
+                Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+                Margin = new Thickness(6, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(timeOrCount, 3);
+            row.Children.Add(timeOrCount);
+
+            outer.Children.Add(row);
+
+            if (grp.Status == DesktopActivityStatus.Running || grp.ProgressPercent.HasValue)
+            {
+                var progRow = BuildProgressBarElement(grp.ProgressPercent, statusColor, grp.Status == DesktopActivityStatus.Running);
+                if (progRow is FrameworkElement fe)
+                    fe.Margin = new Thickness(0, 5, 0, 2);
+                outer.Children.Add(progRow);
+
+                var actRow = new Grid { Margin = new Thickness(0, 2, 0, 0) };
+                string accLabel = grp.Accuracy switch
+                {
+                    TelemetryAccuracy.ExactTelemetry => "Exact telemetry",
+                    TelemetryAccuracy.EstimatedTelemetry => "Estimated",
+                    _ => "Indeterminate"
+                };
+                string srcText = string.IsNullOrWhiteSpace(grp.SourceApplication) ? accLabel : $"{grp.SourceApplication} · {accLabel}";
+                actRow.Children.Add(new TextBlock
+                {
+                    Text = srcText,
+                    Style = (Style)Application.Current.Resources["Type.Caption"],
+                    FontSize = 10.2,
+                    Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+
+                if (!string.IsNullOrWhiteSpace(grp.PrimaryActivityId))
+                {
+                    string actIdCopy = grp.PrimaryActivityId;
+                    var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+                    var pinBtn = new Button
+                    {
+                        Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                        Padding = new Thickness(7, 1.5, 7, 1.5),
+                        Margin = new Thickness(0, 0, 4, 0),
+                        Content = "Pin"
+                    };
+                    pinBtn.Click += (_, ev) =>
+                    {
+                        ev.Handled = true;
+                        _intelligence.UnifiedActivity.TogglePinActivity(actIdCopy);
+                        UpdateCompactDisplay();
+                    };
+                    var disBtn = new Button
+                    {
+                        Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                        Padding = new Thickness(7, 1.5, 7, 1.5),
+                        Content = "Dismiss"
+                    };
+                    disBtn.Click += (_, ev) =>
+                    {
+                        ev.Handled = true;
+                        _intelligence.UnifiedActivity.DismissActivity(actIdCopy);
+                        UpdateCompactDisplay();
+                    };
+                    btns.Children.Add(pinBtn);
+                    btns.Children.Add(disBtn);
+                    actRow.Children.Add(btns);
+                }
+                outer.Children.Add(actRow);
+            }
+
+            if (expanded && grp.Details.Count > 0)
+            {
+                var detailsStack = new StackPanel { Margin = new Thickness(0, 5, 0, 0) };
+                foreach (var d in grp.Details.Take(4))
+                {
+                    detailsStack.Children.Add(new TextBlock
+                    {
+                        Text = d,
+                        Style = (Style)Application.Current.Resources["Type.Caption"],
+                        FontSize = 10.8,
+                        Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    });
+                }
+                outer.Children.Add(detailsStack);
+            }
+
+            string keyCopy = grp.GroupKey;
+            card.MouseLeftButtonUp += (_, _) =>
+            {
+                if (!_expandedSystemGroups.Add(keyCopy))
+                    _expandedSystemGroups.Remove(keyCopy);
+                RenderAgentActivityView();
+            };
+
+            card.Child = outer;
+            AgentSystemActivityPanel.Children.Add(card);
+        }
+    }
+
+    private void PopulateRecentActivityPreview(List<RecentActivityEntry> recent)
+    {
+        AgentRecentActivityPanel.Children.Clear();
+        if (recent.Count == 0)
+        {
+            AgentRecentActivityHeaderGrid.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        AgentRecentActivityHeaderGrid.Visibility = Visibility.Visible;
+        foreach (var entry in recent)
+        {
+            var color = entry.IsFailure
+                ? new SolidColorBrush(Color.FromRgb(229, 115, 115))
+                : (entry.IsSuccess
+                    ? new SolidColorBrush(Color.FromRgb(102, 212, 132))
+                    : (Brush)Application.Current.Resources["Brush.TextSecondary"]);
+
+            var row = new Grid { Margin = new Thickness(2, 2, 2, 4) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(7) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            row.Children.Add(new System.Windows.Shapes.Ellipse
+            {
+                Width = 5,
+                Height = 5,
+                Fill = color,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+
+            var title = new TextBlock
+            {
+                Text = $"{entry.Title} · {entry.OutcomeSummary}",
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                FontSize = 11.2,
+                Foreground = (Brush)Application.Current.Resources["Brush.TextSecondary"],
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            Grid.SetColumn(title, 2);
+            row.Children.Add(title);
+
+            var time = new TextBlock
+            {
+                Text = entry.TimestampUtc.LocalDateTime.ToString("HH:mm"),
+                Style = (Style)Application.Current.Resources["Type.MicroSection"],
+                FontSize = 10,
+                Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+                Margin = new Thickness(8, 0, 0, 0)
+            };
+            Grid.SetColumn(time, 3);
+            row.Children.Add(time);
+
+            AgentRecentActivityPanel.Children.Add(row);
+        }
+    }
+
+    private void PopulateRunningAppsDrawer(List<AgentSession> runningApps, List<AgentSession> disconnectedEmpty)
+    {
+        int totalTracked = runningApps.Count + disconnectedEmpty.Count;
+        AgentAppsDrawerList.Children.Clear();
+
+        if (totalTracked == 0)
+        {
+            AgentAppsDrawerCard.Visibility = Visibility.Visible;
+            AgentAppsSummaryText.Text = "Applications · Standby";
+            AgentAppsDrawerList.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        AgentAppsDrawerCard.Visibility = Visibility.Visible;
+        string chevron = _runningAppsExpanded ? "▾" : "▸";
+        AgentAppsSummaryText.Text = runningApps.Count > 0
+            ? $"{chevron} Applications · {runningApps.Count} open (no active task telemetry)"
+            : $"{chevron} Applications · {disconnectedEmpty.Count} closed";
+
+        AgentAppsDrawerList.Visibility = _runningAppsExpanded ? Visibility.Visible : Visibility.Collapsed;
+        if (!_runningAppsExpanded)
+            return;
+
+        foreach (var app in runningApps.Concat(disconnectedEmpty.Take(3)))
+        {
+            var r = new Grid { Margin = new Thickness(0, 2, 0, 2) };
+            r.Children.Add(new TextBlock
+            {
+                Text = $"{app.AgentDisplayName} · {app.ProjectName} {(app.ProcessId.HasValue ? $"(PID {app.ProcessId})" : "")}",
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                FontSize = 11,
+                Foreground = (Brush)Application.Current.Resources["Brush.TextSecondary"],
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 0, 74, 0)
+            });
+            r.Children.Add(new TextBlock
+            {
+                Text = app.IsProcessAlive ? "Open · Process" : "Closed",
+                Style = (Style)Application.Current.Resources["Type.MicroSection"],
+                FontSize = 10,
+                Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+                HorizontalAlignment = HorizontalAlignment.Right
+            });
+            AgentAppsDrawerList.Children.Add(r);
+        }
+    }
+
+    private FrameworkElement BuildProgressBarElement(double? percent, Brush accentBrush, bool isActive)
+    {
+        var row = new Grid();
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var track = new Border
+        {
+            Height = 4,
+            CornerRadius = new CornerRadius(2),
+            Background = (Brush)Application.Current.Resources["Brush.ControlFill"],
+            VerticalAlignment = VerticalAlignment.Center,
+            ClipToBounds = true
+        };
+
+        if (percent.HasValue)
+        {
+            double clamped = Math.Clamp(percent.Value, 0.0, 100.0);
+            var barGrid = new Grid();
+            barGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(clamped, 2.0), GridUnitType.Star) });
+            barGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.001, 100.0 - clamped), GridUnitType.Star) });
+
+            var fill = new Border
+            {
+                CornerRadius = new CornerRadius(2),
+                Background = accentBrush
+            };
+            Grid.SetColumn(fill, 0);
+            barGrid.Children.Add(fill);
+            track.Child = barGrid;
+
+            Grid.SetColumn(track, 0);
+            row.Children.Add(track);
+
+            var pctText = new TextBlock
+            {
+                Text = $"{clamped:0}%",
+                FontSize = 10.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = accentBrush,
+                Margin = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(pctText, 1);
+            row.Children.Add(pctText);
+        }
+        else
+        {
+            var barGrid = new Grid();
+            var shimmer = new Border
+            {
+                Width = 96,
+                Height = 4,
+                CornerRadius = new CornerRadius(2),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Opacity = isActive ? 0.78 : 0.35,
+                Background = accentBrush
+            };
+
+            if (isActive && _settings.AnimationsEnabled && !_settings.ReducedMotion)
+            {
+                var tx = new TranslateTransform(-96, 0);
+                shimmer.RenderTransform = tx;
+                var anim = new System.Windows.Media.Animation.DoubleAnimation(-96, 420, TimeSpan.FromMilliseconds(1550))
+                {
+                    RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever,
+                    EasingFunction = new System.Windows.Media.Animation.SineEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseInOut }
+                };
+                tx.BeginAnimation(TranslateTransform.XProperty, anim);
+            }
+            else
+            {
+                shimmer.HorizontalAlignment = HorizontalAlignment.Stretch;
+                shimmer.Opacity = 0.25;
+            }
+
+            barGrid.Children.Add(shimmer);
+            track.Child = barGrid;
+            Grid.SetColumn(track, 0);
+            row.Children.Add(track);
+        }
+
+        return row;
+    }
+
+    private void RenderSingleSessionDetail(AgentSession selected)
+    {
+        var now = DateTimeOffset.UtcNow;
+        SelectedAgentIcon.Data = GetAgentGeometry(selected.Agent);
+        SelectedAgentIcon.Fill = GetAgentStateBrush(selected.State);
+        SelectedAgentTitleText.Text = !string.IsNullOrWhiteSpace(selected.TaskTitle)
+            ? selected.TaskTitle
+            : (!string.IsNullOrWhiteSpace(selected.TaskDescription) ? selected.TaskDescription : $"{selected.AgentDisplayName} task");
+
+        string pidSuffix = selected.ProcessId.HasValue ? $" · PID {selected.ProcessId}" : string.Empty;
+        string modelSuffix = string.IsNullOrWhiteSpace(selected.ModelName) ? string.Empty : $" · {selected.ModelName}";
+        SelectedAgentSessionMetaText.Text = $"{selected.AgentDisplayName} · {selected.ProjectName}{pidSuffix}{modelSuffix}";
+
+        SelectedAgentStatusText.Text = FormatAgentStateBadge(selected);
+        SelectedAgentStatusText.Foreground = GetAgentStateBrush(selected.State);
+        SelectedAgentElapsedText.Text = selected.FormattedElapsed;
+        SelectedAgentActivityText.Text = selected.DetectionMethod == AgentDetectionMethod.ProcessOnly
+            ? "Activity unavailable — application process detected; no hook telemetry received."
+            : (!string.IsNullOrWhiteSpace(selected.LastActionLabel)
+                ? $"Currently: {selected.LastActionLabel}"
+                : (!string.IsNullOrWhiteSpace(selected.SummarizedActivity) ? selected.SummarizedActivity : selected.CompactStatusText));
+
+        var prog = selected.ProgressSnapshot;
+        SelectedAgentMilestoneText.Text = $"Current milestone: {prog.CurrentMilestone}";
+        SelectedAgentPercentText.Text = prog.Percent.HasValue ? $"{prog.Percent.Value:0}%" : "Indeterminate";
+        SelectedAgentEtaText.Text = prog.CompletionEstimateText;
+        SelectedAgentProgressTrack.Children.Clear();
+        SelectedAgentProgressTrack.Children.Add(BuildProgressBarElement(prog.Percent, GetAgentStateBrush(selected.State), selected.IsActivelyWorking));
+
+        SelectedAgentFileText.Text = string.IsNullOrWhiteSpace(selected.ActiveFilePath)
+            ? (string.IsNullOrWhiteSpace(selected.WorkingDirectory) ? string.Empty : $"Project path: {selected.WorkingDirectory}")
+            : $"Active file: {selected.ActiveFilePath}";
+        SelectedAgentFileText.Visibility = string.IsNullOrWhiteSpace(SelectedAgentFileText.Text)
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+
+        if (!string.IsNullOrWhiteSpace(selected.LastCommand))
+        {
+            SelectedAgentCommandText.Text = $"Last command: {AntigravityAdapter.DescribeCommandAction(selected.LastCommand)}";
+            SelectedAgentCommandText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            SelectedAgentCommandText.Visibility = Visibility.Collapsed;
+        }
+
+        var startAnchor = selected.TaskStartedUtc != default ? selected.TaskStartedUtc : selected.StartedUtc;
+        SelectedAgentTimingsText.Text = $"Started: {startAnchor.LocalDateTime:HH:mm:ss} · Last event: {selected.GetRelativeLastEventText(now)} ({selected.UpdatedUtc.LocalDateTime:HH:mm:ss})";
+
+        if (selected.TestsExecuted.Count > 0 || !string.IsNullOrWhiteSpace(selected.TestOutcome))
+        {
+            string outcomePart = string.IsNullOrWhiteSpace(selected.TestOutcome) ? string.Empty : $" · {selected.TestOutcome}";
+            string runsPart = selected.TestsExecuted.Count > 0 ? string.Join(", ", selected.TestsExecuted.TakeLast(3)) : "Tests";
+            SelectedAgentTestsText.Text = $"Tests: {runsPart}{outcomePart}";
+            SelectedAgentTestsText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            SelectedAgentTestsText.Visibility = Visibility.Collapsed;
+        }
+
+        var metricParts = new List<string>();
+        if (selected.ReadFiles.Count > 0) metricParts.Add($"{selected.ReadFiles.Count} read");
+        if (selected.ChangedFiles.Count > 0) metricParts.Add($"{selected.ChangedFiles.Count} edited");
+        if (selected.RecentCommands.Count > 0) metricParts.Add($"{selected.RecentCommands.Count} cmds");
+        SelectedAgentChangedCountText.Text = metricParts.Count > 0
+            ? string.Join(" · ", metricParts)
+            : $"{selected.EventCount} events";
+
+        SelectedAgentRecentList.Children.Clear();
+
+        void AddDetailLine(string text, Brush? fg = null)
+        {
+            SelectedAgentRecentList.Children.Add(new TextBlock
+            {
+                Text = text,
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                FontSize = 11.2,
+                Foreground = fg ?? (Brush)Application.Current.Resources["Brush.TextSecondary"],
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 1, 0, 2)
+            });
+        }
+
+        if (prog.CompletedMilestones.Count > 0)
+            AddDetailLine("Completed milestones: " + string.Join(" · ", prog.CompletedMilestones), new SolidColorBrush(Color.FromRgb(102, 212, 132)));
+        if (prog.RemainingMilestones.Count > 0)
+            AddDetailLine("Remaining milestones: " + string.Join(" · ", prog.RemainingMilestones));
+        if (selected.ReadFiles.Count > 0)
+            AddDetailLine("Files read: " + string.Join(", ", selected.ReadFiles.Select(Path.GetFileName).TakeLast(6)));
+        if (selected.ChangedFiles.Count > 0)
+            AddDetailLine("Files modified: " + string.Join(", ", selected.ChangedFiles.Select(Path.GetFileName).TakeLast(6)));
+        if (selected.RecentCommands.Count > 0)
+            AddDetailLine("Commands executed: " + string.Join(" | ", selected.RecentCommands.TakeLast(4).Select(c => AntigravityAdapter.DescribeCommandAction(c))));
+        if (selected.TestsExecuted.Count > 0)
+            AddDetailLine("Tests executed: " + string.Join(" · ", selected.TestsExecuted.TakeLast(4)));
+
+        foreach (var rev in selected.RecentEvents.AsEnumerable().Reverse().Take(8))
+        {
+            SelectedAgentRecentList.Children.Add(new TextBlock
+            {
+                Text = $"{rev.TimestampUtc.LocalDateTime:HH:mm:ss}  {AgentActivityAggregator.NormalizeRawSummary(rev.TaskSummary)}",
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                FontSize = 11.0,
+                Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+                Margin = new Thickness(0, 1, 0, 1),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+        }
+
+        if (!string.IsNullOrWhiteSpace(selected.LastErrorMessage))
+        {
+            SelectedAgentNoticeText.Text = $"Error: {selected.LastErrorMessage}";
+            SelectedAgentNoticeText.Visibility = Visibility.Visible;
+        }
+        else if (selected.State == AgentActivityState.WaitingForApproval)
+        {
+            SelectedAgentNoticeText.Text = "Approval requested in agent terminal/app. Review before approving.";
+            SelectedAgentNoticeText.Visibility = Visibility.Visible;
+        }
+        else if (selected.State == AgentActivityState.WaitingForUserInput)
+        {
+            SelectedAgentNoticeText.Text = "Agent is waiting for your response.";
+            SelectedAgentNoticeText.Visibility = Visibility.Visible;
+        }
+        else if (selected.IsStale)
+        {
+            SelectedAgentNoticeText.Text = "Warning: No recent hook events received within timeout.";
+            SelectedAgentNoticeText.Visibility = Visibility.Visible;
+        }
+        else if (!string.IsNullOrWhiteSpace(selected.TestOutcome))
+        {
+            SelectedAgentNoticeText.Text = $"Tests: {selected.TestOutcome}";
+            SelectedAgentNoticeText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            SelectedAgentNoticeText.Visibility = Visibility.Collapsed;
+        }
+
+        AgentActionButtonsPanel.Children.Clear();
+        var actions = _agentRouter.GetActionsForSession(selected);
+        foreach (var act in actions)
+        {
+            if (!act.IsAvailable) continue;
+            var btn = new Button
+            {
+                Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                Content = act.Label,
+                Margin = new Thickness(0, 0, 6, 0),
+                Padding = new Thickness(11, 5, 11, 5)
+            };
+            btn.Click += (_, _) => ExecuteAgentAction(act);
+            AgentActionButtonsPanel.Children.Add(btn);
+        }
+    }
+
+    private void ExecuteAgentAction(AgentAction action)
+    {
+        try
+        {
+            switch (action.Kind)
+            {
+                case AgentActionKind.OpenProjectDirectory:
+                    if (Directory.Exists(action.Target))
+                        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{action.Target}\"") { UseShellExecute = true });
+                    break;
+                case AgentActionKind.OpenActiveFile:
+                    if (File.Exists(action.Target))
+                        Process.Start(new ProcessStartInfo(action.Target) { UseShellExecute = true });
+                    break;
+                case AgentActionKind.OpenTerminal:
+                    if (Directory.Exists(action.Target))
+                        Process.Start(new ProcessStartInfo("cmd.exe", $"/K cd /d \"{action.Target}\"") { UseShellExecute = true });
+                    break;
+                case AgentActionKind.OpenAgentApp:
+                    if (!string.IsNullOrWhiteSpace(action.Target))
+                        Process.Start(new ProcessStartInfo(action.Target) { UseShellExecute = true });
+                    break;
+                case AgentActionKind.CopySessionInfo:
+                case AgentActionKind.CopyErrorMessage:
+                    if (!string.IsNullOrWhiteSpace(action.Target))
+                        Clipboard.SetText(action.Target);
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"Agent action '{action.Label}' failed: {ex.Message}");
+        }
+    }
+
+    private void RenderAgentHistoryList()
+    {
+        AgentCountBadgeText.Text = _agentRouter.GetOverviewCounts().HeaderText;
+        HighlightAgentHeaderTabs();
+        HighlightHistoryFilterPills();
+
+        var unfilteredAll = _intelligence.GetRecentActivity(new RecentActivityFilter(), maxCount: 80);
+        HistoryProjectChipsPanel.Children.Clear();
+        var projects = unfilteredAll
+            .Select(e => e.ProjectName)
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(7)
+            .ToList();
+
+        if (projects.Count > 1)
+        {
+            void AddProjChip(string label, string? value)
+            {
+                bool active = string.Equals(_historyProjectFilter, value, StringComparison.OrdinalIgnoreCase)
+                              || (value is null && string.IsNullOrEmpty(_historyProjectFilter));
+                var b = new Button
+                {
+                    Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                    Padding = new Thickness(9, 2.5, 9, 2.5),
+                    Margin = new Thickness(0, 0, 4, 4),
+                    Content = label
+                };
+                if (active)
+                {
+                    b.Background = (Brush)Application.Current.Resources["Brush.ElevatedCard"];
+                    b.Foreground = (Brush)Application.Current.Resources["Brush.TextPrimary"];
+                }
+                b.Click += (_, _) =>
+                {
+                    _historyProjectFilter = value;
+                    RenderAgentHistoryList();
+                };
+                HistoryProjectChipsPanel.Children.Add(b);
+            }
+
+            AddProjChip("All Projects", null);
+            foreach (var p in projects)
+                AddProjChip(p, p);
+        }
+
+        AgentHistoryListPanel.Children.Clear();
+        var entries = _intelligence.GetRecentActivity(
+            new RecentActivityFilter(_historyAgentFilter, _historyProjectFilter, _historyCategoryFilter, _historyTimeFilter),
+            maxCount: 35);
+
+        if (entries.Count == 0)
+        {
+            AgentHistoryListPanel.Children.Add(new TextBlock
+            {
+                Text = "No recent completions, builds, tests, or downloads for this filter.",
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Margin = new Thickness(4, 24, 4, 0),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Center
+            });
+            return;
+        }
+
+        foreach (var entry in entries)
+        {
+            bool expanded = _expandedHistoryEntries.Contains(entry.EntryId);
+            var statusBrush = entry.IsFailure
+                ? new SolidColorBrush(Color.FromRgb(229, 115, 115))
+                : (entry.IsSuccess
+                    ? new SolidColorBrush(Color.FromRgb(102, 212, 132))
+                    : (Brush)Application.Current.Resources["Brush.TextSecondary"]);
+
+            var card = new Border
+            {
+                Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
+                CornerRadius = new CornerRadius(11),
+                Padding = new Thickness(12, 8, 12, 8),
+                Margin = new Thickness(0, 0, 0, 6),
+                Cursor = Cursors.Hand
+            };
+
+            var stack = new StackPanel();
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var left = new StackPanel();
+            left.Children.Add(new TextBlock
+            {
+                Text = entry.Title,
+                Style = (Style)Application.Current.Resources["Type.Body"],
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+
+            string durPart = entry.Duration > TimeSpan.FromSeconds(1) ? $" · {MetricsFormatter.FormatTimeSpan(entry.Duration)}" : string.Empty;
+            left.Children.Add(new TextBlock
+            {
+                Text = $"{entry.CategoryLabel} · {entry.OutcomeSummary}{durPart}",
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                FontSize = 11.2,
+                Foreground = statusBrush,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            Grid.SetColumn(left, 0);
+            grid.Children.Add(left);
+
+            var rightStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+            rightStack.Children.Add(new TextBlock
+            {
+                Text = entry.TimestampUtc.LocalDateTime.ToString("MMM d, HH:mm"),
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                FontSize = 10.5,
+                Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            if (!string.IsNullOrWhiteSpace(entry.TargetPath) && Directory.Exists(entry.TargetPath))
+            {
+                var openBtn = new Button
+                {
+                    Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                    Padding = new Thickness(8, 3, 8, 3),
+                    Content = "Open",
+                    Margin = new Thickness(6, 0, 0, 0)
+                };
+                string pathCopy = entry.TargetPath;
+                openBtn.Click += (_, _) => ExecuteAgentAction(new AgentAction(AgentActionKind.OpenProjectDirectory, "Open", pathCopy, true));
+                rightStack.Children.Add(openBtn);
+            }
+            Grid.SetColumn(rightStack, 1);
+            grid.Children.Add(rightStack);
+            stack.Children.Add(grid);
+
+            if (expanded && entry.OriginalEventSequence.Count > 0)
+            {
+                var seqStack = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+                foreach (var note in entry.OriginalEventSequence.Take(8))
+                {
+                    seqStack.Children.Add(new TextBlock
+                    {
+                        Text = note,
+                        Style = (Style)Application.Current.Resources["Type.Caption"],
+                        FontSize = 10.8,
+                        Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    });
+                }
+                stack.Children.Add(seqStack);
+            }
+
+            string idCopy = entry.EntryId;
+            card.MouseLeftButtonUp += (_, _) =>
+            {
+                if (!_expandedHistoryEntries.Add(idCopy))
+                    _expandedHistoryEntries.Remove(idCopy);
+                RenderAgentHistoryList();
+            };
+
+            card.Child = stack;
+            AgentHistoryListPanel.Children.Add(card);
+        }
+    }
+
+    private void HighlightHistoryFilterPills()
+    {
+        (Button Btn, AgentKind? Kind)[] agentBtns =
+        {
+            (HistFilterAllBtn, null),
+            (HistFilterCodexBtn, AgentKind.OpenAICodex),
+            (HistFilterClaudeBtn, AgentKind.ClaudeCode),
+            (HistFilterAgyBtn, AgentKind.Antigravity),
+            (HistFilterChatGptBtn, AgentKind.ChatGPT)
+        };
+        foreach (var (b, k) in agentBtns)
+        {
+            bool active = _historyAgentFilter == k;
+            b.Background = (Brush)Application.Current.Resources[active ? "Brush.ElevatedCard" : "Brush.ControlFill"];
+            b.Foreground = (Brush)Application.Current.Resources[active ? "Brush.TextPrimary" : "Brush.TextSecondary"];
+        }
+
+        (Button Btn, RecentActivityCategory Cat)[] catBtns =
+        {
+            (HistCatAllBtn, RecentActivityCategory.All),
+            (HistCatAgentBtn, RecentActivityCategory.AgentTasks),
+            (HistCatBuildBtn, RecentActivityCategory.BuildsAndTests),
+            (HistCatDownloadBtn, RecentActivityCategory.Downloads),
+            (HistCatSystemBtn, RecentActivityCategory.GitAndSystem)
+        };
+        foreach (var (b, c) in catBtns)
+        {
+            bool active = _historyCategoryFilter == c;
+            b.Background = (Brush)Application.Current.Resources[active ? "Brush.ElevatedCard" : "Brush.ControlFill"];
+            b.Foreground = (Brush)Application.Current.Resources[active ? "Brush.TextPrimary" : "Brush.TextSecondary"];
+        }
+
+        (Button Btn, RecentActivityTimePeriod Period)[] timeBtns =
+        {
+            (HistTimeAllBtn, RecentActivityTimePeriod.AllTime),
+            (HistTimeTodayBtn, RecentActivityTimePeriod.Today),
+            (HistTime24hBtn, RecentActivityTimePeriod.Last24Hours)
+        };
+        foreach (var (b, p) in timeBtns)
+        {
+            bool active = _historyTimeFilter == p;
+            b.Background = (Brush)Application.Current.Resources[active ? "Brush.ElevatedCard" : "Brush.ControlFill"];
+            b.Foreground = (Brush)Application.Current.Resources[active ? "Brush.TextPrimary" : "Brush.TextSecondary"];
+        }
+    }
+
+    private void SetAgentTabVisibility(FrameworkElement visibleTab)
+    {
+        AgentLiveTabContent.Visibility = ReferenceEquals(visibleTab, AgentLiveTabContent) ? Visibility.Visible : Visibility.Collapsed;
+        AgentHistoryTabContent.Visibility = ReferenceEquals(visibleTab, AgentHistoryTabContent) ? Visibility.Visible : Visibility.Collapsed;
+        AgentAttentionTabContent.Visibility = ReferenceEquals(visibleTab, AgentAttentionTabContent) ? Visibility.Visible : Visibility.Collapsed;
+        AgentProjectsTabContent.Visibility = ReferenceEquals(visibleTab, AgentProjectsTabContent) ? Visibility.Visible : Visibility.Collapsed;
+        HighlightAgentHeaderTabs();
+    }
+
+    private void OnAgentTabLiveClicked(object sender, RoutedEventArgs e)
+    {
+        SetAgentTabVisibility(AgentLiveTabContent);
+        RenderAgentActivityView();
+    }
+
+    private void OnAgentTabAttentionClicked(object sender, RoutedEventArgs e)
+    {
+        SetAgentTabVisibility(AgentAttentionTabContent);
+        RenderAgentAttentionQueue();
+    }
+
+    private void OnAgentTabProjectsClicked(object sender, RoutedEventArgs e)
+    {
+        SetAgentTabVisibility(AgentProjectsTabContent);
+        RenderAgentProjectGroups();
+    }
+
+    private void OnAgentTabHistoryClicked(object sender, RoutedEventArgs e)
+    {
+        SetAgentTabVisibility(AgentHistoryTabContent);
+        RenderAgentHistoryList();
+    }
+
+    private void RenderAgentAttentionQueue()
+    {
+        AgentCountBadgeText.Text = _agentRouter.GetOverviewCounts().HeaderText;
+        HighlightAgentHeaderTabs();
+        var collisions = _intelligence.RefreshCollisions();
+        if (collisions.Count > 0)
+        {
+            AgentCollisionBannerText.Text = $"Collision Alert: {collisions[0].EvidenceSummary}";
+            AgentCollisionBanner.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            AgentCollisionBanner.Visibility = Visibility.Collapsed;
+        }
+
+        AgentAttentionListPanel.Children.Clear();
+        var items = _agentRouter.GetAttentionQueue();
+        if (items.Count == 0)
+        {
+            AgentAttentionListPanel.Children.Add(new TextBlock
+            {
+                Text = collisions.Count == 0
+                    ? "Attention Queue is clear — no pending approvals or errors."
+                    : "0 pending approvals or errors — review active file overlap above.",
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Margin = new Thickness(4, 24, 4, 0),
+                HorizontalAlignment = HorizontalAlignment.Center
+            });
+            return;
+        }
+
+        foreach (var item in items.Take(12))
+        {
+            var card = new Border
+            {
+                Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(12, 8, 12, 8),
+                Margin = new Thickness(0, 0, 0, 6)
+            };
+
+            var stack = new StackPanel();
+            stack.Children.Add(new TextBlock
+            {
+                Text = $"[{item.Category}] {item.Title}",
+                Style = (Style)Application.Current.Resources["Type.Body"],
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            if (!string.IsNullOrWhiteSpace(item.Detail))
+            {
+                stack.Children.Add(new TextBlock
+                {
+                    Text = item.Detail,
+                    Style = (Style)Application.Current.Resources["Type.Caption"],
+                    FontSize = 11.5,
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+            }
+            card.Child = stack;
+            AgentAttentionListPanel.Children.Add(card);
+        }
+    }
+
+    private void RenderAgentProjectGroups()
+    {
+        AgentCountBadgeText.Text = _agentRouter.GetOverviewCounts().HeaderText;
+        HighlightAgentHeaderTabs();
+        var collisions = _intelligence.RefreshCollisions();
+        var groups = _agentRouter.GetProjectGroups(collisions);
+        AgentProjectsListPanel.Children.Clear();
+
+        if (groups.Count == 0)
+        {
+            AgentProjectsListPanel.Children.Add(new TextBlock
+            {
+                Text = "No active or recent agent project workspaces.",
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Margin = new Thickness(4, 24, 4, 0),
+                HorizontalAlignment = HorizontalAlignment.Center
+            });
+            return;
+        }
+
+        foreach (var grp in groups)
+        {
+            var card = new Border
+            {
+                Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(12, 9, 12, 9),
+                Margin = new Thickness(0, 0, 0, 6)
+            };
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var stack = new StackPanel();
+            string badge = grp.HasCollisionWarning ? " · ⚠ File Overlap" : string.Empty;
+            stack.Children.Add(new TextBlock
+            {
+                Text = $"{grp.ProjectName}{badge}",
+                Style = (Style)Application.Current.Resources["Type.Body"],
+                FontSize = 13,
+                FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            stack.Children.Add(new TextBlock
+            {
+                Text = grp.SummaryLine + (grp.ActiveFiles.Count > 0 ? $" · {Path.GetFileName(grp.ActiveFiles[0])}" : ""),
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                FontSize = 11.5,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            Grid.SetColumn(stack, 0);
+            grid.Children.Add(stack);
+
+            if (!string.IsNullOrWhiteSpace(grp.ProjectDirectory) && Directory.Exists(grp.ProjectDirectory))
+            {
+                var openBtn = new Button
+                {
+                    Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                    Content = "Folder",
+                    Padding = new Thickness(9, 4, 9, 4),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                string dirCopy = grp.ProjectDirectory;
+                openBtn.Click += (_, _) => ExecuteAgentAction(new AgentAction(AgentActionKind.OpenProjectDirectory, "Open", dirCopy, true));
+                Grid.SetColumn(openBtn, 1);
+                grid.Children.Add(openBtn);
+            }
+
+            card.Child = grid;
+            AgentProjectsListPanel.Children.Add(card);
+        }
+    }
+
+    internal void RenderIntelligenceView()
+    {
+        if (IntelRadarTabContent.Visibility == Visibility.Visible)
+            RenderIntelligenceRadarTab();
+        else if (IntelMemoryTabContent.Visibility == Visibility.Visible)
+            RenderIntelligenceMemoryTab();
+        else
+            RenderIntelligenceClipboardTab();
+    }
+
+    private void OnIntelTabRadarClicked(object sender, RoutedEventArgs e)
+    {
+        IntelRadarTabContent.Visibility = Visibility.Visible;
+        IntelMemoryTabContent.Visibility = Visibility.Collapsed;
+        IntelClipboardTabContent.Visibility = Visibility.Collapsed;
+        RenderIntelligenceRadarTab();
+    }
+
+    private void OnIntelTabMemoryClicked(object sender, RoutedEventArgs e)
+    {
+        IntelRadarTabContent.Visibility = Visibility.Collapsed;
+        IntelMemoryTabContent.Visibility = Visibility.Visible;
+        IntelClipboardTabContent.Visibility = Visibility.Collapsed;
+        RenderIntelligenceMemoryTab();
+    }
+
+    private void OnIntelTabClipboardClicked(object sender, RoutedEventArgs e)
+    {
+        IntelRadarTabContent.Visibility = Visibility.Collapsed;
+        IntelMemoryTabContent.Visibility = Visibility.Collapsed;
+        IntelClipboardTabContent.Visibility = Visibility.Visible;
+        RenderIntelligenceClipboardTab();
+    }
+
+    private void OnIntelScanProcessesClicked(object sender, RoutedEventArgs e)
+    {
+        _intelligence.Radar.SampleActiveBuildAndToolProcesses();
+        RenderIntelligenceRadarTab();
+    }
+
+    private void OnIntelMemorySearchChanged(object sender, TextChangedEventArgs e)
+        => RenderIntelligenceMemoryTab();
+
+    private void OnIntelClearMemoryClicked(object sender, RoutedEventArgs e)
+    {
+        _intelligence.Memory.Clear();
+        RenderIntelligenceMemoryTab();
+    }
+
+    private void OnIntelClipboardPauseClicked(object sender, RoutedEventArgs e)
+    {
+        _intelligence.Clipboard.IsPaused = !_intelligence.Clipboard.IsPaused;
+        RenderIntelligenceClipboardTab();
+    }
+
+    private void OnIntelClipboardClearClicked(object sender, RoutedEventArgs e)
+    {
+        _intelligence.Clipboard.ClearHistory();
+        RenderIntelligenceClipboardTab();
+    }
+
+    private void RenderIntelligenceRadarTab()
+    {
+        var ctx = RefreshAdaptiveContext();
+        IntelContextSummaryText.Text = $"Context: {ctx.ModeLabel} · {ctx.Reason}";
+
+        IntelRadarListPanel.Children.Clear();
+        var items = _intelligence.Radar.GetRecentActivities(20);
+        if (items.Count == 0)
+        {
+            IntelRadarListPanel.Children.Add(new TextBlock
+            {
+                Text = "No recent builds, git pushes, tests, or Downloads activity captured yet.",
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Margin = new Thickness(4, 24, 4, 0),
+                HorizontalAlignment = HorizontalAlignment.Center
+            });
+            return;
+        }
+
+        foreach (var act in items)
+        {
+            var card = new Border
+            {
+                Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(12, 8, 12, 8),
+                Margin = new Thickness(0, 0, 0, 6)
+            };
+
+            var stack = new StackPanel();
+            stack.Children.Add(new TextBlock
+            {
+                Text = $"{act.DisplayBadge} · {act.Title}",
+                Style = (Style)Application.Current.Resources["Type.Body"],
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            stack.Children.Add(new TextBlock
+            {
+                Text = $"{act.LastUpdatedAtUtc.LocalDateTime:HH:mm:ss} · {act.Subtitle}",
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                FontSize = 11.5,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            card.Child = stack;
+            IntelRadarListPanel.Children.Add(card);
+        }
+    }
+
+    private void RenderIntelligenceMemoryTab()
+    {
+        IntelMemoryListPanel.Children.Clear();
+        var term = IntelMemorySearchBox.Text;
+        var entries = _intelligence.Memory.Query(searchText: term, limit: 25);
+
+        if (entries.Count == 0)
+        {
+            IntelMemoryListPanel.Children.Add(new TextBlock
+            {
+                Text = string.IsNullOrWhiteSpace(term)
+                    ? "Desktop Memory is empty — builds, git events & downloads are indexed locally."
+                    : $"No Desktop Memory results matching \"{term}\".",
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Margin = new Thickness(4, 24, 4, 0),
+                HorizontalAlignment = HorizontalAlignment.Center
+            });
+            return;
+        }
+
+        foreach (var m in entries)
+        {
+            var card = new Border
+            {
+                Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(12, 8, 12, 8),
+                Margin = new Thickness(0, 0, 0, 6)
+            };
+            var stack = new StackPanel();
+            stack.Children.Add(new TextBlock
+            {
+                Text = m.Title,
+                Style = (Style)Application.Current.Resources["Type.Body"],
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            stack.Children.Add(new TextBlock
+            {
+                Text = $"{m.TimestampUtc.LocalDateTime:MMM d HH:mm} · {m.Category} · {m.Summary}",
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                FontSize = 11.5,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            card.Child = stack;
+            IntelMemoryListPanel.Children.Add(card);
+        }
+    }
+
+    private void RenderIntelligenceClipboardTab()
+    {
+        if (!_settings.ClipboardMonitoringEnabled)
+        {
+            IntelClipboardStatusText.Text = "Opt-in OFF (enable Smart Clipboard in Settings -> Integrations)";
+            IntelClipboardPauseBtn.IsEnabled = false;
+        }
+        else
+        {
+            IntelClipboardPauseBtn.IsEnabled = true;
+            IntelClipboardPauseBtn.Content = _intelligence.Clipboard.IsPaused ? "Resume" : "Pause";
+            IntelClipboardStatusText.Text = _intelligence.Clipboard.IsPaused
+                ? "Clipboard listener paused"
+                : "Local-only buffer active (tokens redacted)";
+        }
+
+        IntelClipboardListPanel.Children.Clear();
+        var clips = _intelligence.Clipboard.GetRecentEntries(10);
+        if (clips.Count == 0)
+        {
+            IntelClipboardListPanel.Children.Add(new TextBlock
+            {
+                Text = _settings.ClipboardMonitoringEnabled
+                    ? "Copy code, URLs, JSON, tables, or errors to preview locally."
+                    : "Smart Clipboard is disabled by default for privacy.",
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Margin = new Thickness(4, 24, 4, 0),
+                HorizontalAlignment = HorizontalAlignment.Center
+            });
+            return;
+        }
+
+        foreach (var c in clips)
+        {
+            var card = new Border
+            {
+                Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(12, 8, 12, 8),
+                Margin = new Thickness(0, 0, 0, 6)
+            };
+            var stack = new StackPanel();
+            stack.Children.Add(new TextBlock
+            {
+                Text = $"[{c.DetectedLanguageOrFormat}] {c.Title}",
+                Style = (Style)Application.Current.Resources["Type.Body"],
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            stack.Children.Add(new TextBlock
+            {
+                Text = c.PreviewText,
+                Style = (Style)Application.Current.Resources["Type.Caption"],
+                FontSize = 11.5,
+                MaxHeight = 36,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            card.Child = stack;
+            IntelClipboardListPanel.Children.Add(card);
+        }
+    }
+
+    private void OnHistFilterAllClicked(object sender, RoutedEventArgs e) { _historyAgentFilter = null; RenderAgentHistoryList(); }
+    private void OnHistFilterClaudeClicked(object sender, RoutedEventArgs e) { _historyAgentFilter = AgentKind.ClaudeCode; RenderAgentHistoryList(); }
+    private void OnHistFilterCodexClicked(object sender, RoutedEventArgs e) { _historyAgentFilter = AgentKind.OpenAICodex; RenderAgentHistoryList(); }
+    private void OnHistFilterAgyClicked(object sender, RoutedEventArgs e) { _historyAgentFilter = AgentKind.Antigravity; RenderAgentHistoryList(); }
+    private void OnHistFilterChatGptClicked(object sender, RoutedEventArgs e) { _historyAgentFilter = AgentKind.ChatGPT; RenderAgentHistoryList(); }
+
+    private void OnHistCatAllClicked(object sender, RoutedEventArgs e) { _historyCategoryFilter = RecentActivityCategory.All; RenderAgentHistoryList(); }
+    private void OnHistCatAgentClicked(object sender, RoutedEventArgs e) { _historyCategoryFilter = RecentActivityCategory.AgentTasks; RenderAgentHistoryList(); }
+    private void OnHistCatBuildClicked(object sender, RoutedEventArgs e) { _historyCategoryFilter = RecentActivityCategory.BuildsAndTests; RenderAgentHistoryList(); }
+    private void OnHistCatDownloadClicked(object sender, RoutedEventArgs e) { _historyCategoryFilter = RecentActivityCategory.Downloads; RenderAgentHistoryList(); }
+    private void OnHistCatSystemClicked(object sender, RoutedEventArgs e) { _historyCategoryFilter = RecentActivityCategory.GitAndSystem; RenderAgentHistoryList(); }
+
+    private void OnHistTimeAllClicked(object sender, RoutedEventArgs e) { _historyTimeFilter = RecentActivityTimePeriod.AllTime; RenderAgentHistoryList(); }
+    private void OnHistTimeTodayClicked(object sender, RoutedEventArgs e) { _historyTimeFilter = RecentActivityTimePeriod.Today; RenderAgentHistoryList(); }
+    private void OnHistTime24hClicked(object sender, RoutedEventArgs e) { _historyTimeFilter = RecentActivityTimePeriod.Last24Hours; RenderAgentHistoryList(); }
+
+    private void OnHistClearClicked(object sender, RoutedEventArgs e)
+    {
+        _agentHistoryService.ClearHistory();
+        _intelligence.Downloads.ClearHistory();
+        RenderAgentHistoryList();
+        RenderAgentActivityView();
+    }
+
+    private static string GetShortProviderName(AgentKind kind) => kind switch
+    {
+        AgentKind.OpenAICodex => "Codex",
+        AgentKind.ClaudeCode => "Claude",
+        AgentKind.Antigravity => "Antigravity",
+        AgentKind.ChatGPT => "ChatGPT",
+        _ => "Agent"
+    };
+
+    private static string GetAgentDisplayName(AgentKind kind) => kind switch
+    {
+        AgentKind.OpenAICodex => "OpenAI Codex",
+        AgentKind.ClaudeCode => "Claude Code",
+        AgentKind.Antigravity => "Google Antigravity",
+        AgentKind.ChatGPT => "ChatGPT",
+        _ => "Coding Agent"
+    };
+
+    private static Geometry GetAgentGeometry(AgentKind kind)
+    {
+        return Geometry.Parse(kind switch
+        {
+            AgentKind.OpenAICodex => "M12,2L20.5,7V17L12,22L3.5,17V7L12,2M12,6.2L7.2,9V15L12,17.8L16.8,15V9L12,6.2Z",
+            AgentKind.Antigravity => "M12,2L21,19L15.8,19L12,11.4L8.2,19L3,19L12,2Z",
+            AgentKind.ChatGPT => "M12,3A9,9 0 0,1 21,12A9,9 0 0,1 12,21A9,9 0 0,1 3,12A9,9 0 0,1 12,3M12,7A5,5 0 0,0 7,12A5,5 0 0,0 12,17A5,5 0 0,0 17,12A5,5 0 0,0 12,7Z",
+            _ => "M12,2L14.5,9.5L22,12L14.5,14.5L12,22L9.5,14.5L2,12L9.5,9.5L12,2Z"
+        });
+    }
+
+    private static Brush GetAgentStateBrush(AgentActivityState state)
+    {
+        return state switch
+        {
+            AgentActivityState.WaitingForApproval or AgentActivityState.WaitingForUserInput
+                => new SolidColorBrush(Color.FromRgb(232, 184, 109)),
+            AgentActivityState.Failed
+                => new SolidColorBrush(Color.FromRgb(229, 115, 115)),
+            AgentActivityState.Completed
+                => new SolidColorBrush(Color.FromRgb(111, 207, 133)),
+            AgentActivityState.Discovered
+                => (Brush)Application.Current.Resources["Brush.AccentSecondary"],
+            AgentActivityState.Unknown or AgentActivityState.Disconnected or AgentActivityState.Idle
+                => (Brush)Application.Current.Resources["Brush.TextMuted"],
+            _ => (Brush)Application.Current.Resources["Brush.AccentPrimary"]
+        };
+    }
+
+    private static string FormatAgentStateLabel(AgentActivityState state) => state switch
+    {
+        AgentActivityState.Initialising => "Idle",
+        AgentActivityState.ReadingFiles => "Working",
+        AgentActivityState.EditingFiles => "Editing files",
+        AgentActivityState.RunningCommands => "Executing command",
+        AgentActivityState.RunningTests => "Running tests",
+        AgentActivityState.WaitingForApproval => "Waiting for approval",
+        AgentActivityState.WaitingForUserInput => "Waiting for input",
+        AgentActivityState.Completed => "Completed",
+        AgentActivityState.Failed => "Failed",
+        AgentActivityState.Cancelled => "Cancelled",
+        AgentActivityState.Disconnected => "Disconnected",
+        AgentActivityState.Discovered => "Running · Activity unavailable",
+        AgentActivityState.Idle => "Idle",
+        AgentActivityState.Unknown => "Activity unknown",
+        _ => "Working"
+    };
+
+    private static string ShortSessionId(string id)
+        => string.IsNullOrWhiteSpace(id) ? "default" : (id.Length > 8 ? id[..8] : id);
+
+    #endregion
+
+    #region Notifications
+
+    private void OnActiveNotificationChanged(IslandNotification? notification)
+    {
+        if (notification is null)
+        {
+            _notificationTimer.Stop();
+            _stateMachine.RestoreFromNotification();
+            return;
+        }
+
+        if (!_settings.NotificationsEnabled || (_isFullscreenBlocked && notification.Priority < NotificationPriority.High))
+        {
+            _notificationService.ClearAll();
+            return;
+        }
+
+        NotifTitleText.Text = notification.Title;
+        NotifSubtitleText.Text = string.IsNullOrWhiteSpace(notification.Subtitle)
+            ? notification.SourceApp
+            : notification.Subtitle;
+
+        if (notification.ThumbnailBytes is { Length: > 0 })
+        {
+            try
+            {
+                using var ms = new MemoryStream(notification.ThumbnailBytes);
+                var bmp = new BitmapImage();
+                bmp.BeginInit();
+                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                bmp.DecodePixelWidth = 96;
+                bmp.StreamSource = ms;
+                bmp.EndInit();
+                bmp.Freeze();
+                NotifThumbImage.Source = bmp;
+                NotifThumbImage.Visibility = Visibility.Visible;
+                NotifGlyphPath.Visibility = Visibility.Collapsed;
+            }
+            catch
+            {
+                ShowNotificationIconGlyph(notification.Kind);
+            }
+        }
+        else
+        {
+            ShowNotificationIconGlyph(notification.Kind);
+        }
+
+        _stateMachine.TransitionTo(IslandState.Notification);
+
+        _notificationTimer.Stop();
+        _notificationTimer.Interval = notification.Duration > TimeSpan.FromSeconds(1)
+            ? notification.Duration
+            : TimeSpan.FromSeconds(_settings.NotificationDurationSeconds);
+        _notificationTimer.Start();
+    }
+
+    private void ShowNotificationIconGlyph(NotificationKind kind)
+    {
+        NotifThumbImage.Visibility = Visibility.Collapsed;
+        NotifThumbImage.Source = null;
+        NotifGlyphPath.Visibility = Visibility.Visible;
+
+        NotifGlyphPath.Data = Geometry.Parse(kind switch
+        {
+            NotificationKind.Media => "M12,3V13.55A4,4 0 1,0 14,17V7H18V3H12Z",
+            NotificationKind.Battery => "M16,20H8V6H16M16.67,4H15V2H9V4H7.33A1.33,1.33 0 0,0 6,5.33V20.67C6,21.4 6.6,22 7.33,22H16.67A1.33,1.33 0 0,0 18,20.67V5.33C18,4.6 17.4,4 16.67,4Z",
+            _ => "M12,2A7,7 0 0,0 5,9V14L3,16V17H21V16L19,14V9A7,7 0 0,0 12,2M10,19A2,2 0 0,0 12,21A2,2 0 0,0 14,19H10Z"
+        });
+    }
+
+    private void AdvanceOrCloseNotification()
+    {
+        var next = _notificationService.DismissCurrentAndAdvance();
+        if (next is null)
+            _stateMachine.RestoreFromNotification();
+    }
+
+    private void OnNotificationBodyClicked(object sender, MouseButtonEventArgs e)
+    {
+        var active = _notificationService.ActiveNotification;
+        _notificationTimer.Stop();
+        _notificationService.ClearAll();
+
+        if (active?.Kind == NotificationKind.Media && _settings.MediaIntegrationEnabled)
+            _stateMachine.TransitionTo(IslandState.Media);
+        else
+            _stateMachine.TransitionTo(IslandState.Compact);
+    }
+
+    private void OnDismissNotificationClicked(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        _notificationTimer.Stop();
+        AdvanceOrCloseNotification();
+    }
+
+    #endregion
+}

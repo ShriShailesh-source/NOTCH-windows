@@ -1,0 +1,69 @@
+namespace Island.Core.Models;
+
+public sealed record CalendarDayCell(
+    DateOnly Date,
+    bool IsCurrentMonth,
+    bool IsToday,
+    bool IsSelected,
+    bool HasEvents);
+
+public sealed record CalendarEventItem(
+    string Id,
+    string Subject,
+    DateTimeOffset StartTime,
+    TimeSpan Duration,
+    string Location,
+    bool IsAllDay,
+    string Description = "",
+    int? ReminderMinutesBefore = null,
+    bool IsLocalEditable = false,
+    DateOnly? EventDate = null)
+{
+    public DateTimeOffset EndTime => StartTime.Add(Duration);
+
+    public string TimeSummary => IsAllDay
+        ? "All day"
+        : $"{StartTime.LocalDateTime:HH:mm} – {EndTime.LocalDateTime:HH:mm}";
+
+    public string SourceLabel => IsLocalEditable ? "ISLAND" : "Windows";
+}
+
+public sealed class LocalCalendarEventRecord
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Title { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public DateOnly Date { get; set; }
+    public TimeOnly StartTime { get; set; }
+    public TimeOnly EndTime { get; set; }
+    public bool IsAllDay { get; set; }
+    public string Location { get; set; } = string.Empty;
+    public int? ReminderMinutesBefore { get; set; }
+    public bool ReminderDispatched { get; set; }
+    public DateTimeOffset CreatedUtc { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedUtc { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public sealed record CalendarEventDraft(
+    string? ExistingId,
+    string Title,
+    string Description,
+    DateOnly Date,
+    TimeOnly StartTime,
+    TimeOnly EndTime,
+    bool IsAllDay,
+    string Location,
+    int? ReminderMinutesBefore);
+
+public sealed record CalendarMonthSnapshot(
+    int Year,
+    int Month,
+    DateOnly Today,
+    DateOnly SelectedDate,
+    IReadOnlyList<CalendarDayCell> Days,
+    IReadOnlyList<CalendarEventItem> SelectedDateEvents,
+    bool WindowsCalendarConnected,
+    string CalendarSourceStatus)
+{
+    public string MonthTitle => new DateTime(Year, Month, 1).ToString("MMMM yyyy");
+}

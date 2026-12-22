@@ -1,0 +1,30 @@
+namespace Island.Core.Models;
+
+public enum NotificationKind
+{
+    Info = 0,
+    Media = 1,
+    Battery = 2,
+    System = 3,
+    WindowsToast = 4
+}
+
+public enum NotificationPriority
+{
+    Low = 0,
+    Normal = 1,
+    High = 2
+}
+
+public sealed record IslandNotification
+{
+    public Guid Id { get; init; } = Guid.NewGuid();
+    public string Title { get; init; } = string.Empty;
+    public string Subtitle { get; init; } = string.Empty;
+    public NotificationKind Kind { get; init; } = NotificationKind.Info;
+    public NotificationPriority Priority { get; init; } = NotificationPriority.Normal;
+    public TimeSpan Duration { get; init; } = TimeSpan.FromSeconds(4);
+    public string SourceApp { get; init; } = string.Empty;
+    public byte[]? ThumbnailBytes { get; init; }
+    public DateTimeOffset CreatedUtc { get; init; } = DateTimeOffset.UtcNow;
+}
