@@ -322,7 +322,7 @@ public sealed class MiniToolsInteractionTests
                 view.UnitValueBox.Text = "42";
                 Assert.Equal("42000 B", view.UnitResultText.Text);
 
-                // 4. Currency tab: manual rate fallback + conversion
+                // 4. Currency tab: manual rate fallback + Refresh Live exits manual override cleanly
                 view.SelectTab("Currency");
                 view.CurrFromCombo.SelectedValue = "INR";
                 view.CurrToCombo.SelectedValue = "USD";
@@ -330,6 +330,11 @@ public sealed class MiniToolsInteractionTests
                 view.CurrManualCheck.IsChecked = true;
                 view.CurrManualRateBox.Text = "0.012";
                 Assert.Contains("12.00 USD", view.CurrResultText.Text, StringComparison.Ordinal);
+
+                // Clicking Refresh Live exits manual override automatically
+                ClickButton(view.CurrRefreshBtn);
+                Assert.False(view.CurrManualCheck.IsChecked == true);
+                Assert.False(engine.MiniToolsState.GetSnapshot().UseManualCurrencyRate);
 
                 // 5. Reopen persistence preserves user state & keeps controls editable
                 var reopened = new MiniToolsView();

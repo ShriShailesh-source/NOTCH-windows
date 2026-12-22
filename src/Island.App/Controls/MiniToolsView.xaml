@@ -272,7 +272,7 @@
                              IsReadOnly="False" Focusable="True"
                              TextChanged="OnCurrencyChanged"/>
                     <Button Grid.Column="1" Content="Clear" Style="{StaticResource PillTabButtonStyle}" Height="30" Padding="9,2" FontSize="10" Margin="6,0,0,0" Click="OnClearCurrencyAmountClicked" Focusable="False"/>
-                    <Button x:Name="CurrRefreshBtn" Grid.Column="2" Content="Refresh" Style="{StaticResource SecondaryGlassButtonStyle}" Height="30" Padding="10,2" FontSize="10" Margin="6,0,0,0" Click="OnRefreshCurrencyClicked" Focusable="False"/>
+                    <Button x:Name="CurrRefreshBtn" Grid.Column="2" Content="Refresh Live" Style="{StaticResource SecondaryGlassButtonStyle}" Height="30" Padding="10,2" FontSize="10" Margin="6,0,0,0" Click="OnRefreshCurrencyClicked" Focusable="False"/>
                 </Grid>
             </StackPanel>
 
@@ -331,7 +331,7 @@
                          FontSize="12" FontFamily="Consolas"
                          IsReadOnly="False" Focusable="True"
                          TextChanged="OnCurrencyChanged"/>
-                <TextBlock Grid.Column="2" Text="fallback when offline" FontSize="10" Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                <TextBlock Grid.Column="2" Text="only for offline/custom override" FontSize="10" Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center" Margin="8,0,0,0"/>
             </Grid>
 
             <!-- Rate Source & Timestamp Status -->

@@ -496,7 +496,12 @@ public partial class MiniToolsView : UserControl
             CurrRateLineText.Text = conv.EffectiveRate.HasValue
                 ? $"1 {from} = {conv.EffectiveRate.Value.ToString("0.######", CultureInfo.InvariantCulture)} {to}"
                 : $"1 {from} → {to}";
-            CurrStatusText.Text = conv.StatusBanner;
+            CurrStatusText.Text = conv.IsManualRate
+                ? $"{conv.StatusBanner} (uncheck Manual rate or click Refresh Live to resume API rates)"
+                : conv.StatusBanner;
+            CurrStatusText.Foreground = conv.IsManualRate
+                ? new SolidColorBrush(Color.FromRgb(255, 179, 64))
+                : (Brush)Application.Current.Resources["Brush.TextMuted"];
         }
 
         if (persist)
@@ -554,7 +559,18 @@ public partial class MiniToolsView : UserControl
     }
 
     private void OnRefreshCurrencyClicked(object sender, RoutedEventArgs e)
-        => _ = RefreshCurrencyRatesAsync();
+    {
+        if (CurrManualCheck.IsChecked == true)
+        {
+            _isUpdatingUi = true;
+            CurrManualCheck.IsChecked = false;
+            UpdateManualRateUiState();
+            _isUpdatingUi = false;
+            _engine?.MiniToolsState.Update(s => s.UseManualCurrencyRate = false);
+            UpdateCurrency(persist: true);
+        }
+        _ = RefreshCurrencyRatesAsync();
+    }
 
     private void OnCopyCurrencyResultClicked(object sender, RoutedEventArgs e)
     {

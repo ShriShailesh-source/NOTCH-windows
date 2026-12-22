@@ -858,6 +858,9 @@ public partial class App : Application
             var tempSettings = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"ui_set_{Guid.NewGuid():N}.json");
             var tempHist = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"ui_hist_{Guid.NewGuid():N}.json");
             var tempCal = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"ui_cal_{Guid.NewGuid():N}.json");
+            var tempQaDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"ui_intel_{Guid.NewGuid():N}");
+            System.IO.Directory.CreateDirectory(tempQaDir);
+            var tempMem = System.IO.Path.Combine(tempQaDir, "memory.json");
 
             var settingsSvc = new SettingsService(tempSettings);
             var s = settingsSvc.Current;
@@ -876,8 +879,9 @@ public partial class App : Application
             var histSvc = new AgentHistoryService(tempHist);
             var router = new AgentEventRouter(histSvc);
             var stateMachine = new IslandStateMachine();
+            using var tempIntel = new UnifiedIntelligenceEngine(router, s, tempMem);
 
-            var island = new IslandWindow(settingsSvc, monitorSvc, mediaSvc, calSvc, sysSvc, notifSvc, liveSvc, fsSvc, router, histSvc, stateMachine, suppressEnvironmentHooks: false)
+            var island = new IslandWindow(settingsSvc, monitorSvc, mediaSvc, calSvc, sysSvc, notifSvc, liveSvc, fsSvc, router, histSvc, stateMachine, suppressEnvironmentHooks: false, intelligenceEngine: tempIntel)
             {
                 WindowStartupLocation = WindowStartupLocation.Manual,
                 Left = -5000,
@@ -1113,6 +1117,7 @@ public partial class App : Application
             if (System.IO.File.Exists(tempSettings)) System.IO.File.Delete(tempSettings);
             if (System.IO.File.Exists(tempHist)) System.IO.File.Delete(tempHist);
             if (System.IO.File.Exists(tempCal)) System.IO.File.Delete(tempCal);
+            if (System.IO.Directory.Exists(tempQaDir)) System.IO.Directory.Delete(tempQaDir, recursive: true);
         }
         catch (Exception ex)
         {
