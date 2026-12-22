@@ -1078,8 +1078,23 @@ public partial class IslandWindow : Window
         if (_suppressEnvironmentHooks || _isFullscreenBlocked)
             return false;
 
-        if (_settings.AgentIntelligenceEnabled && _primaryAgentSession is { } ps && ps.HasCompactBannerActivity())
-            return true;
+        if (_settings.AgentIntelligenceEnabled && _primaryAgentSession is { } ps && !ps.IsStale)
+        {
+            var age = DateTimeOffset.UtcNow - ps.UpdatedUtc;
+            if (ps.IsWaiting && age <= TimeSpan.FromMinutes(3))
+                return true;
+
+            // Only ChatGPT Web active response turns auto-surface briefly; routine IDE agent work stays discreet until hovered.
+            if (ps.DetectionMethod == AgentDetectionMethod.BrowserUiObserver)
+            {
+                if (ps.State is AgentActivityState.Sending or AgentActivityState.Generating && age <= TimeSpan.FromMinutes(2))
+                    return true;
+                if (ps.State == AgentActivityState.Completed && age <= TimeSpan.FromSeconds(6))
+                    return true;
+                if (ps.State == AgentActivityState.Failed && age <= TimeSpan.FromSeconds(8))
+                    return true;
+            }
+        }
 
         if (!_settings.ActivityRadarEnabled || !_settings.RadarMonitorDownloads)
             return false;

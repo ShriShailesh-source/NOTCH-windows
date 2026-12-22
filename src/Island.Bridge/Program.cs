@@ -29,7 +29,7 @@ internal static class Program
                 {
                     source = args[++i];
                 }
-                else if (args[i] is "--event" or "-e" && i + 1 < args.Length)
+                else if (args[i] is "--event" or "-e" or "--hook" or "-k" && i + 1 < args.Length)
                 {
                     hookEvent = args[++i];
                 }
