@@ -157,7 +157,7 @@ public sealed class IslandStateMachine
 
             IslandState.MiniTools => new IslandGeometry(
                 Width: 472,
-                Height: 368,
+                Height: 428,
                 CornerRadius: 30),
 
             IslandState.FileDrop => new IslandGeometry(

@@ -17,9 +17,15 @@ public sealed class MiniToolsState
 {
     public string ActiveTab { get; set; } = "calc";
     public string LastCalcExpression { get; set; } = "(128 * 4) + 32";
+    public string LastUnitCategory { get; set; } = "Length";
     public string LastUnitValue { get; set; } = "100";
-    public string LastUnitFrom { get; set; } = "c";
-    public string LastUnitTo { get; set; } = "f";
+    public string LastUnitFrom { get; set; } = "cm";
+    public string LastUnitTo { get; set; } = "m";
+    public string LastCurrencyAmount { get; set; } = "1000";
+    public string LastCurrencyFrom { get; set; } = "INR";
+    public string LastCurrencyTo { get; set; } = "USD";
+    public bool UseManualCurrencyRate { get; set; }
+    public string LastManualCurrencyRate { get; set; } = string.Empty;
     public string LastQrPayload { get; set; } = "https://notch.local";
     public string LastColorHex { get; set; } = "#1C1E26";
     public List<string> RecentColors { get; set; } = new();
@@ -51,9 +57,15 @@ public sealed class MiniToolsStateStore
             {
                 ActiveTab = _state.ActiveTab,
                 LastCalcExpression = _state.LastCalcExpression,
+                LastUnitCategory = _state.LastUnitCategory,
                 LastUnitValue = _state.LastUnitValue,
                 LastUnitFrom = _state.LastUnitFrom,
                 LastUnitTo = _state.LastUnitTo,
+                LastCurrencyAmount = _state.LastCurrencyAmount,
+                LastCurrencyFrom = _state.LastCurrencyFrom,
+                LastCurrencyTo = _state.LastCurrencyTo,
+                UseManualCurrencyRate = _state.UseManualCurrencyRate,
+                LastManualCurrencyRate = _state.LastManualCurrencyRate,
                 LastQrPayload = _state.LastQrPayload,
                 LastColorHex = _state.LastColorHex,
                 RecentColors = new List<string>(_state.RecentColors)
@@ -106,20 +118,148 @@ public sealed class MiniToolsStateStore
 }
 
 /// <summary>
-/// Pure local Mini Tools math evaluator (+, -, *, /, %, ^), category-aware unit converter,
+/// Unit definition metadata for category-aware Unit Converter UI and calculations.
+/// </summary>
+public sealed record UnitDefinition(
+    string Code,
+    string DisplayLabel,
+    string Category,
+    double FactorToBase)
+{
+    public override string ToString() => DisplayLabel;
+}
+
+/// <summary>
+/// Pure local Mini Tools math evaluator (safe recursive-descent parser), 8-category unit converter,
 /// genuine ISO/IEC 18004 Byte-mode QR Code encoder (Versions 1-6, Error Correction Level M),
 /// and File Drop safe folder/file operation service with restart persistence.
 /// </summary>
 public static class MiniToolsEngine
 {
-    public static readonly IReadOnlyList<string> SupportedUnits = new[]
+    public static readonly IReadOnlyList<string> UnitCategories = new[]
     {
-        "c", "f", "k",
-        "mm", "cm", "m", "km", "in", "ft", "mi",
-        "mg", "g", "kg", "lb", "oz",
-        "b", "kb", "mb", "gb", "tb",
-        "sec", "min", "hr", "day"
+        "Length",
+        "Weight",
+        "Temperature",
+        "Speed",
+        "Volume",
+        "Area",
+        "Time",
+        "Digital Storage"
     };
+
+    private static readonly IReadOnlyList<UnitDefinition> UnitDefinitions = new UnitDefinition[]
+    {
+        // 1. Length (base: m)
+        new("mm", "mm (Millimetre)", "Length", 0.001),
+        new("cm", "cm (Centimetre)", "Length", 0.01),
+        new("m", "m (Metre)", "Length", 1.0),
+        new("km", "km (Kilometre)", "Length", 1000.0),
+        new("in", "in (Inch)", "Length", 0.0254),
+        new("ft", "ft (Foot)", "Length", 0.3048),
+        new("yd", "yd (Yard)", "Length", 0.9144),
+        new("mi", "mi (Mile)", "Length", 1609.344),
+
+        // 2. Weight / Mass (base: kg)
+        new("mg", "mg (Milligram)", "Weight", 1e-6),
+        new("g", "g (Gram)", "Weight", 0.001),
+        new("kg", "kg (Kilogram)", "Weight", 1.0),
+        new("t", "t (Metric tonne)", "Weight", 1000.0),
+        new("oz", "oz (Ounce)", "Weight", 0.028349523125),
+        new("lb", "lb (Pound)", "Weight", 0.45359237),
+
+        // 3. Temperature (handled with affine formulas)
+        new("C", "°C (Celsius)", "Temperature", 1.0),
+        new("F", "°F (Fahrenheit)", "Temperature", 1.0),
+        new("K", "K (Kelvin)", "Temperature", 1.0),
+
+        // 4. Speed (base: m/s)
+        new("m/s", "m/s (Metres/sec)", "Speed", 1.0),
+        new("km/h", "km/h (Kilometres/hr)", "Speed", 1.0 / 3.6),
+        new("mph", "mph (Miles/hr)", "Speed", 0.44704),
+
+        // 5. Volume (base: mL)
+        new("mL", "mL (Millilitre)", "Volume", 1.0),
+        new("L", "L (Litre)", "Volume", 1000.0),
+        new("gal", "gal (US Gallon)", "Volume", 3785.411784),
+        new("cup", "cup (US Cup)", "Volume", 236.5882365),
+
+        // 6. Area (base: m²)
+        new("m²", "m² (Square metre)", "Area", 1.0),
+        new("km²", "km² (Square kilometre)", "Area", 1_000_000.0),
+        new("ft²", "ft² (Square foot)", "Area", 0.09290304),
+        new("acre", "acre (Acre)", "Area", 4046.8564224),
+
+        // 7. Time (base: sec)
+        new("sec", "sec (Second)", "Time", 1.0),
+        new("min", "min (Minute)", "Time", 60.0),
+        new("hr", "hr (Hour)", "Time", 3600.0),
+        new("day", "day (Day)", "Time", 86400.0),
+
+        // 8. Digital Storage (base: B; explicitly separates Decimal SI 10^3 and Binary IEC 2^10)
+        new("B", "B (Byte)", "Digital Storage", 1.0),
+        new("KB", "KB (Decimal 1,000 B)", "Digital Storage", 1_000.0),
+        new("MB", "MB (Decimal 10⁶ B)", "Digital Storage", 1_000_000.0),
+        new("GB", "GB (Decimal 10⁹ B)", "Digital Storage", 1_000_000_000.0),
+        new("TB", "TB (Decimal 10¹² B)", "Digital Storage", 1_000_000_000_000.0),
+        new("KiB", "KiB (Binary 1,024 B)", "Digital Storage", 1024.0),
+        new("MiB", "MiB (Binary 1,024² B)", "Digital Storage", 1_048_576.0),
+        new("GiB", "GiB (Binary 1,024³ B)", "Digital Storage", 1_073_741_824.0),
+        new("TiB", "TiB (Binary 1,024⁴ B)", "Digital Storage", 1_099_511_627_776.0)
+    };
+
+    private static readonly Dictionary<string, string> UnitAliases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["celsius"] = "C", ["°c"] = "C",
+        ["fahrenheit"] = "F", ["°f"] = "F",
+        ["kelvin"] = "K",
+        ["yard"] = "yd", ["yards"] = "yd",
+        ["inch"] = "in", ["inches"] = "in",
+        ["foot"] = "ft", ["feet"] = "ft",
+        ["mile"] = "mi", ["miles"] = "mi",
+        ["tonne"] = "t", ["tonnes"] = "t", ["metric ton"] = "t",
+        ["ounce"] = "oz", ["ounces"] = "oz",
+        ["pound"] = "lb", ["pounds"] = "lb", ["lbs"] = "lb",
+        ["mps"] = "m/s", ["kmh"] = "km/h", ["kph"] = "km/h",
+        ["ml"] = "mL", ["l"] = "L", ["gallon"] = "gal", ["gallons"] = "gal", ["cups"] = "cup",
+        ["sqm"] = "m²", ["m2"] = "m²", ["m^2"] = "m²",
+        ["sqkm"] = "km²", ["km2"] = "km²", ["km^2"] = "km²",
+        ["sqft"] = "ft²", ["ft2"] = "ft²", ["ft^2"] = "ft²",
+        ["acres"] = "acre",
+        ["s"] = "sec", ["second"] = "sec", ["seconds"] = "sec",
+        ["minute"] = "min", ["minutes"] = "min",
+        ["h"] = "hr", ["hour"] = "hr", ["hours"] = "hr",
+        ["days"] = "day",
+        ["byte"] = "B", ["bytes"] = "B"
+    };
+
+    public static readonly IReadOnlyList<string> SupportedUnits = UnitDefinitions.Select(u => u.Code).ToList();
+
+    public static IReadOnlyList<UnitDefinition> GetUnitsForCategory(string? category)
+    {
+        if (string.IsNullOrWhiteSpace(category))
+            return UnitDefinitions;
+        return UnitDefinitions
+            .Where(u => string.Equals(u.Category, category.Trim(), StringComparison.OrdinalIgnoreCase))
+            .ToList();
+    }
+
+    public static string? GetUnitCategory(string? unitCode)
+    {
+        var def = ResolveUnit(unitCode);
+        return def?.Category;
+    }
+
+    private static UnitDefinition? ResolveUnit(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return null;
+        var clean = raw.Trim();
+        if (UnitAliases.TryGetValue(clean, out var canonical))
+            clean = canonical;
+
+        return UnitDefinitions.FirstOrDefault(u => string.Equals(u.Code, clean, StringComparison.OrdinalIgnoreCase));
+    }
 
     public static bool TryParseFlexibleDouble(string? raw, out double value)
     {
@@ -144,26 +284,74 @@ public static class MiniToolsEngine
     public static (bool Success, double Value, string Display) EvaluateMath(string expression)
     {
         if (string.IsNullOrWhiteSpace(expression))
-            return (false, 0, "Enter expression (e.g. (128 * 4) + 32)");
+            return (false, 0, "Enter expression (e.g. (128 * 4) + sqrt(81))");
 
         try
         {
+            var clean = NormalizeExpression(expression);
             int pos = 0;
-            var clean = expression.Trim();
-            if (clean.Contains(',') && !clean.Contains('.'))
-                clean = clean.Replace(',', '.');
-
             double val = ParseExpression(clean, ref pos);
             SkipWs(clean, ref pos);
-            if (pos != clean.Length || double.IsNaN(val) || double.IsInfinity(val))
-                return (false, 0, double.IsInfinity(val) || double.IsNaN(val) ? "Math error (division by zero or overflow)" : "Invalid syntax");
+            if (pos != clean.Length)
+            {
+                string remaining = clean[pos..].Trim();
+                return (false, 0, $"Unexpected '{remaining}' at position {pos + 1}");
+            }
 
-            return (true, val, val.ToString("G12", CultureInfo.InvariantCulture));
+            if (double.IsNaN(val) || double.IsInfinity(val))
+                return (false, 0, "Math error (division by zero or out of range)");
+
+            if (Math.Abs(val) < 1e-15)
+                val = 0;
+
+            return (true, val, FormatMathResult(val));
+        }
+        catch (MathEvalException ex)
+        {
+            return (false, 0, ex.Message);
         }
         catch
         {
-            return (false, 0, "Invalid syntax");
+            return (false, 0, "Invalid expression syntax");
         }
+    }
+
+    private static string FormatMathResult(double val)
+    {
+        double roundedInt = Math.Round(val);
+        if (Math.Abs(val - roundedInt) < 1e-12 && Math.Abs(roundedInt) < 1e14)
+            return roundedInt.ToString("0", CultureInfo.InvariantCulture);
+
+        return val.ToString("G12", CultureInfo.InvariantCulture);
+    }
+
+    private static string NormalizeExpression(string raw)
+    {
+        var s = raw.Trim()
+            .Replace('×', '*')
+            .Replace('✕', '*')
+            .Replace('÷', '/')
+            .Replace('−', '-')
+            .Replace('–', '-')
+            .Replace("π", "pi");
+
+        // Support √81 or √(81) -> sqrt(81) / sqrt((81))
+        if (s.Contains('√'))
+        {
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"√\s*\(", "sqrt(");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"√\s*([0-9]+(?:[.,][0-9]+)?|pi|e)\b", "sqrt($1)");
+        }
+
+        // Convert decimal commas (e.g. "2,5 + 3") only when not inside multi-argument function calls like min(2, 5)
+        bool hasMultiArgCall = System.Text.RegularExpressions.Regex.IsMatch(
+            s,
+            @"\b(?:min|max|round)\s*\(",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        if (!hasMultiArgCall && s.Contains(',') && !s.Contains('.'))
+            s = s.Replace(',', '.');
+
+        return s;
     }
 
     public static (bool Success, double Result, string Formatted) ConvertUnit(double value, string fromUnit, string toUnit)
@@ -171,41 +359,42 @@ public static class MiniToolsEngine
         if (double.IsNaN(value) || double.IsInfinity(value))
             return (false, 0, "Invalid numeric input");
 
-        var f = (fromUnit ?? string.Empty).Trim().ToLowerInvariant();
-        var t = (toUnit ?? string.Empty).Trim().ToLowerInvariant();
+        var fromDef = ResolveUnit(fromUnit);
+        var toDef = ResolveUnit(toUnit);
 
-        if (f is "c" or "f" or "k" && t is "c" or "f" or "k")
+        if (fromDef is null || toDef is null)
+            return (false, 0, "Unsupported unit");
+
+        if (!string.Equals(fromDef.Category, toDef.Category, StringComparison.OrdinalIgnoreCase))
+            return (false, 0, $"Cannot convert {fromDef.Code} ({fromDef.Category}) to {toDef.Code} ({toDef.Category})");
+
+        if (fromDef.Category == "Temperature")
         {
-            double celsius = f switch { "f" => (value - 32.0) * 5.0 / 9.0, "k" => value - 273.15, _ => value };
-            double outVal = t switch { "f" => (celsius * 9.0 / 5.0) + 32.0, "k" => celsius + 273.15, _ => celsius };
-            string sym = t == "k" ? " K" : $" °{t.ToUpperInvariant()}";
-            return (true, outVal, $"{outVal.ToString("0.####", CultureInfo.InvariantCulture)}{sym}");
-        }
-
-        var tables = new (string Name, Dictionary<string, double> Map)[]
-        {
-            ("Length", new() { ["mm"] = 0.001, ["cm"] = 0.01, ["m"] = 1, ["km"] = 1000, ["in"] = 0.0254, ["ft"] = 0.3048, ["mi"] = 1609.344 }),
-            ("Mass", new() { ["mg"] = 1e-6, ["g"] = 0.001, ["kg"] = 1, ["lb"] = 0.45359237, ["oz"] = 0.0283495 }),
-            ("Data", new() { ["b"] = 1, ["kb"] = 1024, ["mb"] = 1048576, ["gb"] = 1073741824, ["tb"] = 1099511627776 }),
-            ("Time", new() { ["sec"] = 1, ["min"] = 60, ["hr"] = 3600, ["day"] = 86400 })
-        };
-
-        string? fCat = f is "c" or "f" or "k" ? "Temperature" : tables.FirstOrDefault(tb => tb.Map.ContainsKey(f)).Name;
-        string? tCat = t is "c" or "f" or "k" ? "Temperature" : tables.FirstOrDefault(tb => tb.Map.ContainsKey(t)).Name;
-
-        foreach (var (_, table) in tables)
-        {
-            if (table.TryGetValue(f, out double ff) && table.TryGetValue(t, out double tf))
+            double celsius = fromDef.Code switch
             {
-                double res = (value * ff) / tf;
-                return (true, res, $"{res.ToString("0.######", CultureInfo.InvariantCulture)} {t}");
-            }
+                "F" => (value - 32.0) * 5.0 / 9.0,
+                "K" => value - 273.15,
+                _ => value
+            };
+            double outVal = toDef.Code switch
+            {
+                "F" => (celsius * 9.0 / 5.0) + 32.0,
+                "K" => celsius + 273.15,
+                _ => celsius
+            };
+            string sym = toDef.Code == "K" ? " K" : $" °{toDef.Code}";
+            return (true, outVal, $"{FormatUnitValue(outVal)}{sym}");
         }
 
-        if (!string.IsNullOrEmpty(fCat) && !string.IsNullOrEmpty(tCat) && fCat != tCat)
-            return (false, 0, $"Cannot convert {f} ({fCat}) to {t} ({tCat})");
+        double res = (value * fromDef.FactorToBase) / toDef.FactorToBase;
+        return (true, res, $"{FormatUnitValue(res)} {toDef.Code}");
+    }
 
-        return (false, 0, "Unsupported unit");
+    private static string FormatUnitValue(double val)
+    {
+        if (Math.Abs(val) >= 1e9 || (val != 0 && Math.Abs(val) < 1e-6))
+            return val.ToString("G8", CultureInfo.InvariantCulture);
+        return val.ToString("0.######", CultureInfo.InvariantCulture);
     }
 
     public static (bool Success, bool[,] Matrix, int Version, int ByteCount, string StatusText) TryGenerateQrMatrix(string? payload)
@@ -251,6 +440,11 @@ public static class MiniToolsEngine
         return sb.ToString();
     }
 
+    private sealed class MathEvalException : Exception
+    {
+        public MathEvalException(string message) : base(message) { }
+    }
+
     private static double ParseExpression(string s, ref int pos)
     {
         double left = ParseTerm(s, ref pos);
@@ -275,46 +469,151 @@ public static class MiniToolsEngine
             SkipWs(s, ref pos);
             if (pos >= s.Length) break;
             char op = s[pos];
-            if (op is not ('*' or '/' or '%')) break;
-            pos++;
-            double right = ParsePower(s, ref pos);
-            left = op switch
+            if (op is '*' or '/')
             {
-                '*' => left * right,
-                '/' => right == 0 ? double.NaN : left / right,
-                _ => right == 0 ? double.NaN : left % right
-            };
+                pos++;
+                double right = ParsePower(s, ref pos);
+                if (op == '/' && right == 0)
+                    throw new MathEvalException("Division by zero");
+                left = op == '*' ? left * right : left / right;
+                continue;
+            }
+
+            if (op == '%')
+            {
+                // Modulo only if '%' is followed by a primary expression (not ')' / end / another binary operator)
+                int look = pos + 1;
+                SkipWs(s, ref look);
+                if (look < s.Length && IsFactorStart(s[look]))
+                {
+                    pos++;
+                    double right = ParsePower(s, ref pos);
+                    if (right == 0)
+                        throw new MathEvalException("Modulo by zero");
+                    left %= right;
+                    continue;
+                }
+                break;
+            }
+
+            // Support implicit multiplication: 2(3), (2)(3), 2pi, 2sqrt(9)
+            if (op == '(' || char.IsLetter(op))
+            {
+                double right = ParsePower(s, ref pos);
+                left *= right;
+                continue;
+            }
+
+            break;
         }
         return left;
     }
 
     private static double ParsePower(string s, ref int pos)
     {
-        double baseVal = ParseFactor(s, ref pos);
+        double baseVal = ParsePostfix(s, ref pos);
         SkipWs(s, ref pos);
         if (pos < s.Length && s[pos] == '^')
         {
             pos++;
             double exp = ParsePower(s, ref pos);
-            return Math.Pow(baseVal, exp);
+            double res = Math.Pow(baseVal, exp);
+            if (double.IsNaN(res) || double.IsInfinity(res))
+                throw new MathEvalException("Power result is undefined or out of range");
+            return res;
         }
         return baseVal;
     }
 
+    private static double ParsePostfix(string s, ref int pos)
+    {
+        double val = ParseFactor(s, ref pos);
+        while (true)
+        {
+            SkipWs(s, ref pos);
+            if (pos < s.Length && s[pos] == '%')
+            {
+                // Treat '%' as postfix percent (x * 0.01) unless followed by another factor start (binary modulo)
+                int look = pos + 1;
+                SkipWs(s, ref look);
+                if (look >= s.Length || !IsFactorStart(s[look]))
+                {
+                    pos++;
+                    val *= 0.01;
+                    continue;
+                }
+            }
+            break;
+        }
+        return val;
+    }
+
+    private static bool IsFactorStart(char ch)
+        => char.IsDigit(ch) || ch == '.' || ch == '(' || ch == '+' || ch == '-' || char.IsLetter(ch);
+
     private static double ParseFactor(string s, ref int pos)
     {
         SkipWs(s, ref pos);
-        if (pos < s.Length && s[pos] == '-') { pos++; return -ParseFactor(s, ref pos); }
-        if (pos < s.Length && s[pos] == '+') { pos++; return ParseFactor(s, ref pos); }
-        if (pos < s.Length && s[pos] == '(')
+        if (pos >= s.Length)
+            throw new MathEvalException("Incomplete expression");
+
+        if (s[pos] == '-') { pos++; return -ParseFactor(s, ref pos); }
+        if (s[pos] == '+') { pos++; return ParseFactor(s, ref pos); }
+
+        if (s[pos] == '(')
         {
             pos++;
             double inner = ParseExpression(s, ref pos);
             SkipWs(s, ref pos);
-            if (pos >= s.Length || s[pos] != ')') throw new FormatException();
+            if (pos >= s.Length || s[pos] != ')')
+                throw new MathEvalException("Missing closing parenthesis ')'");
             pos++;
             return inner;
         }
+
+        if (char.IsLetter(s[pos]))
+        {
+            int identStart = pos;
+            while (pos < s.Length && (char.IsLetterOrDigit(s[pos]) || s[pos] == '_'))
+                pos++;
+            string ident = s[identStart..pos].ToLowerInvariant();
+            SkipWs(s, ref pos);
+
+            if (pos < s.Length && s[pos] == '(')
+            {
+                pos++;
+                var args = new List<double>();
+                SkipWs(s, ref pos);
+                if (pos < s.Length && s[pos] != ')')
+                {
+                    while (true)
+                    {
+                        args.Add(ParseExpression(s, ref pos));
+                        SkipWs(s, ref pos);
+                        if (pos < s.Length && s[pos] == ',')
+                        {
+                            pos++;
+                            continue;
+                        }
+                        break;
+                    }
+                }
+                SkipWs(s, ref pos);
+                if (pos >= s.Length || s[pos] != ')')
+                    throw new MathEvalException($"Missing closing ')' for {ident}(...)");
+                pos++;
+                return EvaluateFunction(ident, args);
+            }
+
+            return ident switch
+            {
+                "pi" => Math.PI,
+                "e" => Math.E,
+                "tau" => Math.Tau,
+                _ => throw new MathEvalException($"Unknown symbol '{s[identStart..pos]}'")
+            };
+        }
+
         int start = pos;
         bool seenDot = false;
         while (pos < s.Length && (char.IsDigit(s[pos]) || (s[pos] == '.' && !seenDot)))
@@ -322,8 +621,117 @@ public static class MiniToolsEngine
             if (s[pos] == '.') seenDot = true;
             pos++;
         }
-        if (pos == start) throw new FormatException();
-        return double.Parse(s[start..pos], CultureInfo.InvariantCulture);
+
+        if (pos == start)
+            throw new MathEvalException($"Expected number near '{s[pos]}'");
+
+        // Scientific notation e.g. 1.5e-3
+        if (pos < s.Length && (s[pos] == 'e' || s[pos] == 'E'))
+        {
+            int expPos = pos + 1;
+            if (expPos < s.Length && (s[expPos] == '+' || s[expPos] == '-')) expPos++;
+            if (expPos < s.Length && char.IsDigit(s[expPos]))
+            {
+                pos = expPos;
+                while (pos < s.Length && char.IsDigit(s[pos])) pos++;
+            }
+        }
+
+        if (!double.TryParse(s[start..pos], NumberStyles.Float, CultureInfo.InvariantCulture, out double num))
+            throw new MathEvalException($"Invalid number '{s[start..pos]}'");
+
+        return num;
+    }
+
+    private static double EvaluateFunction(string name, IReadOnlyList<double> args)
+    {
+        double RequireOne()
+        {
+            if (args.Count != 1)
+                throw new MathEvalException($"{name}() expects 1 argument");
+            return args[0];
+        }
+
+        switch (name)
+        {
+            case "sqrt":
+            {
+                double x = RequireOne();
+                if (x < 0) throw new MathEvalException("Square root of negative number");
+                return Math.Sqrt(x);
+            }
+            case "cbrt":
+                return Math.Cbrt(RequireOne());
+            case "abs":
+                return Math.Abs(RequireOne());
+            case "sin":
+                return Math.Sin(RequireOne());
+            case "cos":
+                return Math.Cos(RequireOne());
+            case "tan":
+                return Math.Tan(RequireOne());
+            case "sind":
+                return Math.Sin(RequireOne() * Math.PI / 180.0);
+            case "cosd":
+                return Math.Cos(RequireOne() * Math.PI / 180.0);
+            case "tand":
+                return Math.Tan(RequireOne() * Math.PI / 180.0);
+            case "asin":
+            {
+                double x = RequireOne();
+                if (x is < -1 or > 1) throw new MathEvalException("asin() input must be between -1 and 1");
+                return Math.Asin(x);
+            }
+            case "acos":
+            {
+                double x = RequireOne();
+                if (x is < -1 or > 1) throw new MathEvalException("acos() input must be between -1 and 1");
+                return Math.Acos(x);
+            }
+            case "atan":
+                return Math.Atan(RequireOne());
+            case "ln":
+            {
+                double x = RequireOne();
+                if (x <= 0) throw new MathEvalException("ln() requires a positive number");
+                return Math.Log(x);
+            }
+            case "log":
+            case "log10":
+            {
+                double x = RequireOne();
+                if (x <= 0) throw new MathEvalException($"{name}() requires a positive number");
+                return Math.Log10(x);
+            }
+            case "log2":
+            {
+                double x = RequireOne();
+                if (x <= 0) throw new MathEvalException("log2() requires a positive number");
+                return Math.Log2(x);
+            }
+            case "exp":
+                return Math.Exp(RequireOne());
+            case "floor":
+                return Math.Floor(RequireOne());
+            case "ceil":
+            case "ceiling":
+                return Math.Ceiling(RequireOne());
+            case "round":
+                return args.Count switch
+                {
+                    1 => Math.Round(args[0], MidpointRounding.AwayFromZero),
+                    2 => Math.Round(args[0], Math.Clamp((int)args[1], 0, 12), MidpointRounding.AwayFromZero),
+                    _ => throw new MathEvalException("round() expects 1 or 2 arguments")
+                };
+            case "min":
+                if (args.Count == 0) throw new MathEvalException("min() requires at least 1 argument");
+                return args.Min();
+            case "max":
+                if (args.Count == 0) throw new MathEvalException("max() requires at least 1 argument");
+                return args.Max();
+            default:
+                throw new MathEvalException($"Unknown function '{name}()'");
+        }
     }
 
     private static void SkipWs(string s, ref int pos)

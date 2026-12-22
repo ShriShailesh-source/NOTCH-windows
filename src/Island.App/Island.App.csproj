@@ -16,6 +16,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Island.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Island.Core\Island.Core.csproj" />
     <ProjectReference Include="..\Island.Bridge\Island.Bridge.csproj" />
   </ItemGroup>

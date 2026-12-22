@@ -590,6 +590,16 @@ public partial class App : Application
             CaptureState(IslandState.DailyCompanion, "qa8_companion.png");
             CaptureState(IslandState.ControlCentre, "qa8_control_centre.png");
             CaptureState(IslandState.MiniTools, "qa8_minitools.png");
+            island.MiniToolsPanel.SelectTab("Units");
+            PumpFrames(100);
+            SaveVisualPng(island, System.IO.Path.Combine(outDir, "qa8_minitools_units.png"));
+            island.MiniToolsPanel.SelectTab("Currency");
+            island.MiniToolsPanel.CurrManualCheck.IsChecked = true;
+            island.MiniToolsPanel.CurrManualRateBox.Text = "0.01081";
+            PumpFrames(100);
+            SaveVisualPng(island, System.IO.Path.Combine(outDir, "qa8_minitools_fx.png"));
+            island.MiniToolsPanel.CurrManualCheck.IsChecked = false;
+            island.MiniToolsPanel.SelectTab("Calc");
             CaptureState(IslandState.FileDrop, "qa8_filedrop.png");
 
             // Also capture Compact pill with active File Explorer copy telemetry
@@ -1044,6 +1054,60 @@ public partial class App : Application
             if (midCenterDrift > 0.6)
                 throw new InvalidOperationException($"Horizontal center drifted mid-motion: {midCenterDrift}px");
             log.AppendLine($"INTERRUPT_MOTION_PASS: midCollapseW={midCollapseW:F1} -> reenterW={immediateAfterReenterW:F1} -> settledW={island.CapsuleRoot.Width:F1}, CenterDrift={midCenterDrift:F3}px");
+
+            // TEST 6: MiniTools interactive editability + 8-category units + Currency fallback in live IslandWindow
+            island.TriggerHoverForQa();
+            WaitUi(840);
+            island.SwitchToState(IslandState.MiniTools);
+            WaitUi(450);
+            var mt = island.MiniToolsPanel;
+            mt.SelectTab("Calc");
+            if (mt.CalcInputBox.IsReadOnly || !mt.CalcInputBox.IsEnabled)
+                throw new InvalidOperationException("CalcInputBox is not editable in IslandWindow!");
+            mt.CalcInputBox.Text = "125 * 8 + 50";
+            PumpFrames(30);
+            if (mt.CalcResultText.Text != "1050")
+                throw new InvalidOperationException($"Calc 125*8+50 failed: got '{mt.CalcResultText.Text}'");
+            mt.CalcInputBox.Text = "250 / 5";
+            PumpFrames(30);
+            if (mt.CalcResultText.Text != "50")
+                throw new InvalidOperationException($"Calc replace failed: got '{mt.CalcResultText.Text}'");
+
+            mt.SelectTab("Units");
+            mt.UnitCategoryCombo.SelectedItem = "Length";
+            mt.UnitFromCombo.SelectedValue = "cm";
+            mt.UnitToCombo.SelectedValue = "m";
+            mt.UnitValueBox.Text = "100";
+            PumpFrames(30);
+            if (mt.UnitResultText.Text != "1 m")
+                throw new InvalidOperationException($"Units 100cm->m failed: got '{mt.UnitResultText.Text}'");
+            mt.UnitFromCombo.SelectedValue = "m";
+            mt.UnitToCombo.SelectedValue = "km";
+            mt.UnitValueBox.Text = "250";
+            PumpFrames(30);
+            if (mt.UnitResultText.Text != "0.25 km")
+                throw new InvalidOperationException($"Units 250m->km failed: got '{mt.UnitResultText.Text}'");
+
+            mt.SelectTab("Currency");
+            mt.CurrFromCombo.SelectedValue = "INR";
+            mt.CurrToCombo.SelectedValue = "USD";
+            mt.CurrAmountBox.Text = "1000";
+            mt.CurrManualCheck.IsChecked = true;
+            mt.CurrManualRateBox.Text = "0.012";
+            PumpFrames(30);
+            if (!mt.CurrResultText.Text.Contains("12.00 USD", StringComparison.Ordinal))
+                throw new InvalidOperationException($"Currency manual 1000 INR->USD failed: got '{mt.CurrResultText.Text}'");
+            mt.CurrManualCheck.IsChecked = false;
+
+            // Verify Win32 WS_EX_NOACTIVATE clears when focusing Mini Tools inputs and restores on Compact collapse
+            island.QaActivateForInputForTest();
+            if (island.QaIsWindowNoActivate())
+                throw new InvalidOperationException("WS_EX_NOACTIVATE stayed set after input activation!");
+            stateMachine.TransitionTo(IslandState.Compact);
+            WaitUi(180);
+            if (!island.QaIsWindowNoActivate())
+                throw new InvalidOperationException("WS_EX_NOACTIVATE was not restored after collapsing to Compact!");
+            log.AppendLine("MINITOOLS_INTERACTION_PASS: Calc editable+replace, Units 8-category editable, Currency FX, and Win32 WS_EX_NOACTIVATE toggle verified in IslandWindow.");
 
             island.Close();
             if (System.IO.File.Exists(tempSettings)) System.IO.File.Delete(tempSettings);

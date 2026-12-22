@@ -34,6 +34,7 @@ public sealed class UnifiedIntelligenceEngine : IDisposable
     private readonly PersonaAndRecapService _personas;
     private readonly FileDropService _fileDrop;
     private readonly MiniToolsStateStore _miniToolsState;
+    private readonly CurrencyExchangeService _currency;
     private readonly ChatGptLoopbackBridgeServer _chatGptBridge;
 
     private AppSettings _settings;
@@ -69,6 +70,7 @@ public sealed class UnifiedIntelligenceEngine : IDisposable
         _personas = new PersonaAndRecapService(baseDir is null ? null : Path.Combine(baseDir, "personas.json"));
         _fileDrop = new FileDropService(baseDir is null ? null : Path.Combine(baseDir, "filedrop-history.json"));
         _miniToolsState = new MiniToolsStateStore(baseDir is null ? null : Path.Combine(baseDir, "mini-tools-state.json"));
+        _currency = new CurrencyExchangeService(baseDir is null ? null : Path.Combine(baseDir, "exchange-rates-cache.json"));
         _chatGptBridge = new ChatGptLoopbackBridgeServer(_agentRouter, () => _settings, json => _downloads.IngestBrowserDownloadPayload(json));
 
         ApplySettings(settings);
@@ -95,6 +97,7 @@ public sealed class UnifiedIntelligenceEngine : IDisposable
     public PersonaAndRecapService Personas => _personas;
     public FileDropService FileDrop => _fileDrop;
     public MiniToolsStateStore MiniToolsState => _miniToolsState;
+    public CurrencyExchangeService Currency => _currency;
     public ChatGptLoopbackBridgeServer ChatGptBridge => _chatGptBridge;
 
     public bool IsFocusSessionActive => _isFocusActive;
@@ -589,6 +592,7 @@ public sealed class UnifiedIntelligenceEngine : IDisposable
         _radar.ActivityObserved -= OnRadarActivityObserved;
         _downloads.DownloadUpdated -= OnDownloadActivityUpdated;
         _chatGptBridge.Dispose();
+        _currency.Dispose();
         _weather.Dispose();
         _unifiedActivity.Dispose();
         _downloads.Dispose();

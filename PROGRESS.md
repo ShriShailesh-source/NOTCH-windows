@@ -1,10 +1,15 @@
 # PROGRESS.md — ISLAND Project Progress Log
 
 ## Current Development Phase
-Completed — **P0 Universal Download Monitoring + NOTCH / ISLAND v8.0 Full System Diagnostic & Repair Pass** Verified (`131 / 131` tests, Real Chrome/Edge/Brave/Parallel/BITS Live Tests, UI QA, Profiler, Installed Runtime `PID 38524`, Local Only)
+Completed — **P0 Mini Tools Interaction Repair + Currency FX + 8-Category Unit Converter** Verified (`135 / 135` tests, Live FX API, UI QA, Installed Runtime, Local Only)
 
 ## Completed Tasks
 - Preserved previous verified Release backups at `dist/ISLAND-v5.5-backup/` and `dist/ISLAND-v7.1-backup/`.
+- **P0 Mini Tools Interaction Repair (Calculator, 8-Category Units, Currency FX, Win32 Focus Fix)**:
+  - **Root-Cause Win32 Focus & Popup Fix (`IslandWindow.xaml.cs`, `NativeMethods.cs`)**: Fixed why `CalcInputBox` / `UnitValueBox` / `QrInputBox` failed to accept typing: `IslandWindow` now clears `WS_EX_NOACTIVATE` dynamically on `WM_MOUSEACTIVATE` (`MA_ACTIVATE`) / click / keyboard focus inside `TextBoxBase`, `PasswordBox`, `ComboBox`, or `MiniToolsPanel` and restores `WS_EX_NOACTIVATE` (`Keyboard.ClearFocus()`) on collapse. Fixed `OutsideClickMonitor` (`IsScreenPointInsideCapsule`) and `OnHoverGraceExpired` so open `ComboBox` dropdown popups and active typing (`4s` window) never abruptly collapse the Island while idle pointer-leave auto-collapse stays intact.
+  - **Editable Calculator (`MiniToolsView`, `MiniToolsEngine`)**: Fixed `AuroraTextBoxStyle` (`Padding="10,4"`, `VerticalContentAlignment="Center"`, `TextElement.Foreground`), full keyboard typing/editing/Backspace/Delete/Ctrl+A/Enter/Escape, full interactive keypad (`(`, `)`, `√`, `xʸ`, `%`, `⌫`, `C`, `0–9`, `.`, `sin`, `π`, `÷`, `×`, `−`, `+`, `=`), and safe recursive-descent evaluator with scientific functions (`sqrt`, `cbrt`, `abs`, `sin/cos/tan`, `sind/cosd/tand`, `asin/acos/atan`, `ln`, `log/log2`, `exp`, `floor/ceil/round`, `min/max`), constants (`pi`, `e`, `tau`), postfix `%` vs modulo `%`, implicit multiplication, and descriptive error feedback (zero `eval()`).
+  - **8-Category Unit Converter (`MiniToolsEngine`, `MiniToolsView`)**: Added Category selector + From/To dropdowns + Swap `⇄` + Clear across **Length** (`mm, cm, m, km, in, ft, yd, mi`), **Weight** (`mg, g, kg, t, oz, lb`), **Temperature** (`°C, °F, K`), **Speed** (`m/s, km/h, mph`), **Volume** (`mL, L, gal, cup`), **Area** (`m², km², ft², acre`), **Time** (`sec, min, hr, day`), and **Digital Storage** (explicitly distinguishing decimal SI `B, KB, MB, GB, TB` base-1000 vs binary IEC `KiB, MiB, GiB, TiB` base-1024), with clean `ToString()` labels.
+  - **Currency Converter (`CurrencyExchangeService`, `MiniToolsView`)**: Added `FX` tab supporting `INR, USD, EUR, GBP, JPY, SGD, AED` (+ `AUD, CAD, CHF`), backed by `https://open.er-api.com/v6/latest/USD` + `%LOCALAPPDATA%\ISLAND\exchange-rates-cache.json`, explicit timestamp + Live/Cached-Stale/Unavailable status banner (never inventing rates), and manual rate fallback (`Manual rate` toggle + input).
 - **P0 Universal Download Monitoring (`docs/DOWNLOAD_MONITORING_VERIFICATION.md`)**:
   - Upgraded `DownloadActivityService` + added `WindowsNativeDownloadHelper` (`rstrtmgr.dll` Win32 Restart Manager open-handle PID attribution + `IBackgroundCopyManager` COM current-user Windows BITS monitoring), multi-directory browser download discovery (`Chrome`/`Edge`/`Brave` `Preferences` & Firefox `prefs.js`), friendly opaque temp placeholders (`GUID.tmp` / `BIT*.tmp` / `Unconfirmed`), Firefox `.part` atomic-delete completion reconciliation, monotonic byte tracking, and `DownloadStatus.Paused` lifecycle + `99.4%` active percentage clamp.
   - Added `/api/v1/downloads` extension endpoint in `ChatGptLoopbackBridgeServer` + minimal optional WebExtension `extensions/island-downloads-bridge/` (`manifest.firefox.json` included) with bidirectional `1:1` deduplication against watcher temp files.
@@ -18,16 +23,17 @@ Completed — **P0 Universal Download Monitoring + NOTCH / ISLAND v8.0 Full Syst
   - **Verification**: Passed `124 / 124` xUnit tests (`0` failed, `0` skipped, `0` warnings), `--qa-verify-ui` (ExitCode `0`), `--qa-profile` (`1,399 ms` startup, `0.0000%` avg CPU over `12.01s`, `80.15 MB` Private / `160.21 MB` Working Set), visual inspection of `artifacts/qa_diag_v8/*.png`, live upgraded install (`PID 44768` receiving live `Antigravity` bridge events), and live Windows + HTTP `127.0.0.1:47639` loopback security/isolation probe.
 
 ## Test Results
-- `131 / 131` xUnit tests passing (`0 failed, 0 skipped`), including `+7` tests in `DownloadMonitoringV8Tests.cs`.
-- `--qa-verify-ui`: ExitCode `0` (`ANIM_PASS` across 13 frames, `FixedCalendarGridX=68`, `RAPID_TOGGLE_PASS`, `CALENDAR_CREATE_EDIT_PASS`, `CALENDAR_DELETE_PASS`, `HOVER_ROUNDTRIP_PASS`, `CURSOR_LEAVE_AFTER_CLICK_PASS`, `INTERRUPT_MOTION_PASS` with `CenterDrift=0.000px`).
-- `--qa-profile`: `StartupMs=1386`, `AvgCpuPercent=0.0000` over `11.99s`, `PrivateMb=81.58`, `WorkingSetMb=163.11`.
+- `135 / 135` xUnit tests passing (`0 failed, 0 skipped`), including `+4` comprehensive suites in `MiniToolsInteractionTests.cs` (Calculator math/functions/errors, all 8 Unit categories + SI/IEC storage, `CurrencyExchangeService` live/stale/offline/manual fallback, and real STA WPF `MiniToolsView` editable controls & reopen persistence).
+- `--qa-verify-ui`: ExitCode `0` (`ANIM_PASS`, `RAPID_TOGGLE_PASS`, `CALENDAR_CREATE_EDIT_PASS`, `CALENDAR_DELETE_PASS`, `HOVER_ROUNDTRIP_PASS`, `CURSOR_LEAVE_AFTER_CLICK_PASS`, `INTERRUPT_MOTION_PASS`, and `MINITOOLS_INTERACTION_PASS` verifying editable Calc/Units/FX + Win32 `WS_EX_NOACTIVATE` dynamic toggle).
+- Visual QA (`artifacts/qa_minitools_v8/qa8_minitools.png`, `qa8_minitools_units.png`, `qa8_minitools_fx.png`): verified clean text visibility, unclipped `Copy` buttons, and readable unit/currency dropdown labels.
 
 ## Known Limitations (Documented Honestly)
 - Standalone `ChatGPT.exe` (non-`OpenAI.Codex`) exposes no official Windows hook API; ChatGPT Web UI telemetry requires optional user-loaded MV3 extension `extensions/island-chatgpt-bridge/`.
 - Browser downloads without optional `extensions/island-downloads-bridge/` show authentic disk byte progress (`indeterminate` until rename) when Chromium uses opaque `GUID.tmp` temp files because Windows does not expose remote `Content-Length`.
 - Firefox `.part` delete-vs-complete race and `Paused` state were verified via xUnit only (Firefox not installed on target machine).
 - Offline ISO/IEC 18004 QR generator supports up to 106 UTF-8 bytes (Versions 1–6 ECC-M); World Timezone conversions remain under **Daily Companion → Clocks**.
+- Currency FX live updates require network reachability to `https://open.er-api.com/v6/latest/USD`; when offline without cache, conversion explicitly reports `Unavailable` and offers manual rate input instead of fabricating rates.
 - CPU ACPI thermal sensors remain `Unavailable` without elevation.
 
 ## Exact Next Action
-- Review `docs/DOWNLOAD_MONITORING_VERIFICATION.md`; changes are verified locally on `main` (not pushed to GitHub).
+- Mini Tools interaction repair, 8-category unit conversion, and currency FX conversion are verified and installed locally on `main` (not pushed to GitHub).

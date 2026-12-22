@@ -116,6 +116,8 @@ public partial class IslandWindow : Window
     private bool _qaHoverLock;
     private double _baseShadowOpacity = 0.50;
     private bool _suppressOutsideCollapse;
+    private bool _isInputActivationAllowed;
+    private DateTimeOffset _lastTextInputUtc = DateTimeOffset.MinValue;
     private string? _confirmDeleteEventId;
 
     internal IslandWindowLayer CurrentLayer => _currentLayer;
@@ -182,6 +184,15 @@ public partial class IslandWindow : Window
         var fs = _fullscreenDetector.Detect(_ownHwnd);
         return $"SuppressEnv={_suppressEnvironmentHooks}, FullscreenBlocked={_isFullscreenBlocked}, HoverEnabled={_settings.HoverActivationEnabled}, HoverRevealed={_isHoverRevealed}, Interactive={_interactiveSession}, FsDetect=({fs.IsGameFullscreen},{fs.IsVideoOrAppFullscreen},{fs.Reason})";
     }
+
+    internal bool QaIsWindowNoActivate()
+    {
+        if (_ownHwnd == IntPtr.Zero) return true;
+        long ex = NativeMethods.GetWindowLongPtr(_ownHwnd, NativeMethods.GWL_EXSTYLE).ToInt64();
+        return (ex & NativeMethods.WS_EX_NOACTIVATE) != 0;
+    }
+
+    internal void QaActivateForInputForTest() => AllowForegroundInputActivation(activateNow: false);
 
     public event EventHandler? OpenSettingsRequested;
     public event EventHandler? OpenIntegrationsDiagnosticsRequested;
@@ -357,6 +368,10 @@ public partial class IslandWindow : Window
 
             SyncHotkeyAndClipboardHooks();
         }
+
+        AddHandler(Keyboard.GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler(OnAnyControlGotKeyboardFocus), handledEventsToo: true);
+        AddHandler(UIElement.PreviewKeyDownEvent, new KeyEventHandler((_, _) => _lastTextInputUtc = DateTimeOffset.UtcNow), handledEventsToo: true);
+        AddHandler(UIElement.PreviewTextInputEvent, new TextCompositionEventHandler((_, _) => _lastTextInputUtc = DateTimeOffset.UtcNow), handledEventsToo: true);
     }
 
     private IntPtr WindowMessageHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -369,6 +384,15 @@ public partial class IslandWindow : Window
         else if (msg == NativeMethods.WM_CLIPBOARDUPDATE)
         {
             HandleOsClipboardChanged();
+        }
+        else if (msg == NativeMethods.WM_MOUSEACTIVATE)
+        {
+            if (IsMouseOverInteractiveInput())
+            {
+                AllowForegroundInputActivation(activateNow: false);
+                handled = true;
+                return new IntPtr(NativeMethods.MA_ACTIVATE);
+            }
         }
         return IntPtr.Zero;
     }
@@ -772,7 +796,7 @@ public partial class IslandWindow : Window
 
     private void OnHoverGraceExpired()
     {
-        if (_suppressOutsideCollapse || HostRootGrid.ContextMenu?.IsOpen == true)
+        if (_suppressOutsideCollapse || IsAnyDropdownOrPopupOpen() || IsActivelyTypingInInput())
         {
             if (_stateMachine.CurrentState is not (IslandState.Compact or IslandState.Notification))
                 _pointerMonitor.SetExpandedHoverTracking(true, waitForEntryFirst: false);
@@ -1315,7 +1339,12 @@ public partial class IslandWindow : Window
             return;
 
         IntPtr exStyle = NativeMethods.GetWindowLongPtr(_ownHwnd, NativeMethods.GWL_EXSTYLE);
-        long raw = exStyle.ToInt64() | NativeMethods.WS_EX_NOACTIVATE | NativeMethods.WS_EX_TOOLWINDOW;
+        long raw = exStyle.ToInt64() | NativeMethods.WS_EX_TOOLWINDOW;
+        if (clickThrough || !_isInputActivationAllowed)
+            raw |= NativeMethods.WS_EX_NOACTIVATE;
+        else
+            raw &= ~NativeMethods.WS_EX_NOACTIVATE;
+
         if (clickThrough)
             raw |= NativeMethods.WS_EX_TRANSPARENT;
         else
@@ -1558,6 +1587,7 @@ public partial class IslandWindow : Window
             _interactiveSession = false;
             _waitForPointerEntryOnNextExpand = false;
             _pointerMonitor.SetExpandedHoverTracking(false);
+            RestoreNonActivatingMode();
         }
         else
         {
@@ -1654,6 +1684,14 @@ public partial class IslandWindow : Window
             if (!IsLoaded || CapsuleRoot.ActualWidth <= 0)
                 return true;
 
+            if (IsAnyDropdownOrPopupOpen())
+            {
+                if (IsScreenPointInsideOpenPopups(screenX, screenY))
+                    return true;
+                // Keep island open while a dropdown popup is open so clicking an item never collapses the panel
+                return true;
+            }
+
             var topLeft = CapsuleRoot.PointToScreen(new Point(0, 0));
             var bottomRight = CapsuleRoot.PointToScreen(new Point(CapsuleRoot.ActualWidth, CapsuleRoot.ActualHeight));
 
@@ -1663,6 +1701,143 @@ public partial class IslandWindow : Window
         catch
         {
             return true;
+        }
+    }
+
+    private void OnAnyControlGotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (IsInteractiveInputTarget(e.NewFocus as DependencyObject))
+            AllowForegroundInputActivation(activateNow: false);
+    }
+
+    private void AllowForegroundInputActivation(bool activateNow)
+    {
+        _isInputActivationAllowed = true;
+        _lastTextInputUtc = DateTimeOffset.UtcNow;
+        if (_ownHwnd == IntPtr.Zero)
+            return;
+
+        IntPtr exStyle = NativeMethods.GetWindowLongPtr(_ownHwnd, NativeMethods.GWL_EXSTYLE);
+        long raw = (exStyle.ToInt64() | NativeMethods.WS_EX_TOOLWINDOW)
+            & ~NativeMethods.WS_EX_NOACTIVATE
+            & ~NativeMethods.WS_EX_TRANSPARENT;
+        NativeMethods.SetWindowLongPtr(_ownHwnd, NativeMethods.GWL_EXSTYLE, new IntPtr(raw));
+        IsHitTestVisible = true;
+
+        if (activateNow)
+            NativeMethods.SetForegroundWindow(_ownHwnd);
+    }
+
+    private void RestoreNonActivatingMode()
+    {
+        _isInputActivationAllowed = false;
+        if (Keyboard.FocusedElement is Visual focused && PresentationSource.FromVisual(focused)?.RootVisual == this)
+            Keyboard.ClearFocus();
+        SetClickThroughStyle(clickThrough: false);
+    }
+
+    private bool IsMouseOverInteractiveInput()
+    {
+        if (_stateMachine.CurrentState == IslandState.MiniTools && CapsuleRoot.IsMouseOver)
+            return true;
+
+        if (IsInteractiveInputTarget(Mouse.DirectlyOver as DependencyObject))
+            return true;
+
+        if (CapsuleRoot.ActualWidth > 0 && CapsuleRoot.ActualHeight > 0)
+        {
+            var pt = Mouse.GetPosition(CapsuleRoot);
+            if (pt.X >= 0 && pt.Y >= 0 && pt.X <= CapsuleRoot.ActualWidth && pt.Y <= CapsuleRoot.ActualHeight)
+            {
+                DependencyObject? hit = null;
+                VisualTreeHelper.HitTest(
+                    CapsuleRoot,
+                    null,
+                    res =>
+                    {
+                        if (IsInteractiveInputTarget(res.VisualHit))
+                        {
+                            hit = res.VisualHit;
+                            return HitTestResultBehavior.Stop;
+                        }
+                        return HitTestResultBehavior.Continue;
+                    },
+                    new PointHitTestParameters(pt));
+                if (hit is not null)
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsInteractiveInputTarget(DependencyObject? target)
+    {
+        DependencyObject? cur = target;
+        while (cur is not null)
+        {
+            if (cur is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox or ComboBox or ComboBoxItem)
+                return true;
+            if (ReferenceEquals(cur, MiniToolsPanel) && _stateMachine.CurrentState == IslandState.MiniTools)
+                return true;
+
+            cur = cur is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(cur)
+                : LogicalTreeHelper.GetParent(cur);
+        }
+        return false;
+    }
+
+    private bool IsActivelyTypingInInput()
+    {
+        if (Keyboard.FocusedElement is not (System.Windows.Controls.Primitives.TextBoxBase or PasswordBox))
+            return false;
+        return (DateTimeOffset.UtcNow - _lastTextInputUtc) < TimeSpan.FromSeconds(4);
+    }
+
+    private bool IsAnyDropdownOrPopupOpen()
+    {
+        if (HostRootGrid.ContextMenu?.IsOpen == true)
+            return true;
+
+        if (MiniToolsPanel.HasOpenDropdownPopup)
+            return true;
+
+        return FindVisualChildren<ComboBox>(this).Any(c => c.IsDropDownOpen)
+            || FindVisualChildren<System.Windows.Controls.Primitives.Popup>(this).Any(p => p.IsOpen);
+    }
+
+    private bool IsScreenPointInsideOpenPopups(int screenX, int screenY)
+    {
+        foreach (var popup in FindVisualChildren<System.Windows.Controls.Primitives.Popup>(this))
+        {
+            if (!popup.IsOpen || popup.Child is not FrameworkElement child || child.ActualWidth <= 0)
+                continue;
+            try
+            {
+                var tl = child.PointToScreen(new Point(0, 0));
+                var br = child.PointToScreen(new Point(child.ActualWidth, child.ActualHeight));
+                if (screenX >= tl.X - 8 && screenX <= br.X + 8 &&
+                    screenY >= tl.Y - 8 && screenY <= br.Y + 8)
+                    return true;
+            }
+            catch
+            {
+            }
+        }
+        return false;
+    }
+
+    private static IEnumerable<T> FindVisualChildren<T>(DependencyObject root) where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T typed)
+                yield return typed;
+            foreach (var nested in FindVisualChildren<T>(child))
+                yield return nested;
         }
     }
 
@@ -1824,6 +1999,11 @@ public partial class IslandWindow : Window
 
     private void OnClipLayerPreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
+        if (IsInteractiveInputTarget(e.OriginalSource as DependencyObject))
+            AllowForegroundInputActivation(activateNow: true);
+        else if (_isInputActivationAllowed)
+            RestoreNonActivatingMode();
+
         // Keep cursor-leave auto-collapse active after interacting inside the expanded island,
         // so moving the cursor away automatically shrinks it back down without an outside click.
         if (_stateMachine.CurrentState is not (IslandState.Compact or IslandState.Notification))

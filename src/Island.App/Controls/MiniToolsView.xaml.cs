@@ -1,9 +1,10 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
-using System.Windows.Threading;
 using Island.Core.Intelligence;
 using Island.Core.Utilities;
 
@@ -12,416 +13,719 @@ namespace Island.App.Controls;
 public partial class MiniToolsView : UserControl
 {
     private UnifiedIntelligenceEngine? _engine;
-    private string _currentHex = "#1C1E26";
-    private bool[,]? _currentQrMatrix;
-    private bool _suppressPersist;
-    private DispatcherTimer? _colorPreviewTimer;
-    private DateTimeOffset _colorPreviewEndsUtc;
+    private string _activeTab = "Calc";
+    private string _lastHex = "#007AFF";
+    private string _lastQrSvg = string.Empty;
+    private bool _isUpdatingUi;
+    private bool _hasHydratedState;
+    private bool _currencyRefreshStarted;
 
     public event EventHandler? BackRequested;
     public event EventHandler? CollapseRequested;
+    public event Action<string>? StatusToastRequested;
+
+    public bool HasOpenDropdownPopup =>
+        (UnitCategoryCombo?.IsDropDownOpen == true) ||
+        (UnitFromCombo?.IsDropDownOpen == true) ||
+        (UnitToCombo?.IsDropDownOpen == true) ||
+        (CurrFromCombo?.IsDropDownOpen == true) ||
+        (CurrToCombo?.IsDropDownOpen == true);
 
     public MiniToolsView()
     {
         InitializeComponent();
-        PopulateUnitCombos();
-        IsVisibleChanged += (_, _) =>
-        {
-            if (!IsVisible) StopColorCapture();
-        };
+        PopulateCategoryAndUnitCombos("Length", "cm", "m");
+        PopulateCurrencyCombos("INR", "USD");
+        UpdateManualRateUiState();
+        SelectTab("Calc", persist: false);
     }
 
     public void Initialize(UnifiedIntelligenceEngine engine)
     {
         _engine = engine;
+        _hasHydratedState = false;
         RestorePersistedState();
     }
 
-    private void PopulateUnitCombos()
+    private void PopulateCategoryAndUnitCombos(string category, string? preferredFrom, string? preferredTo)
     {
-        _suppressPersist = true;
+        _isUpdatingUi = true;
         try
         {
-            UnitFromCombo.Items.Clear();
-            UnitToCombo.Items.Clear();
-            foreach (var u in MiniToolsEngine.SupportedUnits)
-            {
-                UnitFromCombo.Items.Add(new ComboBoxItem { Content = u });
-                UnitToCombo.Items.Add(new ComboBoxItem { Content = u });
-            }
-            UnitFromCombo.SelectedIndex = 0; // c
-            UnitToCombo.SelectedIndex = 1;   // f
+            if (UnitCategoryCombo.ItemsSource is null)
+                UnitCategoryCombo.ItemsSource = MiniToolsEngine.UnitCategories;
+
+            string resolvedCategory = MiniToolsEngine.UnitCategories
+                .FirstOrDefault(c => string.Equals(c, category, StringComparison.OrdinalIgnoreCase))
+                ?? "Length";
+            UnitCategoryCombo.SelectedItem = resolvedCategory;
+
+            var units = MiniToolsEngine.GetUnitsForCategory(resolvedCategory);
+            UnitFromCombo.ItemsSource = units;
+            UnitToCombo.ItemsSource = units;
+
+            var fromCode = units.FirstOrDefault(u => string.Equals(u.Code, preferredFrom, StringComparison.OrdinalIgnoreCase))?.Code
+                ?? units[0].Code;
+            var toCode = units.FirstOrDefault(u => string.Equals(u.Code, preferredTo, StringComparison.OrdinalIgnoreCase))?.Code
+                ?? (units.Count > 1 ? units[1].Code : units[0].Code);
+
+            UnitFromCombo.SelectedValue = fromCode;
+            UnitToCombo.SelectedValue = toCode;
+            UpdateUnitCategoryHint(resolvedCategory);
         }
         finally
         {
-            _suppressPersist = false;
+            _isUpdatingUi = false;
+        }
+    }
+
+    private void PopulateCurrencyCombos(string? preferredFrom, string? preferredTo)
+    {
+        _isUpdatingUi = true;
+        try
+        {
+            if (CurrFromCombo.ItemsSource is null)
+            {
+                CurrFromCombo.ItemsSource = CurrencyExchangeService.SupportedCurrencies;
+                CurrToCombo.ItemsSource = CurrencyExchangeService.SupportedCurrencies;
+            }
+
+            string fromCode = CurrencyExchangeService.SupportedCurrencies
+                .FirstOrDefault(c => string.Equals(c.Code, preferredFrom, StringComparison.OrdinalIgnoreCase))?.Code ?? "INR";
+            string toCode = CurrencyExchangeService.SupportedCurrencies
+                .FirstOrDefault(c => string.Equals(c.Code, preferredTo, StringComparison.OrdinalIgnoreCase))?.Code ?? "USD";
+
+            CurrFromCombo.SelectedValue = fromCode;
+            CurrToCombo.SelectedValue = toCode;
+        }
+        finally
+        {
+            _isUpdatingUi = false;
         }
     }
 
     private void RestorePersistedState()
     {
-        if (_engine is null) return;
-        var st = _engine.MiniToolsState.GetSnapshot();
-        _suppressPersist = true;
+        if (_engine is null)
+            return;
+
+        var snap = _engine.MiniToolsState.GetSnapshot();
+        _isUpdatingUi = true;
         try
         {
-            if (!string.IsNullOrEmpty(st.LastCalcExpression))
-                CalcInputBox.Text = st.LastCalcExpression;
-            if (!string.IsNullOrEmpty(st.LastUnitValue))
-                UnitValueBox.Text = st.LastUnitValue;
-            SelectUnitCombo(UnitFromCombo, st.LastUnitFrom);
-            SelectUnitCombo(UnitToCombo, st.LastUnitTo);
-            if (!string.IsNullOrEmpty(st.LastQrPayload))
-                QrInputBox.Text = st.LastQrPayload;
-            if (!string.IsNullOrEmpty(st.LastColorHex))
-                ApplyColorHex(st.LastColorHex);
-            RenderRecentColors(st.RecentColors);
+            CalcInputBox.Text = string.IsNullOrEmpty(snap.LastCalcExpression) ? "(128 * 4) + 32" : snap.LastCalcExpression;
+            UnitValueBox.Text = string.IsNullOrEmpty(snap.LastUnitValue) ? "100" : snap.LastUnitValue;
+
+            string inferredCat = MiniToolsEngine.GetUnitCategory(snap.LastUnitFrom)
+                ?? (string.IsNullOrWhiteSpace(snap.LastUnitCategory) ? "Length" : snap.LastUnitCategory);
+            PopulateCategoryAndUnitCombos(inferredCat, snap.LastUnitFrom, snap.LastUnitTo);
+
+            CurrAmountBox.Text = string.IsNullOrEmpty(snap.LastCurrencyAmount) ? "1000" : snap.LastCurrencyAmount;
+            PopulateCurrencyCombos(snap.LastCurrencyFrom, snap.LastCurrencyTo);
+            CurrManualCheck.IsChecked = snap.UseManualCurrencyRate;
+            CurrManualRateBox.Text = snap.LastManualCurrencyRate;
+            UpdateManualRateUiState();
+
+            QrInputBox.Text = string.IsNullOrEmpty(snap.LastQrPayload) ? "https://github.com/ShriShailesh-source/NOTCH-windows" : snap.LastQrPayload;
+            _lastHex = string.IsNullOrWhiteSpace(snap.LastColorHex) ? "#007AFF" : snap.LastColorHex;
+            ApplyHexDisplay(_lastHex);
+
+            var tab = NormalizeTabKey(snap.ActiveTab);
+            SelectTab(tab, persist: false);
+            _hasHydratedState = true;
         }
         finally
         {
-            _suppressPersist = false;
+            _isUpdatingUi = false;
         }
+
+        UpdateCalc(persist: false);
+        UpdateUnits(persist: false);
+        UpdateCurrency(persist: false);
+        RenderQr(persist: false);
     }
 
-    private static void SelectUnitCombo(ComboBox box, string unit)
+    private static string NormalizeTabKey(string? raw)
     {
-        foreach (ComboBoxItem item in box.Items)
+        return (raw ?? string.Empty).Trim().ToLowerInvariant() switch
         {
-            if (string.Equals(item.Content?.ToString(), unit, StringComparison.OrdinalIgnoreCase))
-            {
-                box.SelectedItem = item;
-                return;
-            }
-        }
+            "units" => "Units",
+            "currency" or "fx" => "Currency",
+            "qr" => "Qr",
+            "color" => "Color",
+            _ => "Calc"
+        };
     }
 
-    public void SelectTab(string tab)
+    public void SelectTab(string tab) => SelectTab(NormalizeTabKey(tab), persist: true);
+
+    private void SelectTab(string tab, bool persist)
     {
-        CalcTab.Visibility = tab == "calc" ? Visibility.Visible : Visibility.Collapsed;
-        UnitsTab.Visibility = tab == "units" ? Visibility.Visible : Visibility.Collapsed;
-        QrTab.Visibility = tab == "qr" ? Visibility.Visible : Visibility.Collapsed;
-        ColorTab.Visibility = tab == "color" ? Visibility.Visible : Visibility.Collapsed;
-        if (tab != "color") StopColorCapture();
+        _activeTab = NormalizeTabKey(tab);
+        CalcTab.Visibility = _activeTab == "Calc" ? Visibility.Visible : Visibility.Collapsed;
+        UnitsTab.Visibility = _activeTab == "Units" ? Visibility.Visible : Visibility.Collapsed;
+        CurrencyTab.Visibility = _activeTab == "Currency" ? Visibility.Visible : Visibility.Collapsed;
+        QrTab.Visibility = _activeTab == "Qr" ? Visibility.Visible : Visibility.Collapsed;
+        ColorTab.Visibility = _activeTab == "Color" ? Visibility.Visible : Visibility.Collapsed;
 
-        if (_engine is not null && !_suppressPersist)
-            _engine.MiniToolsState.Update(s => s.ActiveTab = tab);
+        HighlightTab(TabCalcBtn, _activeTab == "Calc");
+        HighlightTab(TabUnitsBtn, _activeTab == "Units");
+        HighlightTab(TabCurrencyBtn, _activeTab == "Currency");
+        HighlightTab(TabQrBtn, _activeTab == "Qr");
+        HighlightTab(TabColorBtn, _activeTab == "Color");
 
-        HighlightTabs();
-        Render();
+        if (_activeTab == "Currency" && !_currencyRefreshStarted && _engine is not null)
+        {
+            _currencyRefreshStarted = true;
+            _ = RefreshCurrencyRatesAsync();
+        }
+
+        if (persist && !_isUpdatingUi)
+            _engine?.MiniToolsState.Update(s => s.ActiveTab = _activeTab);
+    }
+
+    private static void HighlightTab(Button btn, bool active)
+    {
+        btn.Background = (Brush)Application.Current.Resources[active ? "Brush.AccentPrimary" : "Brush.ControlFill"];
+        btn.Foreground = (Brush)Application.Current.Resources[active ? "Brush.AccentForeground" : "Brush.TextSecondary"];
     }
 
     public void Render()
     {
-        HighlightTabs();
-        UpdateCalc();
-        UpdateUnits();
-        RenderQr();
-    }
+        if (!_hasHydratedState && _engine is not null)
+            RestorePersistedState();
 
-    private void HighlightTabs()
-    {
-        (Button Btn, FrameworkElement Content)[] map =
+        UpdateCalc(persist: false);
+        UpdateUnits(persist: false);
+        UpdateCurrency(persist: false);
+        RenderQr(persist: false);
+        ApplyHexDisplay(_lastHex);
+
+        if (_activeTab == "Currency" && !_currencyRefreshStarted && _engine is not null)
         {
-            (TabCalcBtn, CalcTab),
-            (TabUnitsBtn, UnitsTab),
-            (TabQrBtn, QrTab),
-            (TabColorBtn, ColorTab)
-        };
-        foreach (var (b, c) in map)
-        {
-            bool active = c.Visibility == Visibility.Visible;
-            b.Background = (Brush)Application.Current.Resources[active ? "Brush.ElevatedCard" : "Brush.ControlFill"];
-            b.Foreground = (Brush)Application.Current.Resources[active ? "Brush.TextPrimary" : "Brush.TextSecondary"];
+            _currencyRefreshStarted = true;
+            _ = RefreshCurrencyRatesAsync();
         }
     }
 
-    private void UpdateCalc()
-    {
-        if (CalcResultText is null || CalcInputBox is null) return;
-        var (ok, _, display) = MiniToolsEngine.EvaluateMath(CalcInputBox.Text);
-        if (ok)
-        {
-            CalcResultText.Text = display;
-            CalcStatusText.Visibility = Visibility.Collapsed;
-            CalcCopyBtn.IsEnabled = true;
-            CalcCopyBtn.Content = "Copy";
-        }
-        else
-        {
-            CalcResultText.Text = "—";
-            CalcStatusText.Text = display;
-            CalcStatusText.Visibility = Visibility.Visible;
-            CalcCopyBtn.IsEnabled = false;
-        }
+    #region Calculator
 
-        if (_engine is not null && !_suppressPersist)
-            _engine.MiniToolsState.Update(s => s.LastCalcExpression = CalcInputBox.Text);
+    private void UpdateCalc(bool persist = true)
+    {
+        var expr = CalcInputBox.Text ?? string.Empty;
+        var res = MiniToolsEngine.EvaluateMath(expr);
+        CalcResultText.Text = res.Success ? res.Display : res.Display;
+        CalcResultText.Foreground = res.Success || string.IsNullOrWhiteSpace(expr)
+            ? (Brush)Application.Current.Resources["Brush.TextPrimary"]
+            : new SolidColorBrush(Color.FromRgb(255, 179, 64));
+
+        if (persist && !_isUpdatingUi)
+            _engine?.MiniToolsState.Update(s => s.LastCalcExpression = expr);
     }
 
-    private void UpdateUnits()
+    private void InsertCalcToken(string token)
     {
-        if (UnitResultText is null || UnitValueBox is null || UnitFromCombo is null || UnitToCombo is null) return;
-        string from = (UnitFromCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "c";
-        string to = (UnitToCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "f";
+        var current = CalcInputBox.Text ?? string.Empty;
+        int selStart = Math.Clamp(CalcInputBox.SelectionStart, 0, current.Length);
+        int selLen = Math.Clamp(CalcInputBox.SelectionLength, 0, current.Length - selStart);
 
-        if (!MiniToolsEngine.TryParseFlexibleDouble(UnitValueBox.Text, out double v))
+        var updated = string.Concat(current.AsSpan(0, selStart), token, current.AsSpan(selStart + selLen));
+        CalcInputBox.Text = updated;
+        CalcInputBox.Focus();
+        CalcInputBox.CaretIndex = selStart + token.Length;
+    }
+
+    private void OnCalcKeyClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string token })
+            InsertCalcToken(token);
+    }
+
+    private void OnCalcBackspaceClicked(object sender, RoutedEventArgs e)
+    {
+        var current = CalcInputBox.Text ?? string.Empty;
+        if (current.Length == 0)
         {
-            UnitResultText.Text = string.IsNullOrWhiteSpace(UnitValueBox.Text) ? "Enter value" : "Invalid number";
+            CalcInputBox.Focus();
             return;
         }
 
-        var (ok, _, text) = MiniToolsEngine.ConvertUnit(v, from, to);
-        UnitResultText.Text = ok ? text : text;
-
-        if (_engine is not null && !_suppressPersist)
+        int selStart = Math.Clamp(CalcInputBox.SelectionStart, 0, current.Length);
+        int selLen = Math.Clamp(CalcInputBox.SelectionLength, 0, current.Length - selStart);
+        if (selLen > 0)
         {
-            _engine.MiniToolsState.Update(s =>
+            CalcInputBox.Text = current.Remove(selStart, selLen);
+            CalcInputBox.CaretIndex = selStart;
+        }
+        else if (selStart > 0)
+        {
+            CalcInputBox.Text = current.Remove(selStart - 1, 1);
+            CalcInputBox.CaretIndex = selStart - 1;
+        }
+        else if (CalcInputBox.CaretIndex == 0 && !CalcInputBox.IsKeyboardFocused)
+        {
+            CalcInputBox.Text = current[..^1];
+            CalcInputBox.CaretIndex = CalcInputBox.Text.Length;
+        }
+
+        CalcInputBox.Focus();
+    }
+
+    private void OnCalcClearClicked(object sender, RoutedEventArgs e)
+    {
+        CalcInputBox.Text = string.Empty;
+        CalcInputBox.Focus();
+    }
+
+    private void OnCalcEqualsClicked(object sender, RoutedEventArgs e)
+    {
+        UpdateCalc(persist: true);
+        CalcInputBox.Focus();
+        CalcInputBox.CaretIndex = CalcInputBox.Text.Length;
+    }
+
+    private void OnCalcInputPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            UpdateCalc(persist: true);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            CalcInputBox.Text = string.Empty;
+            e.Handled = true;
+        }
+    }
+
+    private void OnCalcChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_isUpdatingUi) return;
+        UpdateCalc(persist: true);
+    }
+
+    private void OnCopyCalcClicked(object sender, RoutedEventArgs e)
+    {
+        var text = CalcResultText.Text;
+        if (!string.IsNullOrWhiteSpace(text) && !text.Contains("syntax", StringComparison.OrdinalIgnoreCase))
+        {
+            Clipboard.SetText(text);
+            StatusToastRequested?.Invoke($"Copied: {text}");
+        }
+    }
+
+    #endregion
+
+    #region Unit Converter
+
+    private void OnUnitCategoryChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isUpdatingUi) return;
+        var cat = UnitCategoryCombo.SelectedItem as string ?? "Length";
+        PopulateCategoryAndUnitCombos(cat, null, null);
+        UpdateUnits(persist: true);
+    }
+
+    private void UpdateUnitCategoryHint(string category)
+    {
+        UnitHintText.Text = category switch
+        {
+            "Digital Storage" => "Decimal SI: KB = 1,000 B, MB = 10⁶ B, GB = 10⁹ B · Binary IEC: KiB = 1,024 B, MiB = 1,024² B, GiB = 1,024³ B.",
+            "Temperature" => "Exact affine conversion between Celsius (°C), Fahrenheit (°F) and Kelvin (K).",
+            "Volume" => "Volume conversions use US customary gallons (3.7854 L) and cups (236.59 mL).",
+            _ => $"Converting within {category}. Change input or switch units anytime."
+        };
+    }
+
+    private void UpdateUnits(bool persist = true)
+    {
+        if (_isUpdatingUi) return;
+        string category = UnitCategoryCombo.SelectedItem as string ?? "Length";
+        string from = UnitFromCombo.SelectedValue as string ?? "cm";
+        string to = UnitToCombo.SelectedValue as string ?? "m";
+
+        if (!MiniToolsEngine.TryParseFlexibleDouble(UnitValueBox.Text, out double val))
+        {
+            UnitResultText.Text = string.IsNullOrWhiteSpace(UnitValueBox.Text) ? "Enter a number" : "Enter a valid number";
+            return;
+        }
+
+        var conv = MiniToolsEngine.ConvertUnit(val, from, to);
+        UnitResultText.Text = conv.Formatted;
+
+        if (persist)
+        {
+            _engine?.MiniToolsState.Update(s =>
             {
-                s.LastUnitValue = UnitValueBox.Text;
+                s.LastUnitCategory = category;
+                s.LastUnitValue = UnitValueBox.Text ?? "";
                 s.LastUnitFrom = from;
                 s.LastUnitTo = to;
             });
         }
     }
 
-    private void RenderQr()
+    private void OnUnitChanged(object sender, RoutedEventArgs e)
     {
-        if (QrCanvas is null || QrInputBox is null) return;
-        QrCanvas.Children.Clear();
+        if (_isUpdatingUi) return;
+        UpdateUnits(persist: true);
+    }
 
-        var (ok, matrix, _, _, statusText) = MiniToolsEngine.TryGenerateQrMatrix(QrInputBox.Text);
-        QrStatusText.Text = statusText;
-        QrStatusText.Foreground = ok
-            ? (Brush)Application.Current.Resources["Brush.TextSecondary"]
-            : new SolidColorBrush(Color.FromRgb(248, 113, 113));
-        QrCopySvgBtn.IsEnabled = ok;
-        _currentQrMatrix = ok ? matrix : null;
-        QrFrameBorder.Visibility = ok ? Visibility.Visible : Visibility.Collapsed;
+    private void OnClearUnitValueClicked(object sender, RoutedEventArgs e)
+    {
+        UnitValueBox.Text = string.Empty;
+        UnitValueBox.Focus();
+    }
 
-        if (!ok)
+    private void OnSwapUnitsClicked(object sender, RoutedEventArgs e)
+    {
+        _isUpdatingUi = true;
+        try
         {
-            if (_engine is not null && !_suppressPersist)
-                _engine.MiniToolsState.Update(s => s.LastQrPayload = QrInputBox.Text);
+            var a = UnitFromCombo.SelectedValue;
+            var b = UnitToCombo.SelectedValue;
+            UnitFromCombo.SelectedValue = b;
+            UnitToCombo.SelectedValue = a;
+        }
+        finally
+        {
+            _isUpdatingUi = false;
+        }
+        UpdateUnits(persist: true);
+    }
+
+    private void OnCopyUnitResultClicked(object sender, RoutedEventArgs e)
+    {
+        var text = UnitResultText.Text;
+        if (!string.IsNullOrWhiteSpace(text) && !text.Contains("Enter ", StringComparison.OrdinalIgnoreCase))
+        {
+            Clipboard.SetText(text);
+            StatusToastRequested?.Invoke($"Copied: {text}");
+        }
+    }
+
+    #endregion
+
+    #region Currency Converter (FX)
+
+    public async Task RefreshCurrencyRatesAsync()
+    {
+        if (_engine is null)
+            return;
+
+        CurrRefreshBtn.IsEnabled = false;
+        CurrStatusText.Text = "Fetching live FX rates from open.er-api.com...";
+        try
+        {
+            var (_, msg) = await _engine.Currency.RefreshRatesAsync();
+            if (Dispatcher.CheckAccess())
+            {
+                UpdateCurrency(persist: false);
+                if (CurrManualCheck.IsChecked != true && msg.Contains("unavailable", StringComparison.OrdinalIgnoreCase))
+                    CurrStatusText.Text = msg;
+            }
+            else
+            {
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    UpdateCurrency(persist: false);
+                    if (CurrManualCheck.IsChecked != true && msg.Contains("unavailable", StringComparison.OrdinalIgnoreCase))
+                        CurrStatusText.Text = msg;
+                });
+            }
+        }
+        finally
+        {
+            if (Dispatcher.CheckAccess())
+                CurrRefreshBtn.IsEnabled = true;
+            else
+                await Dispatcher.InvokeAsync(() => CurrRefreshBtn.IsEnabled = true);
+        }
+    }
+
+    private void UpdateManualRateUiState()
+    {
+        bool manual = CurrManualCheck.IsChecked == true;
+        CurrManualRateBox.IsEnabled = manual;
+        CurrManualRateBox.Opacity = manual ? 1.0 : 0.55;
+    }
+
+    private void UpdateCurrency(bool persist = true)
+    {
+        if (_isUpdatingUi) return;
+
+        string from = CurrFromCombo.SelectedValue as string ?? "INR";
+        string to = CurrToCombo.SelectedValue as string ?? "USD";
+        bool useManual = CurrManualCheck.IsChecked == true;
+
+        if (!MiniToolsEngine.TryParseFlexibleDouble(CurrAmountBox.Text, out double amount))
+        {
+            CurrResultText.Text = string.IsNullOrWhiteSpace(CurrAmountBox.Text) ? "Enter amount" : "Enter a valid number";
+            CurrRateLineText.Text = "Waiting for valid amount";
             return;
         }
 
-        int n = matrix.GetLength(0);
-        double cell = Math.Floor((QrCanvas.Width / n) * 100.0) / 100.0;
+        double? manualRate = null;
+        if (useManual)
+        {
+            if (!MiniToolsEngine.TryParseFlexibleDouble(CurrManualRateBox.Text, out double parsedRate) || parsedRate <= 0)
+            {
+                CurrResultText.Text = "Enter manual rate";
+                CurrRateLineText.Text = $"Enter positive rate for 1 {from} = ? {to}";
+                CurrStatusText.Text = "Manual mode active — enter rate above.";
+                if (persist) PersistCurrencyState(from, to, useManual);
+                return;
+            }
+            manualRate = parsedRate;
+        }
+
+        var svc = _engine?.Currency ?? new CurrencyExchangeService();
+        var conv = svc.Convert(amount, from, to, manualRate);
+
+        if (!conv.Success)
+        {
+            CurrResultText.Text = "Rate unavailable";
+            CurrRateLineText.Text = $"No live or cached rate for {from} → {to}";
+            CurrStatusText.Text = conv.StatusBanner;
+            CurrResultText.Foreground = new SolidColorBrush(Color.FromRgb(255, 179, 64));
+        }
+        else
+        {
+            CurrResultText.Text = conv.FormattedResult;
+            CurrResultText.Foreground = (Brush)Application.Current.Resources["Brush.TextPrimary"];
+            CurrRateLineText.Text = conv.EffectiveRate.HasValue
+                ? $"1 {from} = {conv.EffectiveRate.Value.ToString("0.######", CultureInfo.InvariantCulture)} {to}"
+                : $"1 {from} → {to}";
+            CurrStatusText.Text = conv.StatusBanner;
+        }
+
+        if (persist)
+            PersistCurrencyState(from, to, useManual);
+    }
+
+    private void PersistCurrencyState(string from, string to, bool useManual)
+    {
+        _engine?.MiniToolsState.Update(s =>
+        {
+            s.LastCurrencyAmount = CurrAmountBox.Text ?? "";
+            s.LastCurrencyFrom = from;
+            s.LastCurrencyTo = to;
+            s.UseManualCurrencyRate = useManual;
+            s.LastManualCurrencyRate = CurrManualRateBox.Text ?? "";
+        });
+    }
+
+    private void OnCurrencyChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isUpdatingUi) return;
+        UpdateCurrency(persist: true);
+    }
+
+    private void OnClearCurrencyAmountClicked(object sender, RoutedEventArgs e)
+    {
+        CurrAmountBox.Text = string.Empty;
+        CurrAmountBox.Focus();
+    }
+
+    private void OnSwapCurrencyClicked(object sender, RoutedEventArgs e)
+    {
+        _isUpdatingUi = true;
+        try
+        {
+            var a = CurrFromCombo.SelectedValue;
+            var b = CurrToCombo.SelectedValue;
+            CurrFromCombo.SelectedValue = b;
+            CurrToCombo.SelectedValue = a;
+        }
+        finally
+        {
+            _isUpdatingUi = false;
+        }
+        UpdateCurrency(persist: true);
+    }
+
+    private void OnManualRateToggled(object sender, RoutedEventArgs e)
+    {
+        UpdateManualRateUiState();
+        if (_isUpdatingUi) return;
+        UpdateCurrency(persist: true);
+        if (CurrManualCheck.IsChecked == true)
+            CurrManualRateBox.Focus();
+    }
+
+    private void OnRefreshCurrencyClicked(object sender, RoutedEventArgs e)
+        => _ = RefreshCurrencyRatesAsync();
+
+    private void OnCopyCurrencyResultClicked(object sender, RoutedEventArgs e)
+    {
+        var text = CurrResultText.Text;
+        if (!string.IsNullOrWhiteSpace(text) &&
+            !text.Contains("Enter ", StringComparison.OrdinalIgnoreCase) &&
+            !text.Contains("unavailable", StringComparison.OrdinalIgnoreCase))
+        {
+            Clipboard.SetText(text);
+            StatusToastRequested?.Invoke($"Copied: {text}");
+        }
+    }
+
+    #endregion
+
+    #region QR & Color
+
+    private void RenderQr(bool persist = true)
+    {
+        if (_isUpdatingUi) return;
+        var text = QrInputBox.Text ?? string.Empty;
+        QrPreviewHost.Children.Clear();
+
+        var qr = MiniToolsEngine.TryGenerateQrMatrix(text);
+        if (!qr.Success)
+        {
+            _lastQrSvg = string.Empty;
+            QrStatusText.Text = qr.StatusText;
+            CopyQrSvgBtn.IsEnabled = false;
+            QrPreviewHost.Children.Add(new TextBlock
+            {
+                Text = "Enter valid\ntext/URL",
+                FontSize = 10,
+                TextAlignment = TextAlignment.Center,
+                Foreground = Brushes.Gray,
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center
+            });
+            return;
+        }
+
+        _lastQrSvg = MiniToolsEngine.QrMatrixToSvg(qr.Matrix);
+        QrStatusText.Text = qr.StatusText;
+        CopyQrSvgBtn.IsEnabled = true;
+
+        int n = qr.Matrix.GetLength(0);
+        double cell = 118.0 / (n + 8);
+        var canvas = new Canvas { Width = 118, Height = 118, Background = Brushes.White };
         for (int r = 0; r < n; r++)
         {
             for (int c = 0; c < n; c++)
             {
-                if (!matrix[r, c]) continue;
-                var rect = new Rectangle { Width = cell + 0.25, Height = cell + 0.25, Fill = Brushes.Black };
-                Canvas.SetLeft(rect, c * cell);
-                Canvas.SetTop(rect, r * cell);
-                QrCanvas.Children.Add(rect);
+                if (!qr.Matrix[r, c]) continue;
+                var rect = new Rectangle { Width = Math.Ceiling(cell), Height = Math.Ceiling(cell), Fill = Brushes.Black };
+                Canvas.SetLeft(rect, (c + 4) * cell);
+                Canvas.SetTop(rect, (r + 4) * cell);
+                canvas.Children.Add(rect);
             }
         }
+        QrPreviewHost.Children.Add(canvas);
 
-        if (_engine is not null && !_suppressPersist)
-            _engine.MiniToolsState.Update(s => s.LastQrPayload = QrInputBox.Text);
+        if (persist)
+            _engine?.MiniToolsState.Update(s => s.LastQrPayload = text);
     }
 
-    private void ApplyColorHex(string hex)
+    private void OnQrChanged(object sender, TextChangedEventArgs e)
     {
-        try
-        {
-            if (ColorConverter.ConvertFromString(hex) is Color c)
-            {
-                _currentHex = $"#{c.R:X2}{c.G:X2}{c.B:X2}";
-                ColorHexText.Text = _currentHex;
-                ColorRgbText.Text = $"RGB({c.R}, {c.G}, {c.B})";
-                ColorSwatchBorder.Background = new SolidColorBrush(c);
-            }
-        }
-        catch { }
+        if (_isUpdatingUi) return;
+        RenderQr(persist: true);
     }
 
-    private void RenderRecentColors(IReadOnlyList<string> recent)
+    private void OnClearQrClicked(object sender, RoutedEventArgs e)
     {
-        if (RecentColorsPanel is null) return;
-        RecentColorsPanel.Children.Clear();
-        foreach (var hex in recent.Take(8))
-        {
-            try
-            {
-                if (ColorConverter.ConvertFromString(hex) is not Color c) continue;
-                var sw = new Button
-                {
-                    Width = 22,
-                    Height = 22,
-                    Margin = new Thickness(0, 0, 5, 0),
-                    Background = new SolidColorBrush(c),
-                    BorderBrush = (Brush)Application.Current.Resources["Brush.GlassBorder"],
-                    BorderThickness = new Thickness(1),
-                    ToolTip = hex
-                };
-                string hCopy = hex;
-                sw.Click += (_, _) => ApplyColorHex(hCopy);
-                RecentColorsPanel.Children.Add(sw);
-            }
-            catch { }
-        }
-    }
-
-    private void StopColorCapture()
-    {
-        _colorPreviewTimer?.Stop();
-        _colorPreviewTimer = null;
-        if (PickColorBtn is not null)
-            PickColorBtn.Content = "Pick Screen Color";
-    }
-
-    private void OnBackClicked(object sender, RoutedEventArgs e) => BackRequested?.Invoke(this, EventArgs.Empty);
-    private void OnCollapseClicked(object sender, RoutedEventArgs e) => CollapseRequested?.Invoke(this, EventArgs.Empty);
-    private void OnTabCalcClicked(object sender, RoutedEventArgs e) => SelectTab("calc");
-    private void OnTabUnitsClicked(object sender, RoutedEventArgs e) => SelectTab("units");
-    private void OnTabQrClicked(object sender, RoutedEventArgs e) => SelectTab("qr");
-    private void OnTabColorClicked(object sender, RoutedEventArgs e) => SelectTab("color");
-
-    private void OnCalcChanged(object sender, TextChangedEventArgs e) => UpdateCalc();
-    private void OnUnitInputChanged(object sender, TextChangedEventArgs e) => UpdateUnits();
-    private void OnUnitComboChanged(object sender, SelectionChangedEventArgs e) => UpdateUnits();
-    private void OnQrChanged(object sender, TextChangedEventArgs e) => RenderQr();
-
-    private void OnSwapUnitsClicked(object sender, RoutedEventArgs e)
-    {
-        int fromIdx = UnitFromCombo.SelectedIndex;
-        int toIdx = UnitToCombo.SelectedIndex;
-        _suppressPersist = true;
-        UnitFromCombo.SelectedIndex = toIdx;
-        UnitToCombo.SelectedIndex = fromIdx;
-        _suppressPersist = false;
-        UpdateUnits();
-    }
-
-    private void OnCopyCalcClicked(object sender, RoutedEventArgs e)
-    {
-        if (!CalcCopyBtn.IsEnabled || CalcResultText.Text == "—") return;
-        try
-        {
-            Clipboard.SetText(CalcResultText.Text);
-            CalcCopyBtn.Content = "Copied";
-        }
-        catch (Exception ex)
-        {
-            CalcStatusText.Text = $"Clipboard busy: {ex.Message}";
-            CalcStatusText.Visibility = Visibility.Visible;
-        }
+        QrInputBox.Text = string.Empty;
+        QrInputBox.Focus();
     }
 
     private void OnCopyQrSvgClicked(object sender, RoutedEventArgs e)
     {
-        if (_currentQrMatrix is null) return;
-        try
+        if (!string.IsNullOrEmpty(_lastQrSvg))
         {
-            Clipboard.SetText(MiniToolsEngine.QrMatrixToSvg(_currentQrMatrix));
-            QrStatusText.Text = "Copied SVG QR to clipboard";
-        }
-        catch (Exception ex)
-        {
-            QrStatusText.Text = $"Clipboard unavailable: {ex.Message}";
+            Clipboard.SetText(_lastQrSvg);
+            StatusToastRequested?.Invoke("Copied ISO QR SVG");
         }
     }
 
-    private void OnCopyColorHexClicked(object sender, RoutedEventArgs e)
+    private async void OnPickScreenColorClicked(object sender, RoutedEventArgs e)
     {
-        try
+        StatusToastRequested?.Invoke("Point cursor at any color (2s)...");
+        await Task.Delay(2000);
+        if (GetCursorPos(out var pt))
         {
-            Clipboard.SetText(_currentHex);
-            ColorRgbText.Text = $"Copied {_currentHex} to clipboard";
-        }
-        catch (Exception ex)
-        {
-            ColorRgbText.Text = $"Clipboard unavailable: {ex.Message}";
-        }
-    }
-
-    private void OnLaunchSnipClicked(object sender, RoutedEventArgs e)
-        => _engine?.QuickControls.OpenSystemShortcut("screenshot");
-
-    private void OnPickScreenColorClicked(object sender, RoutedEventArgs e)
-    {
-        if (_colorPreviewTimer is not null)
-        {
-            FinalizePickedColor();
-            return;
-        }
-
-        _colorPreviewEndsUtc = DateTimeOffset.UtcNow.AddMilliseconds(2200);
-        PickColorBtn.Content = "Lock Color";
-        _colorPreviewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(55) };
-        _colorPreviewTimer.Tick += (_, _) =>
-        {
-            if (TrySampleCursorColor(out byte r, out byte g, out byte b))
+            IntPtr hdc = GetDC(IntPtr.Zero);
+            if (hdc == IntPtr.Zero) return;
+            try
             {
-                _currentHex = $"#{r:X2}{g:X2}{b:X2}";
-                ColorHexText.Text = _currentHex;
-                var remMs = Math.Max(0, (_colorPreviewEndsUtc - DateTimeOffset.UtcNow).TotalSeconds);
-                ColorRgbText.Text = $"RGB({r}, {g}, {b}) · Locking in {remMs:0.0}s (click button to lock now)";
-                ColorSwatchBorder.Background = new SolidColorBrush(Color.FromRgb(r, g, b));
+                uint pixel = GetPixel(hdc, pt.X, pt.Y);
+                if (pixel == 0xFFFFFFFF) return;
+                byte r = (byte)(pixel & 0xFF);
+                byte g = (byte)((pixel >> 8) & 0xFF);
+                byte b = (byte)((pixel >> 16) & 0xFF);
+                ApplyHexDisplay($"#{r:X2}{g:X2}{b:X2}");
+                _engine?.MiniToolsState.Update(s => s.LastColorHex = _lastHex);
+                StatusToastRequested?.Invoke($"Picked {_lastHex}");
             }
-            else
+            finally
             {
-                ColorRgbText.Text = "Protected surface or cursor outside active screen";
+                _ = ReleaseDC(IntPtr.Zero, hdc);
             }
-
-            if (DateTimeOffset.UtcNow >= _colorPreviewEndsUtc)
-                FinalizePickedColor();
-        };
-        _colorPreviewTimer.Start();
-    }
-
-    private void FinalizePickedColor()
-    {
-        StopColorCapture();
-        if (TrySampleCursorColor(out byte r, out byte g, out byte b))
-        {
-            _currentHex = $"#{r:X2}{g:X2}{b:X2}";
-            ApplyColorHex(_currentHex);
-        }
-
-        if (_engine is not null)
-        {
-            _engine.MiniToolsState.Update(s =>
-            {
-                s.LastColorHex = _currentHex;
-                s.RecentColors.RemoveAll(x => string.Equals(x, _currentHex, StringComparison.OrdinalIgnoreCase));
-                s.RecentColors.Insert(0, _currentHex);
-                if (s.RecentColors.Count > 8)
-                    s.RecentColors.RemoveRange(8, s.RecentColors.Count - 8);
-            });
-            RenderRecentColors(_engine.MiniToolsState.GetSnapshot().RecentColors);
-        }
-    }
-
-    private static bool TrySampleCursorColor(out byte r, out byte g, out byte b)
-    {
-        r = g = b = 0;
-        if (!GetCursorPos(out var pt)) return false;
-        IntPtr hdc = GetDC(IntPtr.Zero);
-        if (hdc == IntPtr.Zero) return false;
-        try
-        {
-            uint pixel = GetPixel(hdc, pt.X, pt.Y);
-            if (pixel == 0xFFFFFFFF) return false;
-            r = (byte)(pixel & 0xFF);
-            g = (byte)((pixel >> 8) & 0xFF);
-            b = (byte)((pixel >> 16) & 0xFF);
-            return true;
-        }
-        finally
-        {
-            ReleaseDC(IntPtr.Zero, hdc);
         }
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct POINT { public int X; public int Y; }
+    private struct PointStruct { public int X; public int Y; }
 
-    [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT lpPoint);
-    [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr hWnd);
-    [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
-    [DllImport("gdi32.dll")] private static extern uint GetPixel(IntPtr hdc, int nXPos, int nYPos);
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out PointStruct lpPoint);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetDC(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
+
+    [DllImport("gdi32.dll")]
+    private static extern uint GetPixel(IntPtr hdc, int nXPos, int nYPos);
+
+    private void ApplyHexDisplay(string hex)
+    {
+        _lastHex = hex;
+        ColorHexText.Text = hex;
+        try
+        {
+            var col = (Color)ColorConverter.ConvertFromString(hex);
+            ColorSwatch.Background = new SolidColorBrush(col);
+            ColorRgbText.Text = $"RGB({col.R}, {col.G}, {col.B})";
+            ColorHslText.Text = ToHsl(col.R, col.G, col.B);
+        }
+        catch { }
+    }
+
+    private static string ToHsl(byte rByte, byte gByte, byte bByte)
+    {
+        double r = rByte / 255.0, g = gByte / 255.0, b = bByte / 255.0;
+        double max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b));
+        double h = 0, s, l = (max + min) / 2.0;
+        if (Math.Abs(max - min) > 1e-6)
+        {
+            double d = max - min;
+            s = l > 0.5 ? d / (2.0 - max - min) : d / (max + min);
+            h = max == r ? (g - b) / d + (g < b ? 6 : 0) : max == g ? (b - r) / d + 2 : (r - g) / d + 4;
+            h /= 6.0;
+        }
+        else s = 0;
+
+        return $"HSL({Math.Round(h * 360)}°, {Math.Round(s * 100)}%, {Math.Round(l * 100)}%)";
+    }
+
+    private void OnCopyHexClicked(object sender, RoutedEventArgs e)
+    {
+        Clipboard.SetText(_lastHex);
+        StatusToastRequested?.Invoke($"Copied {_lastHex}");
+    }
+
+    #endregion
+
+    private void OnTabClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string t }) SelectTab(t, persist: true);
+    }
+
+    private void OnBackClicked(object sender, RoutedEventArgs e) => BackRequested?.Invoke(this, EventArgs.Empty);
+    private void OnCollapseClicked(object sender, RoutedEventArgs e) => CollapseRequested?.Invoke(this, EventArgs.Empty);
 }
