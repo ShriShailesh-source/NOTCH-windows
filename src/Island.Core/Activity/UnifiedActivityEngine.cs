@@ -215,10 +215,13 @@ public sealed class UnifiedActivityEngine : IDisposable
                     _ => UnifiedActivityState.Active
                 };
 
+                bool isBrowserUi = s.DetectionMethod == AgentDetectionMethod.BrowserUiObserver;
                 var prog = s.ProgressSnapshot;
-                var mode = state == UnifiedActivityState.Completed
-                    ? UnifiedProgressMode.Determinate
-                    : (prog.Percent.HasValue ? UnifiedProgressMode.Determinate : (isComposingBrowser ? UnifiedProgressMode.Unavailable : UnifiedProgressMode.Indeterminate));
+                var mode = isBrowserUi
+                    ? (state == UnifiedActivityState.Active ? UnifiedProgressMode.Indeterminate : UnifiedProgressMode.Unavailable)
+                    : (state == UnifiedActivityState.Completed
+                        ? UnifiedProgressMode.Determinate
+                        : (prog.Percent.HasValue ? UnifiedProgressMode.Determinate : (isComposingBrowser ? UnifiedProgressMode.Unavailable : UnifiedProgressMode.Indeterminate)));
 
                 list.Add(new UnifiedActivityItem
                 {
@@ -234,7 +237,15 @@ public sealed class UnifiedActivityEngine : IDisposable
                     ProgressValue = prog.Percent,
                     EstimatedRemaining = prog.EstimatedRemaining,
                     CompletionEstimateText = prog.CompletionEstimateText,
-                    Priority = state == UnifiedActivityState.Waiting ? 96 : (state == UnifiedActivityState.Failed ? 88 : (isComposingBrowser ? 72 : 82)),
+                    Priority = state == UnifiedActivityState.Waiting
+                        ? 96
+                        : (state == UnifiedActivityState.Failed
+                            ? 88
+                            : (isComposingBrowser
+                                ? (s.TabActive ? 76 : 64)
+                                : (state == UnifiedActivityState.Completed
+                                    ? 72
+                                    : (s.TabActive ? 86 : 85)))),
                     Actions = new[] { "Open" },
                     DetailKey = s.SessionKey,
                     AggregatedUpdateCount = s.EventCount,
@@ -324,7 +335,9 @@ public sealed class UnifiedActivityEngine : IDisposable
                     ProgressValue = ev.ProgressPercent,
                     Priority = cat == UnifiedActivityCategory.FileTransfer
                         ? (ev.TelemetryAccuracy == TelemetryAccuracy.ExactTelemetry ? 90 : 80)
-                        : 84,
+                        : (cat is UnifiedActivityCategory.Build or UnifiedActivityCategory.Tests
+                            ? (ev.SourceSignal.StartsWith("Agent:", StringComparison.OrdinalIgnoreCase) ? 74 : 84)
+                            : 68),
                     DetailKey = ev.ActivityId,
                     TargetPath = ev.TargetPath,
                     Accuracy = ev.TelemetryAccuracy

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "ISLAND ChatGPT Activity Bridge (Optional)",
-  "version": "1.0.0",
-  "description": "Local-only observer reporting ChatGPT response generation state (Idle, Composing, Sending, Generating, Completed) to ISLAND Desktop Companion.",
+  "name": "ISLAND ChatGPT Activity Bridge",
+  "version": "1.1.0",
+  "description": "Reports anonymous ChatGPT web lifecycle state (idle, composing, sending, generating, completed, error) to ISLAND over localhost without reading prompt or response text.",
   "permissions": [],
   "host_permissions": [
     "https://chatgpt.com/*",
@@ -18,7 +18,9 @@
         "https://chatgpt.com/*",
         "https://chat.openai.com/*"
       ],
-      "js": ["content.js"],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
   ]

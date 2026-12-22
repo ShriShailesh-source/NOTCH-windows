@@ -66,6 +66,13 @@ public sealed class ChatGPTAdapter : IAgentAdapter
 
             bool failed = string.Equals(statusField, "failed", StringComparison.OrdinalIgnoreCase) ||
                           !string.IsNullOrWhiteSpace(errorMsg);
+            bool? tabActive = null;
+            if (root.TryGetProperty("tab_active", out var ta) || root.TryGetProperty("tabActive", out ta))
+            {
+                if (ta.ValueKind == JsonValueKind.True) tabActive = true;
+                else if (ta.ValueKind == JsonValueKind.False) tabActive = false;
+            }
+            string conversationKey = AgentJsonHelper.GetString(root, "conversation_key", "conversationKey");
 
             var state = MapState(hookEvent, toolName, command, failed);
             string summary = state switch
@@ -129,7 +136,9 @@ public sealed class ChatGPTAdapter : IAgentAdapter
                 CompletedSteps = isBrowserUi ? null : AgentJsonHelper.GetNullableInt(root, "completed_steps", "completedSteps"),
                 TotalSteps = isBrowserUi ? null : AgentJsonHelper.GetNullableInt(root, "total_steps", "totalSteps"),
                 TaskTitle = AgentJsonHelper.SanitizePathOrText(explicitTitle, 72),
-                ReportedRemainingMilestones = AgentJsonHelper.GetStringArray(root, "remaining_milestones", "remainingMilestones")
+                ReportedRemainingMilestones = AgentJsonHelper.GetStringArray(root, "remaining_milestones", "remainingMilestones"),
+                TabActive = tabActive,
+                ConversationKey = AgentJsonHelper.SanitizePathOrText(conversationKey, 32)
             };
         }
         catch

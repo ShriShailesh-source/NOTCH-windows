@@ -1,9 +1,18 @@
 # PROGRESS.md — ISLAND Project Progress Log
 
 ## Current Development Phase
-Completed — **ISLAND v9.0 Visual Evolution Master Implementation** Verified (`138 / 138` tests, Before/After Benchmarks & Screenshots, `--qa-verify-ui`, Installed Runtime `PID 34436`, Local Only)
+Completed — **ISLAND P0 ChatGPT Web Activity Integration** Verified (`143 / 143` tests, `--qa-verify-ui`, Edge Extension Load, Live `PID 6428` Real-World ChatGPT/Codex/Antigravity Verification, Local Only)
 
 ## Completed Tasks
+- **P0 ChatGPT Web Activity Integration (`extensions/island-chatgpt-bridge/`, `ChatGptLoopbackBridgeServer.cs`, `AgentModels.cs`, `AgentSessionStateManager.cs`, `UnifiedActivityEngine.cs`, `IslandWindow.xaml.cs`)**:
+  - **Root Causes Repaired**:
+    1. `AppSettings.ChatGptBrowserBridgeEnabled` defaulted to `false` (blocking extension visibility out-of-the-box) and `/api/v1/chatgpt` did not enforce the disabled setting on POST.
+    2. `AgentSessionStateManager.SyncProcessPresenceInternal` overwrote `BrowserUiObserver` sessions with `HybridConfirmed` and falsely disconnected generating ChatGPT tabs whenever switching browser tabs changed `MainWindowTitle`.
+    3. `AgentSession.ProgressSnapshot`, `EnforceProgressInvariant`, `ArchiveCompletedTurnIfNeeded`, and `UnifiedActivityEngine` previously forced `100%` on `Completed` browser turns instead of honest progress-free completion.
+    4. `IslandWindow` lacked `HasCompactBannerActivity()` auto-reveal, omitted `Composing`/`Sending`/`Generating` cases from `FormatAgentStateLabel`, and `UnifiedActivityEngine` gave mirrored shell `BackgroundOperation` events (`84`) higher priority than active Agents (`82–83`) and ChatGPT web turns.
+    5. `extensions/island-chatgpt-bridge/content.js` missed ProseMirror child `Enter` submits, lacked Brave detection, ignored SPA conversation route switches, lacked `tab_active` / active heartbeats, and had no `manifest.firefox.json`.
+  - **Verified Fixes**: Upgraded extension (`v1.1.0`, zero prompt/content collection, `/codex` excluded, `manifest.firefox.json` added), enabled bridge by default, enforced zero-fake-percentage invariant across all ChatGPT web states (`Composing → Sending → Generating → Completed → Error → Disconnected`), isolated multi-tab & multi-provider switching (`ChatGPT`, `Antigravity`, `Codex`, `Claude Code`), raised active agent priority above mirrored `BackgroundOperation`, and wired `HasCompactBannerActivity` auto-reveal & Violet Aurora styling on `IslandWindow`.
+  - **Verification**: Passed `143 / 143` xUnit tests (+5 suites in `ChatGptWebIntegrationTests.cs`), `--qa-verify-ui` (`ExitCode 0`), Edge extension JS/manifest syntax & `--load-extension` smoke (`ExitCode 0`), and real-world live verification against installed `ISLAND.exe` (`PID 6428`, live UIA + visual screenshots showing `ChatGPT · Typing prompt`, `ChatGPT · Sending...`, `ChatGPT · Generating`, `ChatGPT Completed`, second `Brave` conversation, simultaneous `Codex` + `Antigravity` `+3`/`+4`, and Edge switch). Local `main` only (not pushed).
 - Preserved previous verified Release backups at `dist/ISLAND-v5.5-backup/` and `dist/ISLAND-v7.1-backup/`.
 - **ISLAND v9.0 Visual Evolution (`V9_VISUAL_EVOLUTION_REPORT.md`)**:
   - **Unified Design System (`ThemePalette.cs`, `SharedStyles.xaml`)**: Layered graphite/charcoal surfaces, `IslandThemeId.System` OS theme following, new default `IceBlue` (`#7CC4FF`) + Muted `Violet` (`#9D84F6`) accent pairing, full activity/status semantic brushes (`ActivityDownload`, `ActivityAgent`, `ActivitySystem`, `ActivityNotification`, `StatusSuccess`, `StatusWarning`, `StatusError`), and dynamic scaled corner-radius tokens (`Radius.Card`, `Radius.Control`, `Radius.Badge`, `Radius.Pill`).
@@ -27,10 +36,9 @@ Completed — **ISLAND v9.0 Visual Evolution Master Implementation** Verified (`
   - **Verification**: Passed `124 / 124` xUnit tests (`0` failed, `0` skipped, `0` warnings), `--qa-verify-ui` (ExitCode `0`), `--qa-profile` (`1,399 ms` startup, `0.0000%` avg CPU over `12.01s`, `80.15 MB` Private / `160.21 MB` Working Set), visual inspection of `artifacts/qa_diag_v8/*.png`, live upgraded install (`PID 44768` receiving live `Antigravity` bridge events), and live Windows + HTTP `127.0.0.1:47639` loopback security/isolation probe.
 
 ## Test Results
-- `138 / 138` xUnit tests passing (`0 failed, 0 skipped`), including `+3` v9 suites in `VisualEvolutionV9Tests.cs`.
-- `--qa-verify-ui`: ExitCode `0` (`ANIM_PASS`, `RAPID_TOGGLE_PASS`, `CALENDAR_CREATE_EDIT_PASS`, `CALENDAR_DELETE_PASS`, `HOVER_ROUNDTRIP_PASS`, `CURSOR_LEAVE_AFTER_CLICK_PASS`, `INTERRUPT_MOTION_PASS` `CenterDrift=0.000px`, `MINITOOLS_INTERACTION_PASS`, and `APPEARANCE_V9_PASS`).
-- `--qa-profile`: `StartupMs=1573` (vs baseline `2054`), `AvgCpuPercent=0.0000` over `12.00s`, `PrivateMb=83.45`, `WorkingSetMb=166.57`.
-- Visual QA (`artifacts/v9_baseline/*.png` vs `artifacts/v9_after/*.png`): verified activity accents, Aurora Edge, Mini Tools, and fixed Settings column wrapping.
+- `143 / 143` xUnit tests passing (`0 failed, 0 skipped`), including `+5` suites in `ChatGptWebIntegrationTests.cs`.
+- `--qa-verify-ui`: ExitCode `0` (`ANIM_PASS`, `RAPID_TOGGLE_PASS`, `CALENDAR_CREATE_EDIT_PASS`, `CALENDAR_DELETE_PASS`, `HOVER_ROUNDTRIP_PASS`, `CURSOR_LEAVE_AFTER_CLICK_PASS`, `INTERRUPT_MOTION_PASS` `CenterDrift=0.400px`, `MINITOOLS_INTERACTION_PASS`, and `APPEARANCE_V9_PASS`).
+- Live Installed Runtime (`C:\Users\shris\AppData\Local\Programs\ISLAND\ISLAND.exe`, `PID 6428`): verified `127.0.0.1:47629/api/v1/health`, full ChatGPT Web state transitions (`Idle → Composing → Sending → Generating → Completed`), second Brave conversation, simultaneous `Codex` + `Antigravity` + `ChatGPT`, visual screen capture, and Edge extension load.
 
 ## Known Limitations (Documented Honestly)
 - Standalone `ChatGPT.exe` (non-`OpenAI.Codex`) exposes no official Windows hook API; ChatGPT Web UI telemetry requires optional user-loaded MV3 extension `extensions/island-chatgpt-bridge/`.
@@ -41,4 +49,4 @@ Completed — **ISLAND v9.0 Visual Evolution Master Implementation** Verified (`
 - CPU ACPI thermal sensors remain `Unavailable` without elevation.
 
 ## Exact Next Action
-- Review `V9_VISUAL_EVOLUTION_REPORT.md` and `artifacts/v9_after/`; v9.0 changes are verified, installed (`PID 34436`), and committed locally on `main` (not pushed to GitHub).
+- Load `extensions/island-chatgpt-bridge` unpacked in Chrome/Edge/Brave (or temporary add-on via `manifest.firefox.json` in Firefox) to stream live `https://chatgpt.com` sessions into running `ISLAND.exe` (`PID 6428`). Changes are committed locally on `main` (not pushed to GitHub).

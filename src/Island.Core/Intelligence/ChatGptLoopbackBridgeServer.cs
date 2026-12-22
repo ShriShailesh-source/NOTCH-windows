@@ -117,6 +117,9 @@ public sealed class ChatGptLoopbackBridgeServer : IDisposable
 
     public async Task<(bool Success, string Message)> TestSelfLoopbackAsync(CancellationToken ct = default)
     {
+        if (!_settingsProvider().ChatGptBrowserBridgeEnabled)
+            return (false, "ChatGPT Browser Bridge is disabled in Settings.");
+
         if (!IsListening)
             return (false, "Browser bridge is currently disabled or disconnected.");
 
@@ -175,7 +178,9 @@ public sealed class ChatGptLoopbackBridgeServer : IDisposable
             var path = ctx.Request.Url?.AbsolutePath ?? "/";
             if (path.Equals("/api/v1/health", StringComparison.OrdinalIgnoreCase))
             {
-                var body = Encoding.UTF8.GetBytes("""{"ok":true,"app":"ISLAND","bridge":"local-companion","chatgptBridge":true,"downloadsBridge":true}""");
+                bool chatGptEnabled = _settingsProvider().ChatGptBrowserBridgeEnabled;
+                var body = Encoding.UTF8.GetBytes(
+                    $$$"""{"ok":true,"app":"ISLAND","bridge":"local-companion","chatgptBridge":{{{(chatGptEnabled ? "true" : "false")}}},"downloadsBridge":true}""");
                 ctx.Response.ContentType = "application/json";
                 ctx.Response.StatusCode = 200;
                 await ctx.Response.OutputStream.WriteAsync(body).ConfigureAwait(false);
@@ -223,6 +228,16 @@ public sealed class ChatGptLoopbackBridgeServer : IDisposable
 
             if (path.Equals("/api/v1/chatgpt", StringComparison.OrdinalIgnoreCase) && ctx.Request.HttpMethod == "POST")
             {
+                if (!_settingsProvider().ChatGptBrowserBridgeEnabled)
+                {
+                    ctx.Response.ContentType = "application/json";
+                    ctx.Response.StatusCode = 403;
+                    var disabled = Encoding.UTF8.GetBytes("""{"accepted":false,"reason":"ChatGPT browser bridge disabled in Settings"}""");
+                    await ctx.Response.OutputStream.WriteAsync(disabled).ConfigureAwait(false);
+                    ctx.Response.Close();
+                    return;
+                }
+
                 var contentType = ctx.Request.ContentType ?? string.Empty;
                 if (!string.IsNullOrWhiteSpace(contentType) &&
                     !contentType.Contains("application/json", StringComparison.OrdinalIgnoreCase) &&

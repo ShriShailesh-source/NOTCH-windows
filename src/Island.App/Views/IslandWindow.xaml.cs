@@ -1067,15 +1067,21 @@ public partial class IslandWindow : Window
     private IslandGeometry GetTargetGeometry(IslandState state)
     {
         bool hasMedia = IsActivelyPlayingMedia;
-        bool hasAgent = (_settings.AgentIntelligenceEnabled && (_primaryAgentSession?.HasConfirmedTaskActivity == true))
+        bool hasAgent = (_settings.AgentIntelligenceEnabled && (_primaryAgentSession?.HasCompactBannerActivity() == true))
             || _intelligence.Radar.GetActiveActivities().Any()
             || _intelligence.Downloads.GetActiveDownloads().Any();
         return IslandStateMachine.GetTargetGeometry(state, _settings, hasMedia, _latestLiveActivity.IsActive, hasAgent);
     }
 
-    private bool HasAutoRevealDownloadActivity()
+    private bool HasAutoRevealActivity()
     {
-        if (_suppressEnvironmentHooks || _isFullscreenBlocked || !_settings.ActivityRadarEnabled || !_settings.RadarMonitorDownloads)
+        if (_suppressEnvironmentHooks || _isFullscreenBlocked)
+            return false;
+
+        if (_settings.AgentIntelligenceEnabled && _primaryAgentSession is { } ps && ps.HasCompactBannerActivity())
+            return true;
+
+        if (!_settings.ActivityRadarEnabled || !_settings.RadarMonitorDownloads)
             return false;
 
         if (_intelligence.Downloads.GetActiveDownloads().Count > 0)
@@ -1187,7 +1193,7 @@ public partial class IslandWindow : Window
             _isHoverRevealed,
             _interactiveSession,
             _isFullscreenBlocked,
-            hasAutoRevealActivity: HasAutoRevealDownloadActivity());
+            hasAutoRevealActivity: HasAutoRevealActivity());
 
         // Wait until spring contraction settles before stepping behind active apps to avoid mid-collapse flicker
         if (desired is IslandWindowLayer.Background or IslandWindowLayer.FullscreenHidden && !allowBackgroundTransition)
@@ -2036,7 +2042,8 @@ public partial class IslandWindow : Window
         EvaluateAndApplyWindowLayer(allowBackgroundTransition: false);
 
         bool hasMedia = IsActivelyPlayingMedia;
-        bool hasAgent = _settings.AgentIntelligenceEnabled && (_primaryAgentSession?.IsActive == true);
+        bool hasAgent = _settings.AgentIntelligenceEnabled &&
+            (_primaryAgentSession?.HasCompactBannerActivity() == true || _primaryAgentSession?.IsActive == true);
         _stateMachine.ToggleCompactOrHub(hasMedia, _latestLiveActivity.IsActive, hasAgent);
     }
 
@@ -2195,7 +2202,7 @@ public partial class IslandWindow : Window
             _latestMedia,
             radarActive);
 
-        bool showAgent = _settings.AgentIntelligenceEnabled && (_primaryAgentSession?.HasConfirmedTaskActivity == true);
+        bool showAgent = _settings.AgentIntelligenceEnabled && (_primaryAgentSession?.HasCompactBannerActivity() == true);
         bool showMedia = IsActivelyPlayingMedia;
         bool showLive = _latestLiveActivity.IsActive;
         var activeDl = downloads.FirstOrDefault() ?? downloadsForSnapshot.FirstOrDefault();
@@ -2386,9 +2393,21 @@ public partial class IslandWindow : Window
             ApplyActivityChrome(agentKind, _primaryAgentSession.IsActivelyWorking, $"agent:{_primaryAgentSession.Agent}");
 
             int totalActivities = Math.Max(1, liveCount);
-            string currentAction = !string.IsNullOrWhiteSpace(_primaryAgentSession.LastActionLabel)
-                ? _primaryAgentSession.LastActionLabel
-                : _primaryAgentSession.CompactStatusText.TrimEnd('.');
+            string currentAction = _primaryAgentSession.Agent == AgentKind.ChatGPT
+                ? _primaryAgentSession.State switch
+                {
+                    AgentActivityState.Composing => "Typing prompt",
+                    AgentActivityState.Sending => "Sending...",
+                    AgentActivityState.Generating => "Generating",
+                    AgentActivityState.Completed => "Response done",
+                    AgentActivityState.Failed => "Response error",
+                    _ => !string.IsNullOrWhiteSpace(_primaryAgentSession.LastActionLabel)
+                        ? _primaryAgentSession.LastActionLabel
+                        : _primaryAgentSession.CompactStatusText.TrimEnd('.')
+                }
+                : (!string.IsNullOrWhiteSpace(_primaryAgentSession.LastActionLabel)
+                    ? _primaryAgentSession.LastActionLabel
+                    : _primaryAgentSession.CompactStatusText.TrimEnd('.'));
             CompactPrimaryText.MaxWidth = 186;
             CompactPrimaryText.Text = $"{GetShortProviderName(_primaryAgentSession.Agent)} · {currentAction}";
 
@@ -2402,7 +2421,10 @@ public partial class IslandWindow : Window
                 CompactAgentExtraText.Visibility = Visibility.Collapsed;
             }
 
-            CompactSecondaryText.Text = _primaryAgentSession.FormattedElapsed;
+            CompactSecondaryText.Text = _primaryAgentSession.Agent == AgentKind.ChatGPT &&
+                                        _primaryAgentSession.State == AgentActivityState.Composing
+                ? (string.IsNullOrWhiteSpace(_primaryAgentSession.ProjectName) ? "Web" : _primaryAgentSession.ProjectName)
+                : _primaryAgentSession.FormattedElapsed;
             CompactSecondaryText.Visibility = Visibility.Visible;
 
             var agentProg = _primaryAgentSession.ProgressSnapshot;
@@ -2416,9 +2438,13 @@ public partial class IslandWindow : Window
             }
             else if (_primaryAgentSession.IsActivelyWorking)
             {
-                // Subtle visible indeterminate activity bar when task is live without exact step count
+                // Animated indeterminate bar when task is active without exact progress (e.g., ChatGPT Generating / Sending)
                 CompactProgressTrack.Visibility = Visibility.Visible;
-                CompactProgressFill.Width = 56.0;
+                double trackWidth = Math.Max(140.0, GetTargetGeometry(IslandState.Compact).Width - 40.0);
+                double shimmerW = 54.0;
+                double phase = (Environment.TickCount64 % 1300) / 1300.0;
+                CompactProgressFill.Width = shimmerW;
+                CompactProgressFill.RenderTransform = new TranslateTransform(phase * Math.Max(40.0, trackWidth - shimmerW), 0);
             }
             return;
         }
@@ -3075,7 +3101,7 @@ public partial class IslandWindow : Window
         if (string.IsNullOrEmpty(_selectedAgentSessionKey))
             _selectedAgentSessionKey = session.SessionKey;
 
-        bool anyActive = _agentRouter.GetSessionsSnapshot().Any(s => s.HasConfirmedTaskActivity)
+        bool anyActive = _agentRouter.GetSessionsSnapshot().Any(s => s.HasCompactBannerActivity())
             || _intelligence.Downloads.GetActiveDownloads().Count > 0;
         if (anyActive && !_agentElapsedTimer.IsEnabled)
             _agentElapsedTimer.Start();
@@ -3083,6 +3109,7 @@ public partial class IslandWindow : Window
             _agentElapsedTimer.Stop();
 
         UpdateCompactDisplay();
+        EvaluateAndApplyWindowLayer(allowBackgroundTransition: true);
 
         if (_stateMachine.CurrentState == IslandState.Compact)
             AnimateToState(IslandState.Compact);
@@ -3118,9 +3145,24 @@ public partial class IslandWindow : Window
         var now = DateTimeOffset.UtcNow;
         bool staleChanged = _agentRouter.EvaluateStaleSessions(now);
 
-        if (_stateMachine.CurrentState == IslandState.Compact && _primaryAgentSession is { HasConfirmedTaskActivity: true })
+        if (_stateMachine.CurrentState == IslandState.Compact)
         {
-            CompactSecondaryText.Text = _primaryAgentSession.FormattedElapsed;
+            if (_primaryAgentSession is { } ps && ps.HasCompactBannerActivity(now))
+            {
+                if (ps.IsActivelyWorking)
+                    UpdateCompactDisplay();
+                else if (ps.Agent != AgentKind.ChatGPT || ps.State != AgentActivityState.Composing)
+                    CompactSecondaryText.Text = ps.FormattedElapsed;
+            }
+            else if (_agentRouter.GetSessionsSnapshot().All(s => !s.HasCompactBannerActivity(now)) &&
+                     _intelligence.Downloads.GetActiveDownloads().Count == 0)
+            {
+                UpdateCompactDisplay();
+                EvaluateAndApplyWindowLayer(allowBackgroundTransition: true);
+                if (_stateMachine.CurrentState == IslandState.Compact)
+                    AnimateToState(IslandState.Compact);
+                _agentElapsedTimer.Stop();
+            }
         }
         else if (_stateMachine.CurrentState == IslandState.AgentActivity && !staleChanged)
         {
@@ -3551,7 +3593,21 @@ public partial class IslandWindow : Window
             });
 
             // Row 4: Separate project attribution
-            if (!string.IsNullOrWhiteSpace(s.ProjectName))
+            if (s.DetectionMethod == AgentDetectionMethod.BrowserUiObserver)
+            {
+                string browserMeta = string.IsNullOrWhiteSpace(s.ProjectName) ? "Browser" : s.ProjectName;
+                string tabStatus = s.TabActive ? "Active tab" : "Background tab";
+                stack.Children.Add(new TextBlock
+                {
+                    Text = $"{browserMeta} · chatgpt.com · {tabStatus}",
+                    Style = (Style)Application.Current.Resources["Type.Caption"],
+                    FontSize = 10.8,
+                    Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+                    Margin = new Thickness(0, 0, 0, 6),
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+            }
+            else if (!string.IsNullOrWhiteSpace(s.ProjectName))
             {
                 stack.Children.Add(new TextBlock
                 {
@@ -3569,9 +3625,11 @@ public partial class IslandWindow : Window
             string modeLabel = prog.ConfidenceMode switch
             {
                 ProgressConfidenceMode.Exact => "Exact",
-                ProgressConfidenceMode.Completed => "Done",
+                ProgressConfidenceMode.Completed => s.DetectionMethod == AgentDetectionMethod.BrowserUiObserver ? "Done · No ETA" : "Done",
                 ProgressConfidenceMode.Failed => "Failed",
-                ProgressConfidenceMode.Indeterminate => s.State == AgentActivityState.Generating ? "Generating" : "Working",
+                ProgressConfidenceMode.Indeterminate => s.State == AgentActivityState.Sending
+                    ? "Sending"
+                    : (s.State == AgentActivityState.Generating ? "Generating" : "Working"),
                 ProgressConfidenceMode.Unavailable => s.State == AgentActivityState.Composing ? "Composing" : "Idle",
                 _ => "Progress"
             };
@@ -4127,6 +4185,14 @@ public partial class IslandWindow : Window
                 shimmer.HorizontalAlignment = HorizontalAlignment.Stretch;
                 shimmer.Opacity = 0.55;
             }
+            else if (statusModeLabel is not null &&
+                     (statusModeLabel.StartsWith("Done", StringComparison.OrdinalIgnoreCase) ||
+                      statusModeLabel.Equals("Completed", StringComparison.OrdinalIgnoreCase)))
+            {
+                shimmer.Width = double.NaN;
+                shimmer.HorizontalAlignment = HorizontalAlignment.Stretch;
+                shimmer.Opacity = 0.85;
+            }
             else
             {
                 shimmer.Width = double.NaN;
@@ -4169,7 +4235,10 @@ public partial class IslandWindow : Window
 
         string pidSuffix = selected.ProcessId.HasValue ? $" · PID {selected.ProcessId}" : string.Empty;
         string modelSuffix = string.IsNullOrWhiteSpace(selected.ModelName) ? string.Empty : $" · {selected.ModelName}";
-        SelectedAgentSessionMetaText.Text = $"{selected.AgentDisplayName} · {selected.ProjectName}{pidSuffix}{modelSuffix}";
+        string browserTabSuffix = selected.DetectionMethod == AgentDetectionMethod.BrowserUiObserver
+            ? $" · chatgpt.com · {(selected.TabActive ? "Active tab" : "Background tab")}"
+            : string.Empty;
+        SelectedAgentSessionMetaText.Text = $"{selected.AgentDisplayName} · {selected.ProjectName}{browserTabSuffix}{pidSuffix}{modelSuffix}";
 
         SelectedAgentStatusText.Text = FormatAgentStateBadge(selected);
         SelectedAgentStatusText.Foreground = GetAgentStateBrush(selected.State);
@@ -4182,7 +4251,19 @@ public partial class IslandWindow : Window
 
         var prog = selected.ProgressSnapshot;
         SelectedAgentMilestoneText.Text = $"Current milestone: {prog.CurrentMilestone}";
-        SelectedAgentPercentText.Text = prog.Percent.HasValue ? $"{prog.Percent.Value:0}%" : "Indeterminate";
+        SelectedAgentPercentText.Text = prog.Percent.HasValue
+            ? $"{prog.Percent.Value:0}%"
+            : (selected.DetectionMethod == AgentDetectionMethod.BrowserUiObserver
+                ? (selected.State switch
+                {
+                    AgentActivityState.Completed => "Response completed",
+                    AgentActivityState.Failed => "Error",
+                    AgentActivityState.Composing => "Composing",
+                    AgentActivityState.Sending => "Sending",
+                    AgentActivityState.Generating => "Live · No %",
+                    _ => "Idle"
+                })
+                : "Indeterminate");
         SelectedAgentEtaText.Text = prog.CompletionEstimateText;
         SelectedAgentProgressTrack.Children.Clear();
         SelectedAgentProgressTrack.Children.Add(BuildProgressBarElement(prog.Percent, GetAgentStateBrush(selected.State), selected.IsActivelyWorking, prog.ConfidenceMode.ToString()));
@@ -5042,6 +5123,9 @@ public partial class IslandWindow : Window
         AgentActivityState.Cancelled => "Cancelled",
         AgentActivityState.Disconnected => "Disconnected",
         AgentActivityState.Discovered => "Running · Activity unavailable",
+        AgentActivityState.Composing => "Composing prompt",
+        AgentActivityState.Sending => "Sending message",
+        AgentActivityState.Generating => "Generating response",
         AgentActivityState.Idle => "Idle",
         AgentActivityState.Unknown => "Activity unknown",
         _ => "Working"

@@ -203,6 +203,10 @@ public sealed class AgentEventRouter
                 session.WorkingDirectory = ev.WorkingDirectory;
             if (!string.IsNullOrWhiteSpace(ev.ModelName))
                 session.ModelName = ev.ModelName;
+            if (ev.TabActive.HasValue)
+                session.TabActive = ev.TabActive.Value;
+            if (!string.IsNullOrWhiteSpace(ev.ConversationKey))
+                session.ConversationKey = ev.ConversationKey;
             session.IsObserved = ev.IsObserved;
 
             session.State = ev.State;

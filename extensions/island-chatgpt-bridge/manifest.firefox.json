@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "ISLAND ChatGPT Activity Bridge",
+  "version": "1.1.0",
+  "description": "Reports anonymous ChatGPT web lifecycle state (idle, composing, sending, generating, completed, error) to ISLAND over localhost without reading prompt or response text.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "island-chatgpt-bridge@island.local",
+      "strict_min_version": "112.0"
+    }
+  },
+  "permissions": [],
+  "host_permissions": [
+    "https://chatgpt.com/*",
+    "https://chat.openai.com/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

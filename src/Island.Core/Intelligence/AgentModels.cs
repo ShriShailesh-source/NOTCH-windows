@@ -138,6 +138,8 @@ public sealed record AgentEvent
     public string TestOutcome { get; init; } = string.Empty;
     public DateTimeOffset TimestampUtc { get; init; } = DateTimeOffset.UtcNow;
     public bool IsSimulated { get; init; }
+    public bool? TabActive { get; init; }
+    public string ConversationKey { get; init; } = string.Empty;
     public double? ReportedProgressPercent { get; init; }
     public int? CompletedSteps { get; init; }
     public int? TotalSteps { get; init; }
@@ -244,6 +246,8 @@ public sealed class AgentSession
     public bool IsProcessAlive { get; set; }
     public AgentDetectionMethod DetectionMethod { get; set; } = AgentDetectionMethod.HookEvents;
     public AgentConfidence Confidence { get; set; } = AgentConfidence.Confirmed;
+    public bool TabActive { get; set; } = true;
+    public string ConversationKey { get; set; } = string.Empty;
     public bool UiNotified { get; set; }
     public List<AgentEvent> RecentEvents { get; } = new();
     public List<string> ReadFiles { get; } = new();
@@ -257,17 +261,20 @@ public sealed class AgentSession
     {
         get
         {
+            bool isBrowserUi = DetectionMethod == AgentDetectionMethod.BrowserUiObserver;
             double? safePct = State switch
             {
-                AgentActivityState.Completed => 100.0,
+                AgentActivityState.Completed => isBrowserUi ? null : 100.0,
                 AgentActivityState.Failed or AgentActivityState.Cancelled or AgentActivityState.Disconnected or AgentActivityState.Discovered or AgentActivityState.Unknown or AgentActivityState.Idle or AgentActivityState.Composing => null,
-                _ => ProgressPercent is >= 0.0 and < 100.0 ? ProgressPercent : null
+                _ => isBrowserUi
+                    ? null
+                    : (ProgressPercent is >= 0.0 and < 100.0 ? ProgressPercent : null)
             };
             ProgressConfidenceMode conf = State switch
             {
                 AgentActivityState.Completed => ProgressConfidenceMode.Completed,
                 AgentActivityState.Failed => ProgressConfidenceMode.Failed,
-                AgentActivityState.Cancelled or AgentActivityState.Disconnected or AgentActivityState.Discovered or AgentActivityState.Unknown or AgentActivityState.Idle => ProgressConfidenceMode.Unavailable,
+                AgentActivityState.Cancelled or AgentActivityState.Disconnected or AgentActivityState.Discovered or AgentActivityState.Unknown or AgentActivityState.Idle or AgentActivityState.Composing => ProgressConfidenceMode.Unavailable,
                 _ when safePct.HasValue && CompletedSteps.HasValue && TotalSteps is > 0 => ProgressConfidenceMode.Exact,
                 _ when safePct.HasValue => ProgressConfidenceMode.Determinate,
                 _ when IsActive => ProgressConfidenceMode.Indeterminate,
@@ -276,16 +283,20 @@ public sealed class AgentSession
             return new AgentTaskProgress(
                 Percent: safePct,
                 IsIndeterminate: conf == ProgressConfidenceMode.Indeterminate,
-                CompletedSteps: CompletedSteps,
-                TotalSteps: TotalSteps,
+                CompletedSteps: safePct.HasValue ? CompletedSteps : null,
+                TotalSteps: safePct.HasValue ? TotalSteps : null,
                 CurrentMilestone: string.IsNullOrWhiteSpace(CurrentMilestone) ? CompactStatusText : CurrentMilestone,
                 CompletedMilestones: CompletedMilestones.ToList(),
                 RemainingMilestones: RemainingMilestones.ToList(),
-                EstimatedRemaining: safePct.HasValue ? EstimatedRemaining : null,
-                CompletionEstimateText: safePct.HasValue && !string.IsNullOrWhiteSpace(CompletionEstimateText)
-                    ? CompletionEstimateText
-                    : (State == AgentActivityState.Completed ? $"Completed {UpdatedUtc.LocalDateTime:HH:mm}" : "Completion time unavailable"),
-                ProgressSource: safePct.HasValue ? ProgressSource : conf.ToString(),
+                EstimatedRemaining: !isBrowserUi && safePct.HasValue ? EstimatedRemaining : null,
+                CompletionEstimateText: isBrowserUi
+                    ? (State == AgentActivityState.Completed
+                        ? $"Response completed {UpdatedUtc.LocalDateTime:HH:mm}"
+                        : (State == AgentActivityState.Failed ? "Response error" : "Live web activity (no ETA)"))
+                    : (safePct.HasValue && !string.IsNullOrWhiteSpace(CompletionEstimateText)
+                        ? CompletionEstimateText
+                        : (State == AgentActivityState.Completed ? $"Completed {UpdatedUtc.LocalDateTime:HH:mm}" : "Completion time unavailable")),
+                ProgressSource: isBrowserUi ? "Browser UI" : (safePct.HasValue ? ProgressSource : conf.ToString()),
                 ConfidenceMode: conf);
         }
     }
@@ -327,6 +338,27 @@ public sealed class AgentSession
         !IsStale &&
         DetectionMethod is AgentDetectionMethod.HookEvents or AgentDetectionMethod.HybridConfirmed or AgentDetectionMethod.SyntheticDiagnostic or AgentDetectionMethod.BrowserUiObserver &&
         IsActive;
+
+    public bool HasCompactBannerActivity(DateTimeOffset? nowUtc = null)
+    {
+        if (IsStale || DetectionMethod == AgentDetectionMethod.ProcessOnly)
+            return false;
+
+        if (HasConfirmedTaskActivity)
+            return true;
+
+        var now = nowUtc ?? DateTimeOffset.UtcNow;
+        if (DetectionMethod == AgentDetectionMethod.BrowserUiObserver && State == AgentActivityState.Composing)
+            return TabActive && (now - UpdatedUtc) <= TimeSpan.FromSeconds(45);
+
+        if (State == AgentActivityState.Completed)
+            return (now - (CompletedAtUtc ?? UpdatedUtc)) <= TimeSpan.FromSeconds(10);
+
+        if (State == AgentActivityState.Failed)
+            return (now - UpdatedUtc) <= TimeSpan.FromSeconds(15);
+
+        return false;
+    }
 
     public bool IsWaiting => !IsStale && State is AgentActivityState.WaitingForApproval or AgentActivityState.WaitingForUserInput;
     public bool IsActivelyWorking => HasConfirmedTaskActivity && !IsWaiting;
@@ -377,6 +409,20 @@ public sealed class AgentSession
 
     public void EnforceProgressInvariant()
     {
+        if (DetectionMethod == AgentDetectionMethod.BrowserUiObserver)
+        {
+            ProgressPercent = null;
+            EstimatedRemaining = null;
+            CompletionEstimateText = State switch
+            {
+                AgentActivityState.Completed => "Response completed",
+                AgentActivityState.Failed => "Response error",
+                _ => "Live web activity (no ETA)"
+            };
+            ProgressSource = "Browser UI";
+            return;
+        }
+
         if (State == AgentActivityState.Completed)
         {
             ProgressPercent = 100.0;

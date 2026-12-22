@@ -1,14 +1,18 @@
-// Relays local UI-state signals exclusively to 127.0.0.1:47629 (ISLAND Loopback Bridge).
-const BRIDGE_URL = "http://127.0.0.1:47629/api/v1/chatgpt";
+const ENDPOINT = "http://127.0.0.1:47629/api/v1/chatgpt";
+const api = typeof browser !== "undefined" ? browser : chrome;
 
-chrome.runtime.onMessage.addListener((msg) => {
-  if (!msg || msg.type !== "island_chatgpt_state" || !msg.payload) return;
+api.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (!message || message.type !== "island-chatgpt-state") {
+    return false;
+  }
 
-  fetch(BRIDGE_URL, {
+  fetch(ENDPOINT, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(msg.payload)
-  }).catch(() => {
-    // Silent backoff when ISLAND or its optional bridge is paused/disabled.
-  });
+    body: JSON.stringify(message.payload)
+  })
+    .then((res) => sendResponse({ ok: res.ok, status: res.status }))
+    .catch(() => sendResponse({ ok: false, status: 0 }));
+
+  return true;
 });

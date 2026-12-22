@@ -49,14 +49,17 @@ public sealed class AgentSessionStateManager
 
     public AgentSession? GetPrimarySession()
     {
+        var now = DateTimeOffset.UtcNow;
         lock (_sync)
         {
             return _sessions.Values
                 .OrderByDescending(s => s.State == AgentActivityState.WaitingForApproval)
                 .ThenByDescending(s => s.State == AgentActivityState.WaitingForUserInput)
-                .ThenByDescending(s => s.State == AgentActivityState.Failed)
                 .ThenByDescending(s => s.IsActivelyWorking)
+                .ThenByDescending(s => s.HasCompactBannerActivity(now))
+                .ThenByDescending(s => s.State == AgentActivityState.Failed)
                 .ThenByDescending(s => s.HasConfirmedTaskActivity)
+                .ThenByDescending(s => s.DetectionMethod == AgentDetectionMethod.BrowserUiObserver && s.TabActive && s.State != AgentActivityState.Disconnected)
                 .ThenByDescending(s => s.UpdatedUtc)
                 .FirstOrDefault();
         }
@@ -280,7 +283,9 @@ public sealed class AgentSessionStateManager
             IsSimulated = session.IsSimulated,
             DetectionMethod = session.DetectionMethod,
             Confidence = session.Confidence,
-            ProgressPercent = session.State == AgentActivityState.Completed ? 100.0 : null
+            ProgressPercent = session.State == AgentActivityState.Completed && session.DetectionMethod != AgentDetectionMethod.BrowserUiObserver
+                ? 100.0
+                : null
         };
         archive.RecentEvents.AddRange(session.RecentEvents.TakeLast(12));
         historyService.RecordOrUpdateSession(archive, retentionDays);
@@ -306,12 +311,43 @@ public sealed class AgentSessionStateManager
             // 1. Update / attach live OS processes without overwriting confirmed Completed/Failed task states
             foreach (var proc in runningProcesses)
             {
+                bool isBrowserProc = proc.InstanceKey.Contains("browser-pid-", StringComparison.OrdinalIgnoreCase);
+
+                // Avoid duplicating a browser ChatGPT tab placeholder once live BrowserUiObserver telemetry is present for that browser/tab
+                if (isBrowserProc && proc.Provider == AgentKind.ChatGPT)
+                {
+                    var matchingBrowserSession = _sessions.Values.FirstOrDefault(s =>
+                        s.Agent == AgentKind.ChatGPT &&
+                        s.DetectionMethod == AgentDetectionMethod.BrowserUiObserver &&
+                        !s.IsStale &&
+                        s.State != AgentActivityState.Disconnected &&
+                        (s.ProcessId == proc.ProcessId ||
+                         string.IsNullOrWhiteSpace(s.ProjectName) ||
+                         string.IsNullOrWhiteSpace(proc.ProjectName) ||
+                         s.ProjectName.Contains(proc.ProjectName, StringComparison.OrdinalIgnoreCase) ||
+                         proc.ProjectName.Contains(s.ProjectName, StringComparison.OrdinalIgnoreCase)));
+
+                    if (matchingBrowserSession is not null)
+                    {
+                        matchingBrowserSession.ProcessId ??= proc.ProcessId;
+                        matchingBrowserSession.ParentProcessId ??= proc.ParentProcessId;
+                        if (string.IsNullOrWhiteSpace(matchingBrowserSession.ExecutablePath))
+                            matchingBrowserSession.ExecutablePath = proc.ExecutablePath;
+                        matchingBrowserSession.IsProcessAlive = true;
+                        matchingBrowserSession.LastObservedProcessUtc = now;
+                        if (_sessions.Remove(proc.InstanceKey))
+                            changed = true;
+                        continue;
+                    }
+                }
+
                 var matchingHookSession = _sessions.Values.FirstOrDefault(s =>
                     s.Agent == proc.Provider &&
                     s.DetectionMethod != AgentDetectionMethod.ProcessOnly &&
                     s.DetectionMethod != AgentDetectionMethod.SyntheticDiagnostic &&
+                    s.DetectionMethod != AgentDetectionMethod.BrowserUiObserver &&
                     (s.ProcessId == proc.ProcessId ||
-                     (s.ProcessId == null && s.IsActive &&
+                     (s.ProcessId == null && s.IsActive && !proc.IsDesktopHostOnly &&
                       (string.IsNullOrWhiteSpace(proc.ProjectName) ||
                        string.IsNullOrWhiteSpace(s.ProjectName) ||
                        s.ProjectName.Contains(proc.ProjectName, StringComparison.OrdinalIgnoreCase) ||
@@ -399,8 +435,13 @@ public sealed class AgentSessionStateManager
             }
 
             // 2. Detect closed processes cleanly without leaving phantom active tasks
+            // Note: BrowserUiObserver sessions depend on browser pagehide/extension stale timeouts, NOT active MainWindowTitle!
+            // Switching Chrome tabs from chatgpt.com to YouTube removes browser-pid from MainWindowTitle even while ChatGPT still generates.
             foreach (var session in _sessions.Values)
             {
+                if (session.DetectionMethod == AgentDetectionMethod.BrowserUiObserver)
+                    continue;
+
                 if (session.ProcessId.HasValue &&
                     session.IsProcessAlive &&
                     !observedPids.Contains(session.ProcessId.Value))
