@@ -70,6 +70,7 @@ public partial class IslandWindow : Window
     private readonly DispatcherTimer _downloadRefreshTimer;
     private DateTimeOffset _lastDownloadFinishedUtc = DateTimeOffset.MinValue;
     private bool _hadActiveDownloads;
+    private bool _downloaderOnlyViewActive;
     private string _lastLoggedDownloadSummary = string.Empty;
     private string _lastCompactVisualKey = string.Empty;
     private double _lastCompactProgressWidth;
@@ -196,6 +197,19 @@ public partial class IslandWindow : Window
     }
 
     internal void QaActivateForInputForTest() => AllowForegroundInputActivation(activateNow: false);
+    internal bool QaHasAutoRevealActivity() => HasAutoRevealActivity();
+    internal void QaRenderDownloaderOrAgentForTest()
+    {
+        SwitchToState(IslandState.AgentActivity);
+        if (!IsLoaded)
+            OnStateChanged(IslandState.AgentActivity);
+    }
+    internal void QaCollapseToCompactForTest()
+    {
+        _stateMachine.TransitionTo(IslandState.Compact);
+        if (!IsLoaded)
+            OnStateChanged(IslandState.Compact);
+    }
 
     public event EventHandler? OpenSettingsRequested;
     public event EventHandler? OpenIntegrationsDiagnosticsRequested;
@@ -785,8 +799,9 @@ public partial class IslandWindow : Window
     private void ExpandToContextualTarget(MotionProfile profile)
     {
         bool hasMedia = IsActivelyPlayingMedia;
+        bool hasDownloads = _settings.ActivityRadarEnabled && _settings.RadarMonitorDownloads && _intelligence.Downloads.GetActiveDownloads().Any();
         bool hasAgent = (_settings.AgentIntelligenceEnabled && (_primaryAgentSession?.IsActive == true))
-            || _intelligence.Downloads.GetActiveDownloads().Any();
+            || hasDownloads;
         _stateMachine.ToggleCompactOrHub(hasMedia, _latestLiveActivity.IsActive, hasAgent);
 
         // ToggleCompactOrHub synchronously transitions state & fires AnimateToState; ensure requested profile
@@ -1075,27 +1090,11 @@ public partial class IslandWindow : Window
 
     private bool HasAutoRevealActivity()
     {
-        if (_suppressEnvironmentHooks || _isFullscreenBlocked)
+        if (_isFullscreenBlocked)
             return false;
 
-        if (_settings.AgentIntelligenceEnabled && _primaryAgentSession is { } ps && !ps.IsStale)
-        {
-            var age = DateTimeOffset.UtcNow - ps.UpdatedUtc;
-            if (ps.IsWaiting && age <= TimeSpan.FromMinutes(3))
-                return true;
-
-            // Only ChatGPT Web active response turns auto-surface briefly; routine IDE agent work stays discreet until hovered.
-            if (ps.DetectionMethod == AgentDetectionMethod.BrowserUiObserver)
-            {
-                if (ps.State is AgentActivityState.Sending or AgentActivityState.Generating && age <= TimeSpan.FromMinutes(2))
-                    return true;
-                if (ps.State == AgentActivityState.Completed && age <= TimeSpan.FromSeconds(6))
-                    return true;
-                if (ps.State == AgentActivityState.Failed && age <= TimeSpan.FromSeconds(8))
-                    return true;
-            }
-        }
-
+        // Automatic background mode auto-reveals ONLY while active downloads are in progress (and 4s completion settle).
+        // Agents, ChatGPT, and Media remain discreet behind other apps unless hovered or AlwaysVisible.
         if (!_settings.ActivityRadarEnabled || !_settings.RadarMonitorDownloads)
             return false;
 
@@ -1113,6 +1112,7 @@ public partial class IslandWindow : Window
         if (activeCount > 0)
         {
             _hadActiveDownloads = true;
+            _downloaderOnlyViewActive = true;
             if (!_downloadRefreshTimer.IsEnabled)
                 _downloadRefreshTimer.Start();
             if (!_agentElapsedTimer.IsEnabled)
@@ -1189,6 +1189,8 @@ public partial class IslandWindow : Window
         {
             _downloadRefreshTimer.Stop();
             _lastDownloadFinishedUtc = DateTimeOffset.MinValue;
+            if (_stateMachine.CurrentState == IslandState.Compact)
+                _downloaderOnlyViewActive = false;
             EvaluateAndApplyWindowLayer(allowBackgroundTransition: true);
         }
     }
@@ -1464,7 +1466,10 @@ public partial class IslandWindow : Window
             state = IslandState.ExpandedHub;
         if (state == IslandState.SystemStatus && !_settings.SystemMonitorEnabled)
             state = IslandState.ExpandedHub;
-        if (state == IslandState.AgentActivity && !_settings.AgentIntelligenceEnabled)
+        if (state == IslandState.AgentActivity &&
+            !_settings.AgentIntelligenceEnabled &&
+            !_downloaderOnlyViewActive &&
+            !_intelligence.Downloads.GetActiveDownloads().Any())
             state = IslandState.ExpandedHub;
         if (state == IslandState.MiniTools && IsModuleDisabled("mini-tools"))
             state = IslandState.ExpandedHub;
@@ -1663,6 +1668,12 @@ public partial class IslandWindow : Window
 
         if (nextState == IslandState.AgentActivity)
         {
+            bool hasLiveOrRecentDl = _intelligence.Downloads.GetActiveDownloads().Count > 0
+                || (_lastDownloadFinishedUtc != DateTimeOffset.MinValue &&
+                    (DateTimeOffset.UtcNow - _lastDownloadFinishedUtc) < TimeSpan.FromSeconds(4));
+            if (hasLiveOrRecentDl)
+                _downloaderOnlyViewActive = true;
+
             AgentActivityPanel.Width = GetTargetGeometry(IslandState.AgentActivity).Width;
             RenderAgentActivityView();
             bool hasLiveWorkOrDl = _agentRouter.GetSessionsSnapshot().Any(s => s.HasConfirmedTaskActivity)
@@ -1670,12 +1681,16 @@ public partial class IslandWindow : Window
             if (hasLiveWorkOrDl && !_agentElapsedTimer.IsEnabled)
                 _agentElapsedTimer.Start();
         }
-        else if (nextState == IslandState.Compact)
+        else if (nextState is not (IslandState.AgentActivity or IslandState.Notification))
         {
-            // Clear expanded animated cards so zero off-screen/hidden progress storyboards keep rendering at idle
-            AgentActiveWorkPanel.Children.Clear();
-            AgentDownloadsPanel.Children.Clear();
-            UpdateCompactDisplay();
+            _downloaderOnlyViewActive = false;
+            if (nextState == IslandState.Compact)
+            {
+                // Clear expanded animated cards so zero off-screen/hidden progress storyboards keep rendering at idle
+                AgentActiveWorkPanel.Children.Clear();
+                AgentDownloadsPanel.Children.Clear();
+                UpdateCompactDisplay();
+            }
         }
 
         if (nextState == IslandState.Intelligence)
@@ -2188,6 +2203,9 @@ public partial class IslandWindow : Window
         if (_stateMachine.CurrentState == IslandState.Media)
             return;
 
+        if (_settings.VisibilityMode == IslandVisibilityMode.Automatic && !_isSessionPinned && !_isHoverRevealed)
+            return;
+
         _notificationService.Enqueue(new IslandNotification
         {
             Title = info.Title,
@@ -2221,8 +2239,10 @@ public partial class IslandWindow : Window
         bool showMedia = IsActivelyPlayingMedia;
         bool showLive = _latestLiveActivity.IsActive;
         var activeDl = downloads.FirstOrDefault() ?? downloadsForSnapshot.FirstOrDefault();
-        var primaryUnified = unified.FirstOrDefault(u => (u.IsLive || u.Category == Island.Core.Activity.UnifiedActivityCategory.Download && u.IsRecentCompletion()) &&
-                                                         u.Category != Island.Core.Activity.UnifiedActivityCategory.Media);
+        var primaryUnified = unified.FirstOrDefault(u => u.Category == Island.Core.Activity.UnifiedActivityCategory.Download &&
+                                                         (u.IsLive || u.IsRecentCompletion()))
+            ?? unified.FirstOrDefault(u => (u.IsLive || u.Category == Island.Core.Activity.UnifiedActivityCategory.Download && u.IsRecentCompletion()) &&
+                                           u.Category != Island.Core.Activity.UnifiedActivityCategory.Media);
 
         if (showLive)
         {
@@ -2372,9 +2392,10 @@ public partial class IslandWindow : Window
             }
             CompactSecondaryText.Visibility = Visibility.Visible;
 
-            if (liveCount > 1)
+            int badgeExtraCount = isDl ? Math.Max(0, downloads.Count - 1) : Math.Max(0, liveCount - 1);
+            if (badgeExtraCount > 0)
             {
-                CompactAgentExtraText.Text = $"+{liveCount - 1}";
+                CompactAgentExtraText.Text = $"+{badgeExtraCount}";
                 CompactAgentExtraText.Visibility = Visibility.Visible;
             }
             else
@@ -3142,6 +3163,9 @@ public partial class IslandWindow : Window
         if (_stateMachine.CurrentState == IslandState.AgentActivity)
             return;
 
+        if (_settings.VisibilityMode == IslandVisibilityMode.Automatic && !_isSessionPinned && !_isHoverRevealed)
+            return;
+
         _notificationService.Enqueue(new IslandNotification
         {
             Title = notif.Title,
@@ -3162,6 +3186,15 @@ public partial class IslandWindow : Window
 
         if (_stateMachine.CurrentState == IslandState.Compact)
         {
+            bool downloadsShowingInCompact = _intelligence.Downloads.GetActiveDownloads().Count > 0 ||
+                (_lastDownloadFinishedUtc != DateTimeOffset.MinValue && (now - _lastDownloadFinishedUtc) < TimeSpan.FromSeconds(4));
+
+            if (downloadsShowingInCompact)
+            {
+                // Keep live download percentage / Done text owned strictly by download updates without agent elapsed overwriting
+                return;
+            }
+
             if (_primaryAgentSession is { } ps && ps.HasCompactBannerActivity(now))
             {
                 if (ps.IsActivelyWorking)
@@ -3282,12 +3315,63 @@ public partial class IslandWindow : Window
 
     private void RenderAgentActivityView()
     {
+        var now = DateTimeOffset.UtcNow;
+        var activeDownloads = _intelligence.Downloads.GetActiveDownloads();
+        if (activeDownloads.Count > 0)
+            _downloaderOnlyViewActive = true;
+
+        var downloads = activeDownloads.ToList();
+        if (downloads.Count == 0)
+        {
+            downloads = _intelligence.Downloads.GetRecentDownloads(3)
+                .Where(d => (now - (d.CompletedUtc ?? d.LastUpdatedUtc)) <= TimeSpan.FromSeconds(45))
+                .ToList();
+        }
+
+        // Focused Downloader screen while a download is active (and until user collapses after completion)
+        if (_downloaderOnlyViewActive)
+        {
+            _showAgentDetailView = false;
+            SetAgentTabVisibility(AgentLiveTabContent);
+            AgentPanelTitleText.Text = "Downloads";
+            AgentCountBadgeText.Text = activeDownloads.Count > 0
+                ? (activeDownloads.Count == 1
+                    ? $"1 active · {activeDownloads[0].SourceApplication}"
+                    : $"{activeDownloads.Count} active downloads")
+                : (downloads.Count > 0 ? "Download complete" : "Idle");
+
+            AgentHeaderTabsGroup.Visibility = Visibility.Collapsed;
+            AgentProviderFilterBar.Visibility = Visibility.Collapsed;
+            AgentLiveOverviewScroll.Visibility = Visibility.Visible;
+            AgentSessionDetail.Visibility = Visibility.Collapsed;
+            AgentActionButtonsPanel.Children.Clear();
+            _liveElapsedLabels.Clear();
+            _liveRelativeEventLabels.Clear();
+
+            AgentActiveWorkHeader.Visibility = Visibility.Collapsed;
+            AgentActiveWorkPanel.Children.Clear();
+            AgentSystemActivityHeader.Visibility = Visibility.Collapsed;
+            AgentSystemActivityPanel.Children.Clear();
+            AgentRecentActivityHeaderGrid.Visibility = Visibility.Collapsed;
+            AgentRecentActivityPanel.Children.Clear();
+            AgentAppsDrawerCard.Visibility = Visibility.Collapsed;
+            AgentAppsDrawerList.Children.Clear();
+
+            AgentEmptyState.Visibility = downloads.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            AgentDownloadsHeader.Text = activeDownloads.Count > 0 ? "ACTIVE DOWNLOADS" : "DOWNLOADS";
+            PopulateDownloadsSection(downloads);
+            return;
+        }
+
+        AgentPanelTitleText.Text = "Agents";
+        AgentDownloadsHeader.Text = "DOWNLOADS";
+        AgentHeaderTabsGroup.Visibility = Visibility.Visible;
+        AgentProviderFilterBar.Visibility = Visibility.Visible;
+
         var allSessions = _agentRouter.GetSessionsSnapshot();
         var filtered = _liveAgentFilter.HasValue
             ? allSessions.Where(s => s.Agent == _liveAgentFilter.Value).ToList()
             : allSessions.ToList();
-
-        var now = DateTimeOffset.UtcNow;
 
         // Strictly separate ACTIVE WORK (confirmed live tasks, waiting tasks, or brief 20s completion transition)
         // from passive running apps & disconnected processes
@@ -3303,14 +3387,6 @@ public partial class IslandWindow : Window
         var processOnlyApps = filtered
             .Where(s => s.DetectionMethod == AgentDetectionMethod.ProcessOnly && s.IsProcessAlive)
             .ToList();
-
-        var downloads = _intelligence.Downloads.GetActiveDownloads().ToList();
-        if (downloads.Count == 0)
-        {
-            downloads = _intelligence.Downloads.GetRecentDownloads(3)
-                .Where(d => (now - (d.CompletedUtc ?? d.LastUpdatedUtc)) <= TimeSpan.FromSeconds(45))
-                .ToList();
-        }
 
         var sysGroups = _intelligence.GetGroupedSystemActivity(6)
             .Where(g => g.Kind != DesktopActivityKind.Download)
@@ -3487,7 +3563,11 @@ public partial class IslandWindow : Window
                 SwitchToState(IslandState.SystemStatus);
                 break;
             case "agents":
+                _downloaderOnlyViewActive = false;
+                SwitchToState(IslandState.AgentActivity);
+                break;
             case "downloads":
+                _downloaderOnlyViewActive = true;
                 SwitchToState(IslandState.AgentActivity);
                 break;
             case "clipboard-studio":

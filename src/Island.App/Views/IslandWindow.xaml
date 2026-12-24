@@ -986,7 +986,7 @@
                                           Data="M15,18L9,12L15,6V18Z" />
                                 </Button>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <TextBlock Text="Agents" Style="{StaticResource Type.DisplayTitle}" LineHeight="20" />
+                                    <TextBlock x:Name="AgentPanelTitleText" Text="Agents" Style="{StaticResource Type.DisplayTitle}" LineHeight="20" />
                                     <TextBlock x:Name="AgentCountBadgeText" Text="Idle" Style="{StaticResource Type.MicroSection}"
                                                FontSize="9.5" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,1,0,0"
                                                TextTrimming="CharacterEllipsis" />
@@ -994,14 +994,16 @@
                             </Grid>
 
                             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <Button x:Name="AgentTabLiveBtn" Style="{StaticResource PillTabButtonStyle}" Padding="7,4" Margin="0,0,2,0"
-                                        Content="Live" Click="OnAgentTabLiveClicked" />
-                                <Button x:Name="AgentTabAttentionBtn" Style="{StaticResource PillTabButtonStyle}" Padding="7,4" Margin="0,0,2,0"
-                                        Content="Queue" Click="OnAgentTabAttentionClicked" />
-                                <Button x:Name="AgentTabProjectsBtn" Style="{StaticResource PillTabButtonStyle}" Padding="7,4" Margin="0,0,2,0"
-                                        Content="Projects" Click="OnAgentTabProjectsClicked" />
-                                <Button x:Name="AgentTabHistoryBtn" Style="{StaticResource PillTabButtonStyle}" Padding="7,4" Margin="0,0,4,0"
-                                        Content="History" Click="OnAgentTabHistoryClicked" />
+                                <StackPanel x:Name="AgentHeaderTabsGroup" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="AgentTabLiveBtn" Style="{StaticResource PillTabButtonStyle}" Padding="7,4" Margin="0,0,2,0"
+                                            Content="Live" Click="OnAgentTabLiveClicked" />
+                                    <Button x:Name="AgentTabAttentionBtn" Style="{StaticResource PillTabButtonStyle}" Padding="7,4" Margin="0,0,2,0"
+                                            Content="Queue" Click="OnAgentTabAttentionClicked" />
+                                    <Button x:Name="AgentTabProjectsBtn" Style="{StaticResource PillTabButtonStyle}" Padding="7,4" Margin="0,0,2,0"
+                                            Content="Projects" Click="OnAgentTabProjectsClicked" />
+                                    <Button x:Name="AgentTabHistoryBtn" Style="{StaticResource PillTabButtonStyle}" Padding="7,4" Margin="0,0,4,0"
+                                            Content="History" Click="OnAgentTabHistoryClicked" />
+                                </StackPanel>
                                 <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26"
                                         Click="OnCollapseClicked" ToolTip="Collapse">
                                     <Path Width="10" Height="10" Stretch="Uniform"
@@ -1021,7 +1023,7 @@
                             </Grid.RowDefinitions>
 
                             <!-- Provider Filter Row (Diagnostics cleanly moved to secondary location) -->
-                            <ScrollViewer Grid.Row="0" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Margin="0,0,0,8">
+                            <ScrollViewer x:Name="AgentProviderFilterBar" Grid.Row="0" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Margin="0,0,0,8">
                                 <StackPanel Orientation="Horizontal">
                                     <Button x:Name="LiveFilterAllBtn" Style="{StaticResource PillTabButtonStyle}" Padding="10,4" Margin="0,0,4,0" Content="All" Click="OnLiveFilterAllClicked" />
                                     <Button x:Name="LiveFilterCodexBtn" Style="{StaticResource PillTabButtonStyle}" Padding="10,4" Margin="0,0,4,0" Content="Codex" Click="OnLiveFilterCodexClicked" />

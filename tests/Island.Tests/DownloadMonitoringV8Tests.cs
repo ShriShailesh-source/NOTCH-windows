@@ -1,10 +1,13 @@
 using System.Net;
 using System.Net.Http;
 using System.Text;
+using System.Windows;
+using Island.App.Views;
 using Island.Core.Activity;
 using Island.Core.Intelligence;
 using Island.Core.Models;
 using Island.Core.Services;
+using Island.Core.State;
 using Xunit;
 
 namespace Island.Tests;
@@ -244,5 +247,88 @@ public sealed class DownloadMonitoringV8Tests : IDisposable
         Assert.Empty(dlSvc.GetActiveDownloads());
         Assert.Single(dlSvc.GetRecentDownloads());
         Assert.Equal(DownloadStatus.Completed, dlSvc.GetRecentDownloads()[0].Status);
+    }
+
+    [Fact]
+    public void AutoRevealAndDownloaderScreen_ActivateOnlyForActiveDownloadsUntilCompleted()
+    {
+        WpfTestHost.Run(() =>
+        {
+            var settingsSvc = new SettingsService(Path.Combine(_tempDir, "settings.json"));
+            var settings = settingsSvc.Current;
+            settings.VisibilityMode = IslandVisibilityMode.Automatic;
+            settings.ActivityRadarEnabled = true;
+            settings.RadarMonitorDownloads = true;
+            settings.AgentIntelligenceEnabled = true;
+            settings.ChatGptBrowserBridgeEnabled = true;
+            settings.AnimationsEnabled = false;
+            settingsSvc.Update(settings);
+
+            var history = new AgentHistoryService(Path.Combine(_tempDir, "history.json"));
+            var router = new AgentEventRouter(history);
+            using var engine = new UnifiedIntelligenceEngine(router, settings, Path.Combine(_tempDir, "memory.json"));
+            var stateMachine = new IslandStateMachine();
+
+            var win = new IslandWindow(
+                settingsSvc,
+                new DisplayMonitorService(),
+                new SmtcMediaService(),
+                new CalendarService(Path.Combine(_tempDir, "cal.json")),
+                new SystemMonitorService(),
+                new NotificationQueueService(),
+                new LiveActivityService(),
+                new FullscreenDetectorService(),
+                router,
+                history,
+                stateMachine,
+                suppressEnvironmentHooks: true,
+                intelligenceEngine: engine);
+
+            try
+            {
+                // 1. Live Antigravity + ChatGPT activity must NOT auto-reveal in Automatic mode
+                router.Ingest(new RawAgentBridgeEnvelope
+                {
+                    Source = "antigravity",
+                    HookEvent = "PreToolUse",
+                    PayloadJson = """{"session_id":"agy-dl-test","tool_name":"edit_file","file_path":"C:/src/A.cs"}"""
+                }, settings);
+                engine.ChatGptBridge.InjectJsonPayload("""{"session_id":"gpt-dl-test","state":"generating","browser":"Chrome","tab_active":true}""");
+                Assert.False(win.QaHasAutoRevealActivity());
+
+                // 2. Starting a download enables auto-reveal and isolates the expanded panel to Downloader-only mode
+                engine.Downloads.ReportApplicationDownload("ext:chrome:42", "ISO-Release.zip", "Chrome", 25_000_000, 100_000_000, DownloadStatus.Downloading, "cdn.example");
+                Assert.True(win.QaHasAutoRevealActivity());
+
+                win.QaRenderDownloaderOrAgentForTest();
+                Assert.Equal(IslandState.AgentActivity, stateMachine.CurrentState);
+                Assert.Equal("Downloads", win.AgentPanelTitleText.Text);
+                Assert.Equal(Visibility.Collapsed, win.AgentHeaderTabsGroup.Visibility);
+                Assert.Equal(Visibility.Collapsed, win.AgentProviderFilterBar.Visibility);
+                Assert.Equal(Visibility.Collapsed, win.AgentActiveWorkHeader.Visibility);
+                Assert.Equal(Visibility.Collapsed, win.AgentSystemActivityHeader.Visibility);
+                Assert.Equal(Visibility.Collapsed, win.AgentRecentActivityHeaderGrid.Visibility);
+                Assert.Equal(Visibility.Collapsed, win.AgentAppsDrawerCard.Visibility);
+                Assert.Single(win.AgentDownloadsPanel.Children);
+
+                // 3. Completing download keeps Downloader view stable until user collapses back to Compact
+                engine.Downloads.ReportApplicationDownload("ext:chrome:42", "ISO-Release.zip", "Chrome", 100_000_000, 100_000_000, DownloadStatus.Completed, "cdn.example");
+                win.QaRenderDownloaderOrAgentForTest();
+                Assert.Equal("Downloads", win.AgentPanelTitleText.Text);
+                Assert.Equal(Visibility.Collapsed, win.AgentActiveWorkHeader.Visibility);
+
+                // 4. After collapsing back to Compact (no active download), future AgentActivity open restores full Agents view
+                win.QaCollapseToCompactForTest();
+                Assert.Equal(IslandState.Compact, stateMachine.CurrentState);
+                win.QaRenderDownloaderOrAgentForTest();
+                Assert.Equal("Agents", win.AgentPanelTitleText.Text);
+                Assert.Equal(Visibility.Visible, win.AgentHeaderTabsGroup.Visibility);
+                Assert.Equal(Visibility.Visible, win.AgentProviderFilterBar.Visibility);
+            }
+            finally
+            {
+                win.Close();
+            }
+        });
     }
 }

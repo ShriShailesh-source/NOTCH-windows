@@ -1,9 +1,14 @@
 # PROGRESS.md — ISLAND Project Progress Log
 
 ## Current Development Phase
-Completed — **ISLAND P0 ChatGPT Web Activity Integration** Verified (`143 / 143` tests, `--qa-verify-ui`, Edge Extension Load, Live `PID 6428` Real-World ChatGPT/Codex/Antigravity Verification, Local Only)
+Completed — **Focused Download-Only Auto-Reveal & Downloader View** Verified (`144 / 144` tests, `--qa-verify-ui`, Live `PID 10756` Real-World Download Lifecycle Verification, Local Only)
 
 ## Completed Tasks
+- **Focused Download-Only Auto-Reveal & Downloader Screen (`IslandWindow.xaml`, `IslandWindow.xaml.cs`)**:
+  - **Strict Download-Only Auto-Reveal**: Scoped `HasAutoRevealActivity()` strictly to active downloads (`RadarMonitorDownloads`) plus the 4-second `"Done"` completion sweep, and suppressed Automatic background notification popups (`OnAgentNotificationReady`, `OnTrackChanged`) when not hovered/pinned so Agents, ChatGPT, and Media remain discreet behind other windows.
+  - **Focused Downloader-Only Expanded View**: Added `AgentPanelTitleText`, `AgentHeaderTabsGroup`, and `AgentProviderFilterBar` visibility management in `RenderAgentActivityView()` (`_downloaderOnlyViewActive`) so opening/hovering during an active download displays a clean `"Downloads"` screen without `ACTIVE WORK`, provider filters, `SYSTEM ACTIVITY`, `RECENT ACTIVITY`, or `Applications` clutter until collapsed after completion.
+  - **Clean Compact Download Transitions**: Updated `UpdateCompactDisplay()` to keep active/just-completed downloads ahead of active Agents during the 4-second completion window, scoped the `+N` badge strictly to concurrent downloads, and guarded `RefreshAgentElapsedTick()` from overwriting download `%`/`Done` text with agent elapsed times.
+  - **Verification**: Passed `144 / 144` xUnit tests (+1 STA UI test `AutoRevealAndDownloaderScreen_ActivateOnlyForActiveDownloadsUntilCompleted`), `--qa-verify-ui` (`ExitCode 0`), and live installed verification on `PID 10756` confirming `ChatGPT Generating` stays behind (`Topmost=False, Transparent=True`), active download surfaces (`Topmost=True, Transparent=False`, `WindowsSDK-Setup.zip | 45%` → `WindowsSDK-Setup.zip | Done`), and retreats cleanly 5s after completion.
 - **P0 ChatGPT Web Activity Integration (`extensions/island-chatgpt-bridge/`, `ChatGptLoopbackBridgeServer.cs`, `AgentModels.cs`, `AgentSessionStateManager.cs`, `UnifiedActivityEngine.cs`, `IslandWindow.xaml.cs`)**:
   - **Root Causes Repaired**:
     1. `AppSettings.ChatGptBrowserBridgeEnabled` defaulted to `false` (blocking extension visibility out-of-the-box) and `/api/v1/chatgpt` did not enforce the disabled setting on POST.
@@ -36,9 +41,9 @@ Completed — **ISLAND P0 ChatGPT Web Activity Integration** Verified (`143 / 14
   - **Verification**: Passed `124 / 124` xUnit tests (`0` failed, `0` skipped, `0` warnings), `--qa-verify-ui` (ExitCode `0`), `--qa-profile` (`1,399 ms` startup, `0.0000%` avg CPU over `12.01s`, `80.15 MB` Private / `160.21 MB` Working Set), visual inspection of `artifacts/qa_diag_v8/*.png`, live upgraded install (`PID 44768` receiving live `Antigravity` bridge events), and live Windows + HTTP `127.0.0.1:47639` loopback security/isolation probe.
 
 ## Test Results
-- `143 / 143` xUnit tests passing (`0 failed, 0 skipped`), including `+5` suites in `ChatGptWebIntegrationTests.cs`.
-- `--qa-verify-ui`: ExitCode `0` (`ANIM_PASS`, `RAPID_TOGGLE_PASS`, `CALENDAR_CREATE_EDIT_PASS`, `CALENDAR_DELETE_PASS`, `HOVER_ROUNDTRIP_PASS`, `CURSOR_LEAVE_AFTER_CLICK_PASS`, `INTERRUPT_MOTION_PASS` `CenterDrift=0.400px`, `MINITOOLS_INTERACTION_PASS`, and `APPEARANCE_V9_PASS`).
-- Live Installed Runtime (`C:\Users\shris\AppData\Local\Programs\ISLAND\ISLAND.exe`, `PID 6428`): verified `127.0.0.1:47629/api/v1/health`, full ChatGPT Web state transitions (`Idle → Composing → Sending → Generating → Completed`), second Brave conversation, simultaneous `Codex` + `Antigravity` + `ChatGPT`, visual screen capture, and Edge extension load.
+- `144 / 144` xUnit tests passing (`0 failed, 0 skipped`), including `AutoRevealAndDownloaderScreen_ActivateOnlyForActiveDownloadsUntilCompleted` in `DownloadMonitoringV8Tests.cs`.
+- `--qa-verify-ui`: ExitCode `0` (`ANIM_PASS`, `RAPID_TOGGLE_PASS`, `CALENDAR_CREATE_EDIT_PASS`, `CALENDAR_DELETE_PASS`, `HOVER_ROUNDTRIP_PASS`, `CURSOR_LEAVE_AFTER_CLICK_PASS`, `INTERRUPT_MOTION_PASS` `CenterDrift=0.000px`, `MINITOOLS_INTERACTION_PASS`, `APPEARANCE_V9_PASS`).
+- Live Installed Runtime (`C:\Users\shris\AppData\Local\Programs\ISLAND\ISLAND.exe`, `PID 10756`): verified `Topmost=False Transparent=True` while idle and during `ChatGPT · Generating`, `Topmost=True Transparent=False` during `WindowsSDK-Setup.zip | 45%` and 4s `WindowsSDK-Setup.zip | Done`, then automatic return to `Topmost=False Transparent=True`.
 
 ## Known Limitations (Documented Honestly)
 - Standalone `ChatGPT.exe` (non-`OpenAI.Codex`) exposes no official Windows hook API; ChatGPT Web UI telemetry requires optional user-loaded MV3 extension `extensions/island-chatgpt-bridge/`.
