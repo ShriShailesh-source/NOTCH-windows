@@ -93,7 +93,6 @@ public partial class IslandWindow : Window
     private readonly HashSet<string> _expandedSystemGroups = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _expandedHistoryEntries = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(AgentSession Session, TextBlock Label)> _liveElapsedLabels = new();
-    private readonly List<(AgentSession Session, TextBlock Label)> _liveRelativeEventLabels = new();
     private int _calendarRenderSeq;
     private byte[]? _cachedArtBytes;
     private BitmapImage? _cachedArtImage;
@@ -2621,6 +2620,12 @@ public partial class IslandWindow : Window
                 : (!string.IsNullOrWhiteSpace(_primaryAgentSession.LastActionLabel)
                     ? _primaryAgentSession.LastActionLabel
                     : _primaryAgentSession.CompactStatusText.TrimEnd('.'));
+            currentAction = _primaryAgentSession.State switch
+            {
+                AgentActivityState.WaitingForApproval => "Needs your OK",
+                AgentActivityState.WaitingForUserInput => "Needs your answer",
+                _ => currentAction
+            };
             CompactPrimaryText.MaxWidth = 186;
             CompactPrimaryText.Text = $"{GetShortProviderName(_primaryAgentSession.Agent)} · {currentAction}";
 
@@ -3479,19 +3484,7 @@ public partial class IslandWindow : Window
             else
             {
                 foreach (var (sess, lbl) in _liveElapsedLabels)
-                {
-                    lbl.Text = sess.State == AgentActivityState.Completed
-                        ? $"Completed: {(sess.CompletedAtUtc ?? sess.UpdatedUtc).LocalDateTime:HH:mm} · Elapsed: {sess.FormattedElapsed}"
-                        : (sess.EstimatedRemaining.HasValue
-                            ? $"Elapsed: {sess.FormattedElapsed} · {sess.CompletionEstimateText}"
-                            : $"Elapsed: {sess.FormattedElapsed}");
-                }
-                foreach (var (sess, lbl) in _liveRelativeEventLabels)
-                {
-                    if (sess.State is AgentActivityState.WaitingForApproval or AgentActivityState.WaitingForUserInput)
-                        continue;
-                    lbl.Text = $"Last event: {sess.GetRelativeLastEventText(now)}";
-                }
+                    lbl.Text = FormatAgentCardMeta(sess);
             }
         }
     }
@@ -3594,7 +3587,6 @@ public partial class IslandWindow : Window
             AgentSessionDetail.Visibility = Visibility.Collapsed;
             AgentActionButtonsPanel.Children.Clear();
             _liveElapsedLabels.Clear();
-            _liveRelativeEventLabels.Clear();
 
             AgentActiveWorkHeader.Visibility = Visibility.Collapsed;
             AgentActiveWorkPanel.Children.Clear();
@@ -3638,6 +3630,7 @@ public partial class IslandWindow : Window
 
         var sysGroups = _intelligence.GetGroupedSystemActivity(6)
             .Where(g => g.Kind != DesktopActivityKind.Download)
+            .Where(g => !activeWork.Any(a => string.Equals(a.AgentDisplayName, g.SourceApplication, StringComparison.OrdinalIgnoreCase)))
             .Take(4)
             .ToList();
 
@@ -3681,7 +3674,6 @@ public partial class IslandWindow : Window
         AgentSessionDetail.Visibility = Visibility.Collapsed;
         AgentActionButtonsPanel.Children.Clear();
         _liveElapsedLabels.Clear();
-        _liveRelativeEventLabels.Clear();
 
         bool nothingInLive = activeWork.Count == 0 && downloads.Count == 0 && sysGroups.Count == 0 && recentPreview.Count == 0;
         AgentEmptyState.Visibility = nothingInLive ? Visibility.Visible : Visibility.Collapsed;
@@ -3846,201 +3838,200 @@ public partial class IslandWindow : Window
             return;
         }
 
-        var now = DateTimeOffset.UtcNow;
         AgentActiveWorkHeader.Visibility = Visibility.Visible;
         foreach (var s in items)
+            AgentActiveWorkPanel.Children.Add(BuildAgentWorkCard(s));
+    }
+
+    private FrameworkElement BuildAgentWorkCard(AgentSession s)
+    {
+        var accentBrush = GetAgentStateBrush(s.State);
+        var accent = (accentBrush as SolidColorBrush)?.Color ?? Colors.Gray;
+        bool isWaiting = s.State is AgentActivityState.WaitingForApproval or AgentActivityState.WaitingForUserInput;
+        var card = new Border
         {
-            var accentBrush = GetAgentStateBrush(s.State);
-            var card = new Border
-            {
-                Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
-                Background = (Brush)Application.Current.Resources["Brush.ElevatedCard"],
-                BorderBrush = s.NeedsAttention ? accentBrush : (Brush)Application.Current.Resources["Brush.GlassBorder"],
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(12),
-                Padding = new Thickness(12, 9, 12, 9),
-                Margin = new Thickness(0, 0, 0, 6)
-            };
+            Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
+            Background = (Brush)Application.Current.Resources["Brush.ElevatedCard"],
+            BorderBrush = s.NeedsAttention ? accentBrush : (Brush)Application.Current.Resources["Brush.GlassBorder"],
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(16),
+            Padding = new Thickness(14, 12, 14, 12),
+            Margin = new Thickness(0, 0, 0, 8),
+            Cursor = Cursors.Hand,
+            Focusable = true,
+            ToolTip = "Show details"
+        };
 
-            var stack = new StackPanel();
+        var stack = new StackPanel();
 
-            // Row 1: Uppercase provider label left + authoritative uppercase status right
-            var topGrid = new Grid { Margin = new Thickness(0, 0, 0, 3) };
-            var providerStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            providerStack.Children.Add(new System.Windows.Shapes.Ellipse
+        // Header: agent icon tile, name + project/time, status chip
+        var header = new Grid();
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        header.Children.Add(new Border
+        {
+            Width = 34,
+            Height = 34,
+            CornerRadius = new CornerRadius(11),
+            Background = new SolidColorBrush(Color.FromArgb(0x2E, accent.R, accent.G, accent.B)),
+            Margin = new Thickness(0, 0, 10, 0),
+            Child = new System.Windows.Shapes.Path
             {
-                Width = 6,
-                Height = 6,
+                Data = GetAgentGeometry(s.Agent),
                 Fill = accentBrush,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 6, 0)
-            });
-            providerStack.Children.Add(new TextBlock
-            {
-                Text = GetShortProviderName(s.Agent).ToUpperInvariant(),
-                Style = (Style)Application.Current.Resources["Type.MicroSection"],
-                FontSize = 10,
-                Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"]
-            });
-            topGrid.Children.Add(providerStack);
-
-            topGrid.Children.Add(new TextBlock
-            {
-                Text = FormatAgentStateBadge(s),
-                FontSize = 10,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = accentBrush,
-                HorizontalAlignment = HorizontalAlignment.Right,
+                Stretch = Stretch.Uniform,
+                Width = 16,
+                Height = 16,
+                HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
-            });
-            stack.Children.Add(topGrid);
-
-            // Row 2: Task headline (never use raw project name as the task!)
-            string headline = !string.IsNullOrWhiteSpace(s.TaskTitle)
-                ? s.TaskTitle
-                : (!string.IsNullOrWhiteSpace(s.TaskDescription) && !s.TaskDescription.StartsWith("Working in ", StringComparison.OrdinalIgnoreCase)
-                    ? s.TaskDescription
-                    : $"{s.AgentDisplayName} task");
-            stack.Children.Add(new TextBlock
-            {
-                Text = headline,
-                Style = (Style)Application.Current.Resources["Type.Headline"],
-                FontSize = 13.5,
-                FontWeight = FontWeights.SemiBold,
-                TextTrimming = TextTrimming.CharacterEllipsis
-            });
-
-            // Row 3: Real-time action ("Currently: ..." or test summary when completed)
-            string currentAction = !string.IsNullOrWhiteSpace(s.LastActionLabel)
-                ? s.LastActionLabel
-                : (!string.IsNullOrWhiteSpace(s.SummarizedActivity) ? s.SummarizedActivity : "Activity unavailable");
-            string actionLine = s.State switch
-            {
-                AgentActivityState.Completed => !string.IsNullOrWhiteSpace(s.TestOutcome)
-                    ? $"Tests: {s.TestOutcome}"
-                    : (!string.IsNullOrWhiteSpace(s.LastActionLabel) ? s.LastActionLabel : "Task completed"),
-                AgentActivityState.Failed => string.IsNullOrWhiteSpace(s.LastErrorMessage)
-                    ? "Execution failed"
-                    : $"Error: {AgentActivityAggregator.SanitizeText(s.LastErrorMessage, 54)}",
-                AgentActivityState.WaitingForApproval or AgentActivityState.WaitingForUserInput => currentAction,
-                _ => $"Currently: {currentAction}"
-            };
-            stack.Children.Add(new TextBlock
-            {
-                Text = actionLine,
-                Style = (Style)Application.Current.Resources["Type.Caption"],
-                FontSize = 11.5,
-                Foreground = s.NeedsAttention ? accentBrush : (Brush)Application.Current.Resources["Brush.TextSecondary"],
-                Margin = new Thickness(0, 2, 0, 1),
-                TextTrimming = TextTrimming.CharacterEllipsis
-            });
-
-            // Row 4: Separate project attribution
-            if (s.DetectionMethod == AgentDetectionMethod.BrowserUiObserver)
-            {
-                string browserMeta = string.IsNullOrWhiteSpace(s.ProjectName) ? "Browser" : s.ProjectName;
-                string tabStatus = s.TabActive ? "Active tab" : "Background tab";
-                stack.Children.Add(new TextBlock
-                {
-                    Text = $"{browserMeta} · chatgpt.com · {tabStatus}",
-                    Style = (Style)Application.Current.Resources["Type.Caption"],
-                    FontSize = 10.8,
-                    Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
-                    Margin = new Thickness(0, 0, 0, 6),
-                    TextTrimming = TextTrimming.CharacterEllipsis
-                });
             }
-            else if (!string.IsNullOrWhiteSpace(s.ProjectName))
+        });
+
+        var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        names.Children.Add(new TextBlock
+        {
+            Text = GetShortProviderName(s.Agent),
+            Style = (Style)Application.Current.Resources["Type.Headline"],
+            FontSize = 13,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+        var metaLbl = new TextBlock
+        {
+            Text = FormatAgentCardMeta(s),
+            Style = (Style)Application.Current.Resources["Type.Caption"],
+            FontSize = 11,
+            Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        _liveElapsedLabels.Add((s, metaLbl));
+        names.Children.Add(metaLbl);
+        Grid.SetColumn(names, 1);
+        header.Children.Add(names);
+
+        var chip = new Border
+        {
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(9, 3, 9, 3),
+            Margin = new Thickness(8, 0, 0, 0),
+            Background = new SolidColorBrush(Color.FromArgb(0x2E, accent.R, accent.G, accent.B)),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock
             {
-                stack.Children.Add(new TextBlock
-                {
-                    Text = $"Project: {s.ProjectName}",
-                    Style = (Style)Application.Current.Resources["Type.Caption"],
-                    FontSize = 10.8,
-                    Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
-                    Margin = new Thickness(0, 0, 0, 6),
-                    TextTrimming = TextTrimming.CharacterEllipsis
-                });
-            }
-
-            // Row 5: Safe Progress Bar (consistent Exact / Determinate / Indeterminate / Completed / Failed modes across all providers)
-            var prog = s.ProgressSnapshot;
-            string modeLabel = prog.ConfidenceMode switch
-            {
-                ProgressConfidenceMode.Exact => "Exact",
-                ProgressConfidenceMode.Completed => s.DetectionMethod == AgentDetectionMethod.BrowserUiObserver ? "Done · No ETA" : "Done",
-                ProgressConfidenceMode.Failed => "Failed",
-                ProgressConfidenceMode.Indeterminate => s.State == AgentActivityState.Sending
-                    ? "Sending"
-                    : (s.State == AgentActivityState.Generating ? "Generating" : "Working"),
-                ProgressConfidenceMode.Unavailable => s.State == AgentActivityState.Composing ? "Composing" : "Idle",
-                _ => "Progress"
-            };
-            stack.Children.Add(BuildProgressBarElement(prog.Percent, accentBrush, isActive: s.IsActivelyWorking, statusModeLabel: modeLabel));
-
-            // Row 6: Elapsed + Live Relative Last Event + Expand Details button
-            var footer = new Grid { Margin = new Thickness(0, 7, 0, 0) };
-            footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            var metaLeft = new StackPanel();
-            string elapsedText = s.State == AgentActivityState.Completed
-                ? $"Completed: {(s.CompletedAtUtc ?? s.UpdatedUtc).LocalDateTime:HH:mm} · Elapsed: {s.FormattedElapsed}"
-                : (s.State == AgentActivityState.Failed
-                    ? $"Failed · Elapsed: {s.FormattedElapsed}"
-                    : (prog.EstimatedRemaining.HasValue
-                        ? $"Elapsed: {s.FormattedElapsed} · {prog.CompletionEstimateText}"
-                        : $"Elapsed: {s.FormattedElapsed}"));
-
-            var elapsedLbl = new TextBlock
-            {
-                Text = elapsedText,
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Text = FormatAgentChip(s),
                 FontSize = 11,
-                Foreground = (Brush)Application.Current.Resources["Brush.TextSecondary"],
-                TextTrimming = TextTrimming.CharacterEllipsis
-            };
-            _liveElapsedLabels.Add((s, elapsedLbl));
-            metaLeft.Children.Add(elapsedLbl);
+                FontWeight = FontWeights.SemiBold,
+                Foreground = accentBrush
+            }
+        };
+        Grid.SetColumn(chip, 2);
+        header.Children.Add(chip);
+        stack.Children.Add(header);
 
-            bool isWaiting = s.State is AgentActivityState.WaitingForApproval or AgentActivityState.WaitingForUserInput;
-            var relLbl = new TextBlock
+        // What it is doing, wrapped to two lines so nothing important is cut off
+        string title = !string.IsNullOrWhiteSpace(s.TaskTitle)
+            ? s.TaskTitle
+            : (!string.IsNullOrWhiteSpace(s.TaskDescription) && !s.TaskDescription.StartsWith("Working in ", StringComparison.OrdinalIgnoreCase)
+                ? s.TaskDescription
+                : $"{s.AgentDisplayName} task");
+        string headline = s.State switch
+        {
+            AgentActivityState.WaitingForApproval => "Needs your OK",
+            AgentActivityState.WaitingForUserInput => "Needs your answer",
+            _ => title
+        };
+        stack.Children.Add(new TextBlock
+        {
+            Text = headline,
+            Style = (Style)Application.Current.Resources["Type.Headline"],
+            FontSize = 15,
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 10, 0, 0),
+            TextWrapping = TextWrapping.Wrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+            LineHeight = 20,
+            MaxHeight = 40
+        });
+
+        // Second line only when it adds something the headline does not already say
+        string latest = !string.IsNullOrWhiteSpace(s.LastActionLabel) ? s.LastActionLabel : s.SummarizedActivity ?? string.Empty;
+        string detail = s.State switch
+        {
+            AgentActivityState.Completed => !string.IsNullOrWhiteSpace(s.TestOutcome) ? $"Tests: {s.TestOutcome}" : latest,
+            AgentActivityState.Failed => string.IsNullOrWhiteSpace(s.LastErrorMessage)
+                ? "Execution failed"
+                : $"Error: {AgentActivityAggregator.SanitizeText(s.LastErrorMessage, 90)}",
+            _ => latest.Replace("Awaiting permission: ", string.Empty)
+        };
+        if (!string.IsNullOrWhiteSpace(detail) && !string.Equals(detail, headline, StringComparison.OrdinalIgnoreCase))
+        {
+            stack.Children.Add(new TextBlock
             {
-                Text = isWaiting ? "Attention required." : $"Last event: {s.GetRelativeLastEventText(now)}",
+                Text = detail,
                 Style = (Style)Application.Current.Resources["Type.Caption"],
-                FontSize = 10.8,
-                Foreground = isWaiting ? accentBrush : (Brush)Application.Current.Resources["Brush.TextMuted"],
-                Margin = new Thickness(0, 1, 0, 0),
-                TextTrimming = TextTrimming.CharacterEllipsis
-            };
-            _liveRelativeEventLabels.Add((s, relLbl));
-            metaLeft.Children.Add(relLbl);
-
-            Grid.SetColumn(metaLeft, 0);
-            footer.Children.Add(metaLeft);
-
-            var expandBtn = new Button
-            {
-                Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
-                Content = "Expand details",
-                Padding = new Thickness(10, 4, 10, 4),
-                Margin = new Thickness(8, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            var sessionCopy = s;
-            expandBtn.Click += (_, _) =>
-            {
-                _selectedAgentSessionKey = sessionCopy.SessionKey;
-                _showAgentDetailView = true;
-                RenderAgentActivityView();
-            };
-            Grid.SetColumn(expandBtn, 1);
-            footer.Children.Add(expandBtn);
-
-            stack.Children.Add(footer);
-            card.Child = stack;
-            AgentActiveWorkPanel.Children.Add(card);
+                FontSize = 12,
+                Foreground = (Brush)Application.Current.Resources["Brush.TextSecondary"],
+                Margin = new Thickness(0, 3, 0, 0),
+                TextWrapping = TextWrapping.Wrap,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+                LineHeight = 17,
+                MaxHeight = 34
+            });
         }
+
+        // Progress only while it is really moving (the chip already names the state)
+        var prog = s.ProgressSnapshot;
+        if (s.IsActivelyWorking)
+        {
+            var bar = BuildProgressBarElement(prog.Percent, accentBrush, isActive: true);
+            bar.Margin = new Thickness(0, 11, 0, 0);
+            stack.Children.Add(bar);
+        }
+
+        card.Child = stack;
+        System.Windows.Automation.AutomationProperties.SetName(card, $"{s.AgentDisplayName}: {headline}. Show details");
+
+        var sessionCopy = s;
+        void OpenDetails()
+        {
+            _selectedAgentSessionKey = sessionCopy.SessionKey;
+            _showAgentDetailView = true;
+            RenderAgentActivityView();
+        }
+        card.MouseLeftButtonUp += (_, e) => { e.Handled = true; OpenDetails(); };
+        card.KeyDown += (_, e) =>
+        {
+            if (e.Key is Key.Enter or Key.Space)
+            {
+                e.Handled = true;
+                OpenDetails();
+            }
+        };
+        return card;
+    }
+
+    private static string FormatAgentChip(AgentSession s) => s.State switch
+    {
+        AgentActivityState.WaitingForApproval or AgentActivityState.WaitingForUserInput => "Needs you",
+        AgentActivityState.Completed => "Done",
+        _ => System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(FormatAgentStateBadge(s).ToLowerInvariant())
+    };
+
+    private static string FormatAgentCardMeta(AgentSession s)
+    {
+        string place = s.DetectionMethod == AgentDetectionMethod.BrowserUiObserver
+            ? (s.TabActive ? "Active tab" : "Background tab")
+            : s.ProjectName ?? string.Empty;
+        string time = s.State switch
+        {
+            AgentActivityState.Completed => $"took {s.FormattedElapsed}",
+            AgentActivityState.Failed => $"stopped after {s.FormattedElapsed}",
+            _ => s.EstimatedRemaining.HasValue ? $"{s.FormattedElapsed} · {s.CompletionEstimateText}" : s.FormattedElapsed
+        };
+        return string.IsNullOrWhiteSpace(place) ? time : $"{place} · {time}";
     }
 
     private void PopulateDownloadsSection(List<DownloadItem> downloads)
