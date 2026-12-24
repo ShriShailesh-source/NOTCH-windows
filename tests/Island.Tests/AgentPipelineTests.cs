@@ -267,4 +267,14 @@ public class AgentPipelineTests : IDisposable
         Assert.True(stats.Received >= 5);
         Assert.True(stats.Deserialized >= 5);
     }
+
+    [Theory]
+    [InlineData("$p = Join-Path $env:USERPROFILE 'Desktop\\idk'; New-Item -ItemType File -Path $p", "Running New-Item")]
+    [InlineData("$x = 1", "Running a command")]
+    [InlineData("if (-not (Test-Path a)) { Set-Content a '' }", "Running Set-Content")]
+    [InlineData("cargo run", "Running cargo")]
+    public void CommandLabel_NeverShowsAScriptVariable(string command, string expected)
+    {
+        Assert.Equal(expected, Island.Core.Intelligence.AntigravityAdapter.DescribeCommandAction(command));
+    }
 }

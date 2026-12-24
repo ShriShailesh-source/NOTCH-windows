@@ -256,6 +256,16 @@ public sealed class AntigravityAdapter : IAgentAdapter
 
         var firstToken = commandLine.Trim().Split(new[] { ' ', ';', '\t' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty;
         firstToken = firstToken.Trim('"', '\'', '&');
+
+        // PowerShell scripts often open with a variable, bracket or "if": name the real cmdlet instead
+        if (firstToken.Length > 0 && (!char.IsLetter(firstToken[0]) && firstToken[0] is '$' or '(' or '[' or '{' or '@' ||
+                                      firstToken.Equals("if", StringComparison.OrdinalIgnoreCase)))
+        {
+            var cmdlet = System.Text.RegularExpressions.Regex.Match(commandLine,
+                @"\b(New|Set|Add|Remove|Copy|Move|Rename|Out|Start|Stop|Invoke|Write)-[A-Za-z]+");
+            return cmdlet.Success ? $"Running {cmdlet.Value}" : "Running a command";
+        }
+
         return string.IsNullOrWhiteSpace(firstToken) || firstToken.Length > 28
             ? "Executing terminal command"
             : $"Running {firstToken}";
