@@ -83,6 +83,11 @@ public sealed class DesktopMemoryService
                 return false;
             }
 
+            candidate = candidate with
+            {
+                Title = Island.Core.Utilities.SecretRedactor.Redact(candidate.Title),
+                Summary = Island.Core.Utilities.SecretRedactor.Redact(candidate.Summary)
+            };
             _entries.Insert(0, candidate);
             PruneLocked();
             SaveToDiskLocked();

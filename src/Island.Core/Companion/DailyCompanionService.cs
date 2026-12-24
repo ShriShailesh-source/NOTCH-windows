@@ -225,7 +225,9 @@ public sealed class DailyCompanionService
                 {
                     var baseDate = t.DueDate ?? DateOnly.FromDateTime(now.LocalDateTime);
                     var nextDate = AdvanceDate(baseDate, t.Recurrence);
-                    _store.Tasks.Add(new CompanionTaskItem
+                    bool alreadyThere = _store.Tasks.Any(x => x != t && x.Recurrence == t.Recurrence &&
+                        x.DueDate == nextDate && string.Equals(x.Title, t.Title, StringComparison.Ordinal));
+                    if (!alreadyThere) _store.Tasks.Add(new CompanionTaskItem
                     {
                         Title = t.Title,
                         Notes = t.Notes,
@@ -394,8 +396,8 @@ public sealed class DailyCompanionService
                     continue;
                 if (r.EffectiveDueUtc > now)
                     continue;
-                // Avoid re-firing an already notified reminder within 2 minutes unless snooze elapsed
-                if (r.LastFiredUtc.HasValue && (now - r.LastFiredUtc.Value) < TimeSpan.FromMinutes(2) && !r.SnoozedUntilUtc.HasValue)
+                // Alert once per due time. Snoozing or a new trigger time alerts again.
+                if (r.LastFiredUtc.HasValue && r.LastFiredUtc.Value >= r.TriggerUtc && !r.SnoozedUntilUtc.HasValue)
                     continue;
 
                 r.LastFiredUtc = now;
@@ -583,6 +585,7 @@ public sealed class DailyCompanionService
         catch (Exception ex)
         {
             AppLogger.Warn($"Failed to load companion store cleanly: {ex.Message}");
+            Island.Core.Utilities.DamagedFile.Preserve(_storePath);
         }
     }
 

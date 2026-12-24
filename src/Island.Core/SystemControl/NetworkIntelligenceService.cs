@@ -168,11 +168,12 @@ public sealed class NetworkIntelligenceService
                 RedirectStandardOutput = true
             };
             using var p = Process.Start(psi);
-            if (p is not null && p.WaitForExit(800))
+            var output = p?.StandardOutput.ReadToEndAsync();
+            if (p is not null && p.WaitForExit(800) && output is not null)
             {
-                var text = p.StandardOutput.ReadToEnd();
+                var text = output.GetAwaiter().GetResult();
                 var mSsid = Regex.Match(text, @"^\s*SSID\s*:\s*(.+)$", RegexOptions.Multiline);
-                var mSig = Regex.Match(text, @"^\s*Signal\s*:\s*(\d+)%", RegexOptions.Multiline);
+                var mSig = Regex.Match(text, @"^[^:\r\n]+:\s*(\d{1,3})\s*%", RegexOptions.Multiline);
                 if (mSsid.Success) ssid = mSsid.Groups[1].Value.Trim();
                 if (mSig.Success && int.TryParse(mSig.Groups[1].Value, out int sigPct)) signal = sigPct;
             }

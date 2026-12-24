@@ -43,6 +43,17 @@ public partial class App : Application
         base.OnStartup(e);
         AppLogger.Initialize();
 
+        // Used by the uninstaller so other tools aren't left calling a deleted program.
+        if (e.Args.Length >= 1 && string.Equals(e.Args[0], "--remove-hooks", StringComparison.OrdinalIgnoreCase))
+        {
+            var installer = new AgentHookInstallerService();
+            installer.UninstallClaudeCodeHooks();
+            installer.UninstallCodexHooks();
+            installer.UninstallAntigravityHooks();
+            Shutdown(0);
+            return;
+        }
+
         if (e.Args.Length >= 2 && string.Equals(e.Args[0], "--qa-render", StringComparison.OrdinalIgnoreCase))
         {
             RunOffscreenQaRender(e.Args[1]);
@@ -205,26 +216,29 @@ public partial class App : Application
         if (_hookInstaller is null)
             return;
 
+        // Adding hooks to another tool's settings needs a click on Connect. Startup only repairs
+        // ones already there, so Disconnect stays disconnected.
+        static bool HasIslandHooks(string path)
+            => System.IO.File.Exists(path) &&
+               System.IO.File.ReadAllText(path).Contains("ISLAND-Bridge", StringComparison.OrdinalIgnoreCase);
+
         try
         {
-            string claudeDir = System.IO.Path.GetDirectoryName(AgentHookInstallerService.ClaudeSettingsPath) ?? string.Empty;
-            if (System.IO.Directory.Exists(claudeDir))
+            if (HasIslandHooks(AgentHookInstallerService.ClaudeSettingsPath))
             {
                 var (found, valid, _) = _hookInstaller.ValidateHookConfig(AgentKind.ClaudeCode);
                 if (!found || !valid)
                     _hookInstaller.InstallClaudeCodeHooks();
             }
 
-            string codexDir = System.IO.Path.GetDirectoryName(AgentHookInstallerService.CodexHooksPath) ?? string.Empty;
-            if (System.IO.Directory.Exists(codexDir))
+            if (HasIslandHooks(AgentHookInstallerService.CodexHooksPath))
             {
                 var (found, valid, _) = _hookInstaller.ValidateHookConfig(AgentKind.OpenAICodex);
                 if (!found || !valid)
                     _hookInstaller.InstallCodexHooks();
             }
 
-            string agyDir = System.IO.Path.GetDirectoryName(AgentHookInstallerService.AntigravityHooksPath) ?? string.Empty;
-            if (AntigravityAdapter.FindExecutablePath() is not null || System.IO.Directory.Exists(agyDir))
+            if (HasIslandHooks(AgentHookInstallerService.AntigravityHooksPath))
             {
                 var (found, valid, _) = _hookInstaller.ValidateHookConfig(AgentKind.Antigravity);
                 if (!found || !valid)
@@ -369,8 +383,8 @@ public partial class App : Application
                     case "create_reminder":
                         if (!string.IsNullOrWhiteSpace(target))
                         {
-                            var tomorrow = DateTimeOffset.Now.Date.AddDays(1).AddHours(9);
-                            _intelligenceEngine.Companion.AddReminder(target, new DateTimeOffset(tomorrow, TimeZoneInfo.Local.GetUtcOffset(tomorrow)));
+                            var when = Island.Core.Utilities.ReminderTimeParser.Parse(target, DateTime.Now);
+                            _intelligenceEngine.Companion.AddReminder(target, new DateTimeOffset(when, TimeZoneInfo.Local.GetUtcOffset(when)));
                             _islandWindow.SwitchToModule("reminders");
                         }
                         break;

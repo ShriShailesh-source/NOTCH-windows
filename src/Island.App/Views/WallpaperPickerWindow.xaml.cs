@@ -163,6 +163,11 @@ public partial class WallpaperPickerWindow : Window
             : "Could not apply wallpaper. Check logs for details.";
     }
 
+    private void OnRestoreClicked(object sender, RoutedEventArgs e)
+        => StatusText.Text = _wallpaperService.RestorePreviousWallpaper()
+            ? "Your previous wallpaper is back."
+            : "No previous wallpaper has been saved yet.";
+
     private void OnTitleBarDrag(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton == MouseButton.Left)

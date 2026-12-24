@@ -251,7 +251,7 @@ public sealed class CalendarService
         if (draft.Date.Year is < 1970 or > 2100)
             return (false, "Event date must be between 1970 and 2100.");
 
-        if (!draft.IsAllDay && draft.EndTime <= draft.StartTime)
+        if (!draft.IsAllDay && draft.EndTime <= draft.StartTime && !CrossesMidnight(draft.StartTime, draft.EndTime))
             return (false, "End time must be after start time.");
 
         if (draft.ReminderMinutesBefore.HasValue && draft.ReminderMinutesBefore.Value < 0)
@@ -435,7 +435,7 @@ public sealed class CalendarService
                 var startLocal = ToLocalDateTimeOffset(rec.Date, rec.IsAllDay ? TimeOnly.MinValue : rec.StartTime);
                 var triggerAt = startLocal.AddMinutes(-rec.ReminderMinutesBefore.Value);
 
-                if (nowConverted >= triggerAt && nowConverted <= startLocal.AddMinutes(5))
+                if (nowConverted >= triggerAt && nowConverted <= startLocal.AddHours(2))
                 {
                     rec.ReminderDispatched = true;
                     changed = true;
@@ -571,12 +571,18 @@ public sealed class CalendarService
         return new DateTimeOffset(dt, offset);
     }
 
+    // An evening start with a morning end is an overnight event; 14:00 to 13:00 is a typo.
+    private static bool CrossesMidnight(TimeOnly start, TimeOnly end)
+        => start.Hour >= 18 && end.Hour < 12;
+
     private CalendarEventItem ToCalendarEventItem(LocalCalendarEventRecord rec)
     {
         var startOffset = ToLocalDateTimeOffset(rec.Date, rec.IsAllDay ? TimeOnly.MinValue : rec.StartTime);
         var duration = rec.IsAllDay
             ? TimeSpan.FromHours(24)
             : (rec.EndTime.ToTimeSpan() - rec.StartTime.ToTimeSpan());
+        if (!rec.IsAllDay && CrossesMidnight(rec.StartTime, rec.EndTime))
+            duration += TimeSpan.FromHours(24);
         if (duration <= TimeSpan.Zero)
             duration = TimeSpan.FromMinutes(30);
 
@@ -614,6 +620,7 @@ public sealed class CalendarService
         catch (Exception ex)
         {
             AppLogger.Warn($"Failed loading local calendar events: {ex.Message}");
+            Island.Core.Utilities.DamagedFile.Preserve(LocalEventsFilePath);
         }
     }
 

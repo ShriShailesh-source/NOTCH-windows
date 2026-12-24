@@ -44,6 +44,8 @@ public sealed class ChatGptLoopbackBridgeServer : IDisposable
     public void StartOrRestart(int port, bool enabled)
     {
         if (_disposed) return;
+        // Called on every settings change; leave a running listener alone.
+        if (enabled && IsListening && _port == Math.Clamp(port, 1024, 65535)) return;
         Stop();
         if (!enabled) return;
 

@@ -420,14 +420,47 @@ public partial class SettingsWindow : Window
         }
         PersistFromControls();
     }
-    private void OnTextSettingChanged(object sender, TextChangedEventArgs e) => PersistFromControls();
+    private void OnTextSettingChanged(object sender, TextChangedEventArgs e) => PersistSoon();
     private void OnClearDesktopMemoryClicked(object sender, RoutedEventArgs e)
-        => ClearDesktopMemoryRequested?.Invoke(this, EventArgs.Empty);
+    {
+        if (Confirm("Clear all desktop memory? This can't be undone."))
+            ClearDesktopMemoryRequested?.Invoke(this, EventArgs.Empty);
+    }
     private void OnComboSelectionChanged(object sender, SelectionChangedEventArgs e) => PersistFromControls();
-    private void OnSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e) => PersistFromControls();
+    private void OnSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e) => PersistSoon();
+
+    private System.Windows.Threading.DispatcherTimer? _persistDelay;
+
+    // Typing and slider dragging fire on every step, so save once they pause.
+    private void PersistSoon()
+    {
+        if (_isLoading || !IsInitialized) return;
+        if (_persistDelay is null)
+        {
+            _persistDelay = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            _persistDelay.Tick += (_, _) => FlushPendingSettings();
+            Closing += (_, _) => FlushPendingSettings();
+            IsVisibleChanged += (_, _) => { if (!IsVisible) FlushPendingSettings(); };
+        }
+        _persistDelay.Stop();
+        _persistDelay.Start();
+    }
+
+    private void FlushPendingSettings()
+    {
+        if (_persistDelay is not { IsEnabled: true }) return;
+        _persistDelay.Stop();
+        PersistFromControls();
+    }
+
+    private bool Confirm(string question)
+        => MessageBox.Show(this, question, "ISLAND", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
 
     private void OnResetClicked(object sender, RoutedEventArgs e)
     {
+        if (!Confirm("Reset every setting to its default and turn off start with Windows?"))
+            return;
+        _persistDelay?.Stop();
         _startupService.SetEnabled(false);
         var defaults = _settingsService.ResetToDefaults();
         LoadControlsFromSettings(defaults);
@@ -853,7 +886,10 @@ public partial class SettingsWindow : Window
     }
 
     private void OnClearAgentHistoryClicked(object sender, RoutedEventArgs e)
-        => _agentHistoryService.ClearHistory();
+    {
+        if (Confirm("Clear all agent history? This can't be undone."))
+            _agentHistoryService.ClearHistory();
+    }
 
     private void OnTitleBarDrag(object sender, MouseButtonEventArgs e)
     {

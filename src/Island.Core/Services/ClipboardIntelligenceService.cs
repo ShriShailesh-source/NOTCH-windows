@@ -21,18 +21,6 @@ public sealed class ClipboardIntelligenceService
     public bool IsEnabled { get; set; } = false;
     public bool IsPaused { get; set; } = false;
 
-    private static readonly Regex[] SecretPatterns =
-    {
-        new(@"\bsk-[A-Za-z0-9_-]{16,}\b", RegexOptions.Compiled),
-        new(@"\b(?:ghp|gho|ghu|ghs)_[A-Za-z0-9]{20,}\b", RegexOptions.Compiled),
-        new(@"\bgithub_pat_[A-Za-z0-9_]{20,}\b", RegexOptions.Compiled),
-        new(@"\bAIza[0-9A-Za-z\-_]{20,}\b", RegexOptions.Compiled),
-        new(@"\bAKIA[0-9A-Z]{16}\b", RegexOptions.Compiled),
-        new(@"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b", RegexOptions.Compiled),
-        new(@"-----BEGIN\s+(?:RSA\s+|EC\s+|OPENSSH\s+)?PRIVATE\s+KEY-----", RegexOptions.Compiled | RegexOptions.IgnoreCase),
-        new(@"(?:Authorization:\s*Bearer\s+|api[_-]?key\s*[:=]\s*|password\s*[:=]\s*|client[_-]?secret\s*[:=]\s*)\S{6,}", RegexOptions.Compiled | RegexOptions.IgnoreCase)
-    };
-
     public ClipboardPreviewEntry? IngestText(string? rawText)
     {
         if (!IsEnabled || IsPaused || string.IsNullOrWhiteSpace(rawText))
@@ -115,18 +103,7 @@ public sealed class ClipboardIntelligenceService
     }
 
     public static bool ContainsSensitiveSecret(string text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-            return false;
-
-        foreach (var pattern in SecretPatterns)
-        {
-            if (pattern.IsMatch(text))
-                return true;
-        }
-
-        return false;
-    }
+        => Island.Core.Utilities.SecretRedactor.ContainsSecret(text);
 
     public static ClipboardPreviewEntry ClassifyTextLocally(string text)
     {

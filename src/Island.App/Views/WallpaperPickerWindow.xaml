@@ -90,6 +90,7 @@
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button Style="{StaticResource SecondaryGlassButtonStyle}" Content="Close" Click="OnCloseClicked" Margin="0,0,10,0" />
+                        <Button Style="{StaticResource SecondaryGlassButtonStyle}" Content="Restore previous" Click="OnRestoreClicked" Margin="0,0,10,0" />
                         <Button Style="{StaticResource PrimaryGlassButtonStyle}" Content="Apply to Desktop" Click="OnApplyClicked" />
                     </StackPanel>
                 </Grid>

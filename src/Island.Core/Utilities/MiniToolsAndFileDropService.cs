@@ -271,6 +271,10 @@ public static class MiniToolsEngine
         if (double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && !double.IsNaN(value) && !double.IsInfinity(value))
             return true;
 
+        s = StripThousandsSeparators(s);
+        if (double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && !double.IsNaN(value) && !double.IsInfinity(value))
+            return true;
+
         if (s.Contains(',') && !s.Contains('.'))
         {
             var normalized = s.Replace(',', '.');
@@ -325,6 +329,11 @@ public static class MiniToolsEngine
         return val.ToString("G12", CultureInfo.InvariantCulture);
     }
 
+    // "1,000", "1,000,000" and "1,00,000" are grouped digits; "2,5" and "0,125" are decimals.
+    private static string StripThousandsSeparators(string s)
+        => System.Text.RegularExpressions.Regex.Replace(
+            s, @"(?<![\d.,])[1-9]\d{0,2}(?:,\d{2,3})*,\d{3}(?![\d,])", m => m.Value.Replace(",", ""));
+
     private static string NormalizeExpression(string raw)
     {
         var s = raw.Trim()
@@ -348,8 +357,12 @@ public static class MiniToolsEngine
             @"\b(?:min|max|round)\s*\(",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
-        if (!hasMultiArgCall && s.Contains(',') && !s.Contains('.'))
-            s = s.Replace(',', '.');
+        if (!hasMultiArgCall)
+        {
+            s = StripThousandsSeparators(s);
+            if (s.Contains(',') && !s.Contains('.'))
+                s = s.Replace(',', '.');
+        }
 
         return s;
     }

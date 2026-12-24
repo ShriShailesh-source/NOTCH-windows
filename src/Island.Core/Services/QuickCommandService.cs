@@ -44,7 +44,7 @@ public sealed class QuickCommandService
         var lower = query.ToLowerInvariant();
 
         // 0. Natural-language desktop companion & PC controls (v8.0)
-        if (lower.Contains("mute mic") || lower.Contains("mute microphone"))
+        if ((lower.Contains("mute mic") || lower.Contains("mute microphone")) && !lower.Contains("unmute"))
         {
             return new QuickCommandResult
             {
@@ -80,7 +80,9 @@ public sealed class QuickCommandService
                     Headline = $"Switch to {matchedPersona.Name} Workspace",
                     Detail = matchedPersona.Description,
                     ActionKind = "switch_persona",
-                    ActionTarget = matchedPersona.PersonaId
+                    ActionTarget = matchedPersona.PersonaId,
+                    RequiresConfirmation = true,
+                    ConfirmationPrompt = $"Switch to {matchedPersona.Name}? This changes the theme and turns some features on or off."
                 };
             }
         }
@@ -159,7 +161,7 @@ public sealed class QuickCommandService
                 ActionKind = "create_reminder",
                 ActionTarget = query,
                 RequiresConfirmation = true,
-                ConfirmationPrompt = $"Add reminder for tomorrow morning: \"{query}\"?"
+                ConfirmationPrompt = $"Add reminder for {Island.Core.Utilities.ReminderTimeParser.Parse(query, DateTime.Now):ddd h:mm tt}: \"{query}\"?"
             };
         }
 
@@ -269,8 +271,7 @@ public sealed class QuickCommandService
         }
 
         // 2. GPU / CPU / Hardware / Temperature / Battery / RAM
-        if (lower.Contains("gpu") || lower.Contains("temp") || lower.Contains("thermal") ||
-            lower.Contains("cpu") || lower.Contains("ram") || lower.Contains("battery") || lower.Contains("vram"))
+        if (HasWord(lower, "gpu|temp|temps|temperature|thermal|thermals|cpu|ram|battery|vram"))
         {
             string gpuSummary = metrics.IsGpuAvailable
                 ? $"{(string.IsNullOrWhiteSpace(metrics.GpuName) ? "GPU" : metrics.GpuName)}: {metrics.GpuPercent:F0}%" +
@@ -365,8 +366,9 @@ public sealed class QuickCommandService
                 Matched = true,
                 Headline = dls.Count > 0 ? dls[0].Title : "No recent downloads observed",
                 Detail = dls.Count > 0 ? dls[0].Subtitle : "Downloads watcher tracks Chrome/Edge/system downloads live.",
-                ActionKind = dls.Count > 0 && !string.IsNullOrWhiteSpace(dls[0].TargetPath) ? "open_path" : "open_radar",
-                ActionTarget = dls.Count > 0 ? dls[0].TargetPath : null,
+                // Enter only shows the list; a file is opened by picking it.
+                ActionKind = "open_radar",
+                ActionTarget = null,
                 Items = dls.Select(d => new QuickCommandResultItem
                 {
                     Label = d.Title,
@@ -379,14 +381,14 @@ public sealed class QuickCommandService
         }
 
         // 5. Latest build / test / git fail or failure query
-        if (lower.Contains("build") || lower.Contains("test") || lower.Contains("fail") || lower.Contains("git") || lower.Contains("push") || lower.Contains("commit"))
+        if (HasWord(lower, "builds?|built|tests?|fail|failed|failing|git|push|pushed|commits?"))
         {
             var matches = radarActivities
                 .Where(a =>
                     (!lower.Contains("fail") || a.Status == DesktopActivityStatus.Failed) &&
                     (!lower.Contains("build") || a.Kind is DesktopActivityKind.Build or DesktopActivityKind.Compilation) &&
                     (!lower.Contains("test") || a.Kind == DesktopActivityKind.Tests) &&
-                    (!(lower.Contains("git") || lower.Contains("push") || lower.Contains("commit")) || a.Kind is DesktopActivityKind.GitCommit or DesktopActivityKind.GitPush or DesktopActivityKind.GitPull))
+                    (!HasWord(lower, "git|push|pushed|commits?") || a.Kind is DesktopActivityKind.GitCommit or DesktopActivityKind.GitPush or DesktopActivityKind.GitPull))
                 .OrderByDescending(a => a.LastUpdatedAtUtc)
                 .Take(6)
                 .ToList();
@@ -546,4 +548,7 @@ public sealed class QuickCommandService
 
         return list;
     }
+
+    private static bool HasWord(string text, string alternatives)
+        => Regex.IsMatch(text, $@"\b(?:{alternatives})\b", RegexOptions.CultureInvariant);
 }

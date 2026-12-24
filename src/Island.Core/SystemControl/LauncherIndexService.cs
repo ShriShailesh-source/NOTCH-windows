@@ -87,7 +87,7 @@ public sealed class LauncherIndexService
 
             try
             {
-                foreach (var file in Directory.EnumerateFiles(root, "*.lnk", SearchOption.AllDirectories).Take(250))
+                foreach (var file in Directory.EnumerateFiles(root, "*.lnk", SearchOption.AllDirectories).Take(2000))
                 {
                     if (IsPathExcluded(file, excluded)) continue;
                     string name = Path.GetFileNameWithoutExtension(file);

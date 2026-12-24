@@ -64,9 +64,10 @@ public sealed class FullscreenDetectorService
         }
 
         if (d3dExclusive)
-            return new FullscreenDetectionResult(true, true, "D3D Exclusive Fullscreen");
+            return new FullscreenDetectionResult(true, false, "D3D Exclusive Fullscreen");
 
         bool coversMonitor = false;
+        string foregroundPath = string.Empty;
         try
         {
             IntPtr fg = NativeMethods.GetForegroundWindow();
@@ -85,6 +86,8 @@ public sealed class FullscreenDetectorService
                     var winBounds = new PixelRect(wndRect.Left, wndRect.Top, wndRect.Right, wndRect.Bottom);
                     var monBounds = new PixelRect(monInfo.rcMonitor.Left, monInfo.rcMonitor.Top, monInfo.rcMonitor.Right, monInfo.rcMonitor.Bottom);
                     coversMonitor = EvaluateForegroundWindowCoversMonitor(winBounds, monBounds, className, style);
+                    if (coversMonitor)
+                        foregroundPath = TryGetProcessPath(fg);
                 }
             }
         }
@@ -95,14 +98,42 @@ public sealed class FullscreenDetectorService
 
         if (busyOrPresentation || coversMonitor)
         {
+            bool isGame = coversMonitor && LooksLikeGameProcess(foregroundPath);
             return new FullscreenDetectionResult(
-                IsGameFullscreen: busyOrPresentation || coversMonitor,
-                IsVideoOrAppFullscreen: busyOrPresentation || coversMonitor,
-                Reason: coversMonitor ? "Borderless / App Fullscreen" : "Shell Presentation / Busy");
+                IsGameFullscreen: isGame,
+                IsVideoOrAppFullscreen: !isGame,
+                Reason: isGame ? "Game Fullscreen" : coversMonitor ? "Borderless / App Fullscreen" : "Shell Presentation / Busy");
         }
 
         return new FullscreenDetectionResult(false, false, "Desktop");
     }
+
+    private static readonly string[] GameFolders =
+    {
+        @"\steamapps\common\", @"\Epic Games\", @"\Riot Games\", @"\XboxGames\", @"\GOG Galaxy\Games\",
+        @"\EA Games\", @"\Ubisoft Game Launcher\games\", @"\Rockstar Games\", @"\Roblox\", @"\.minecraft\"
+    };
+
+    public static bool LooksLikeGameProcess(string? executablePath)
+        => !string.IsNullOrEmpty(executablePath) &&
+           GameFolders.Any(f => executablePath.Contains(f, StringComparison.OrdinalIgnoreCase));
+
+    private static string TryGetProcessPath(IntPtr window)
+    {
+        try
+        {
+            _ = GetWindowThreadProcessId(window, out uint pid);
+            using var process = System.Diagnostics.Process.GetProcessById((int)pid);
+            return process.MainModule?.FileName ?? string.Empty;
+        }
+        catch
+        {
+            return string.Empty; // Elevated or protected processes can't be inspected.
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 
     public bool IsForegroundFullscreen(IntPtr ownWindowHandle)
         => Detect(ownWindowHandle).ShouldHide(hideInGames: true, hideInFullscreen: true);

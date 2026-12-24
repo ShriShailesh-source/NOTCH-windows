@@ -13,7 +13,7 @@ namespace Island.Core.Intelligence;
 public sealed class NamedPipeAgentBridgeServer : IDisposable
 {
     public const string PipeName = "ISLAND_Intelligence_Bridge";
-    private const int MaxPayloadBytes = 64 * 1024;
+    private const int MaxPayloadBytes = 1024 * 1024;
 
     private readonly CancellationTokenSource _cts = new();
     private readonly object _diagSync = new();

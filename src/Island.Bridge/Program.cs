@@ -7,7 +7,7 @@ namespace Island.Bridge;
 internal static class Program
 {
     private const string PipeName = "ISLAND_Intelligence_Bridge";
-    private const int MaxBytes = 64 * 1024;
+    private const int MaxBytes = 1024 * 1024;
     private const int StdinDeadlineMs = 750;
     private static readonly int[] RetryConnectTimeoutsMs = { 150, 220, 300 };
 
@@ -58,6 +58,10 @@ internal static class Program
             {
                 emitEmptyJson = true;
             }
+
+            // With ISLAND closed there is nothing to wait for, so don't slow the agent down.
+            if (!isDiagnosticPing && !Mutex.TryOpenExisting(@"Global\ISLAND_DynamicIsland_SingleInstance", out _))
+                return Finish(emitEmptyJson);
 
             if (!isDiagnosticPing && string.IsNullOrWhiteSpace(payloadJson) && Console.IsInputRedirected)
             {

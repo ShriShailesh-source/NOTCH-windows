@@ -39,6 +39,11 @@ public sealed class DownloadActivityService : IDisposable
         ".", "~$"
     };
 
+    private static readonly HashSet<string> EditableDocumentExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt", ".txt", ".md", ".rtf", ".log", ".one", ".psd"
+    };
+
     private readonly object _sync = new();
     private readonly Dictionary<string, DownloadTrackerState> _byPath = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DownloadStatus> _knownBitsStates = new(StringComparer.OrdinalIgnoreCase);
@@ -597,6 +602,16 @@ public sealed class DownloadActivityService : IDisposable
         if (string.IsNullOrWhiteSpace(sourceApp))
             sourceApp = isOpaqueTemp ? "Browser" : InferSourceApp(ext, _browserDetector);
 
+        // A document being saved in Downloads is not a download unless something says it came from the web.
+        if (!isPartial && !hasDirectDownloaderOwner && string.IsNullOrEmpty(domain) && EditableDocumentExtensions.Contains(ext))
+        {
+            lock (_sync)
+            {
+                if (!_byPath.ContainsKey(fullPath))
+                    return null;
+            }
+        }
+
         DownloadItem? emitted = null;
 
         lock (_sync)
@@ -626,7 +641,7 @@ public sealed class DownloadActivityService : IDisposable
                     speed = speed.HasValue ? (0.35 * instant + 0.65 * speed.Value) : instant;
                 }
 
-                bool confirmed = tracker.Item.IsConfirmedDownload || isPartial || hasDirectDownloaderOwner || tracker.GrowthSamples >= 2;
+                bool confirmed = tracker.Item.IsConfirmedDownload || (isPartial && !ext.Equals(".tmp", StringComparison.OrdinalIgnoreCase)) || hasDirectDownloaderOwner || tracker.GrowthSamples >= 2;
                 TimeSpan? eta = ComputeEta(monotonicBytes, tracker.Item.TotalBytes, speed, DownloadStatus.Downloading);
 
                 // Keep better real name if incoming is still an opaque temp placeholder
@@ -720,7 +735,8 @@ public sealed class DownloadActivityService : IDisposable
                 }
 
                 // Confirm immediately for partial extensions or live downloader PID handles
-                bool instantConfirm = isPartial || hasDirectDownloaderOwner;
+                // .tmp files are used by all kinds of programs, so wait to see one grow.
+                bool instantConfirm = (isPartial && !ext.Equals(".tmp", StringComparison.OrdinalIgnoreCase)) || hasDirectDownloaderOwner;
                 var initial = new DownloadItem
                 {
                     DownloadId = $"dl:{fullPath}",

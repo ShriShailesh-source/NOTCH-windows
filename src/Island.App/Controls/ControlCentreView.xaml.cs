@@ -148,9 +148,10 @@ public partial class ControlCentreView : UserControl
         }
     }
 
-    private void RenderNetwork()
+    private async void RenderNetwork()
     {
-        var net = _engine!.Network.SamplePrimaryAdapter();
+        var engine = _engine!;
+        var net = await Task.Run(() => engine.Network.SamplePrimaryAdapter());
         NetAdapterText.Text = net.AdapterName;
         NetQualityText.Text = net.ConnectionQuality;
         NetSpeedText.Text = $"Down {net.DownloadKBps:F1} KB/s · Up {net.UploadKBps:F1} KB/s · Link {net.LinkSpeedMbps} Mbps";
@@ -195,6 +196,9 @@ public partial class ControlCentreView : UserControl
             string pid = p.PersonaId;
             btn.Click += (_, _) =>
             {
+                if (MessageBox.Show("Switching workspace changes the theme and turns some features on or off. Switch?",
+                        "ISLAND", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                    return;
                 var copy = _settingsService.Current.Clone();
                 _engine.Personas.ApplyPersonaToSettings(pid, copy);
                 _settingsService.Update(copy);
@@ -301,8 +305,32 @@ public partial class ControlCentreView : UserControl
     {
         if (_suppressEvents || _engine is null) return;
         int val = (int)Math.Round(e.NewValue);
-        var (ok, msg) = _engine.QuickControls.SetBrightness(val);
-        BrightnessValueText.Text = ok ? $"{val}%" : "Error";
-        BrightnessNoteText.Text = msg;
+        BrightnessValueText.Text = $"{val}%";
+        _pendingBrightness = val;
+        if (!_applyingBrightness)
+            _ = ApplyBrightnessAsync();
+    }
+
+    private int? _pendingBrightness;
+    private bool _applyingBrightness;
+
+    // WMI is slow, so apply in the background and skip values the slider has already moved past.
+    private async Task ApplyBrightnessAsync()
+    {
+        _applyingBrightness = true;
+        try
+        {
+            while (_pendingBrightness is int val && _engine is { } engine)
+            {
+                _pendingBrightness = null;
+                var (ok, msg) = await Task.Run(() => engine.QuickControls.SetBrightness(val));
+                BrightnessValueText.Text = ok ? $"{val}%" : "Error";
+                BrightnessNoteText.Text = msg;
+            }
+        }
+        finally
+        {
+            _applyingBrightness = false;
+        }
     }
 }

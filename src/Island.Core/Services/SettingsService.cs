@@ -88,6 +88,7 @@ public sealed class SettingsService
         catch (Exception ex)
         {
             AppLogger.Error($"Failed to load settings from {SettingsFilePath}; using defaults.", ex);
+            Island.Core.Utilities.DamagedFile.Preserve(SettingsFilePath);
         }
 
         WasFirstRunCreated = true;

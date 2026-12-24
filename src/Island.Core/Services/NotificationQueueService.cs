@@ -175,7 +175,8 @@ public sealed class NotificationQueueService
             Enqueue(new IslandNotification
             {
                 Title = title,
-                Subtitle = body,
+                Subtitle = Island.Core.Utilities.SecretRedactor.MaskOneTimeCodes(
+                    Island.Core.Utilities.SecretRedactor.Redact(body), title + " " + body),
                 Kind = NotificationKind.WindowsToast,
                 Priority = NotificationPriority.Normal,
                 SourceApp = appName,

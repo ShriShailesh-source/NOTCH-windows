@@ -123,24 +123,31 @@ public partial class FileDropView : UserControl
             TransferToDownloads(move: true);
     }
 
-    private void TransferToDownloads(bool move)
+    private bool _transferring;
+
+    private async void TransferToDownloads(bool move)
     {
-        if (_engine is null || string.IsNullOrWhiteSpace(_selectedPath)) return;
+        if (_transferring || _engine is null || string.IsNullOrWhiteSpace(_selectedPath)) return;
+        var drop = _engine.FileDrop;
+        var source = _selectedPath;
+        _transferring = true;
+        FileDropStatusText.Text = move ? "Moving…" : "Copying…";
         var dl = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-        var (ok, msg) = _engine.FileDrop.CopyOrMoveFile(_selectedPath, dl, move, confirmedOverwrite: false);
+        var (ok, msg) = await Task.Run(() => drop.CopyOrMoveFile(source, dl, move, confirmedOverwrite: false));
         if (!ok && msg.Contains("already exists", StringComparison.OrdinalIgnoreCase))
         {
             var ow = MessageBox.Show(msg + "\n\nOverwrite existing file?", "Confirm Overwrite", MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (ow == MessageBoxResult.Yes)
-                (ok, msg) = _engine.FileDrop.CopyOrMoveFile(_selectedPath, dl, move, confirmedOverwrite: true);
+                (ok, msg) = await Task.Run(() => drop.CopyOrMoveFile(source, dl, move, confirmedOverwrite: true));
         }
+        _transferring = false;
         FileDropStatusText.Text = msg;
         Render();
     }
 
-    private void OnCreateZipClicked(object sender, RoutedEventArgs e)
+    private async void OnCreateZipClicked(object sender, RoutedEventArgs e)
     {
-        if (_engine is null) return;
+        if (_transferring || _engine is null) return;
         var items = _engine.FileDrop.GetRecent().Select(r => r.FullPath).ToList();
         if (items.Count == 0)
         {
@@ -149,7 +156,11 @@ public partial class FileDropView : UserControl
         }
         var dl = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
         var destZip = Path.Combine(dl, $"ISLAND-Drop-{DateTime.Now:yyyyMMdd-HHmm}.zip");
-        var (ok, _, msg) = _engine.FileDrop.CreateZipArchive(items, destZip);
+        var drop = _engine.FileDrop;
+        _transferring = true;
+        FileDropStatusText.Text = "Zipping…";
+        var (ok, _, msg) = await Task.Run(() => drop.CreateZipArchive(items, destZip));
+        _transferring = false;
         FileDropStatusText.Text = msg;
     }
 

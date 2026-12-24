@@ -101,8 +101,14 @@ public partial class DailyCompanionView : UserControl
             .ToList();
 
         var wx = _engine!.Weather.Current;
-        if (wx.Status == WeatherStatus.Unconfigured && !string.IsNullOrWhiteSpace(s.WeatherLocationQuery) && s.WeatherEnabled)
+        // The request time is remembered because a finished refresh renders this tab again.
+        if (!string.IsNullOrWhiteSpace(s.WeatherLocationQuery) && s.WeatherEnabled &&
+            (s.WeatherLocationQuery != _lastWeatherQuery || DateTime.UtcNow - _lastWeatherRequestUtc > TimeSpan.FromMinutes(25)))
+        {
+            _lastWeatherQuery = s.WeatherLocationQuery;
+            _lastWeatherRequestUtc = DateTime.UtcNow;
             _ = RefreshWeatherAsync();
+        }
 
         var briefing = _engine.Companion.BuildDailyBriefing(s, wx, todayEvents, _liveActivity!.GetSnapshot());
         BriefingGreetingText.Text = briefing.Greeting;
@@ -222,7 +228,7 @@ public partial class DailyCompanionView : UserControl
                 Height = 24,
                 Content = "×"
             };
-            delBtn.Click += (_, _) => { _engine.Companion.DeleteTask(taskId); RenderTasks(); };
+            delBtn.Click += (_, _) => { if (ConfirmDelete("task")) { _engine.Companion.DeleteTask(taskId); RenderTasks(); } };
             Grid.SetColumn(delBtn, 2);
             grid.Children.Add(delBtn);
 
@@ -279,7 +285,7 @@ public partial class DailyCompanionView : UserControl
             var editBtn = new Button { Style = (Style)Application.Current.Resources["PillTabButtonStyle"], Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(0, 0, 4, 0), Content = "Edit" };
             editBtn.Click += (_, _) => { _editingNoteId = n.NoteId; _editingNotePinned = n.IsPinned; NoteBodyBox.Text = n.Body; };
             var delBtn = new Button { Style = (Style)Application.Current.Resources["GhostIconButtonStyle"], Width = 24, Height = 24, Content = "×" };
-            delBtn.Click += (_, _) => { _engine.Companion.DeleteNote(noteId); RenderNotes(); };
+            delBtn.Click += (_, _) => { if (ConfirmDelete("note")) { _engine.Companion.DeleteNote(noteId); RenderNotes(); } };
             btns.Children.Add(pinBtn);
             btns.Children.Add(editBtn);
             btns.Children.Add(delBtn);
@@ -368,6 +374,13 @@ public partial class DailyCompanionView : UserControl
             b.Foreground = (Brush)Application.Current.Resources[active ? "Brush.TextPrimary" : "Brush.TextSecondary"];
         }
     }
+
+    private static bool ConfirmDelete(string what)
+        => MessageBox.Show($"Delete this {what}? This can't be undone.", "ISLAND",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+
+    private string? _lastWeatherQuery;
+    private DateTime _lastWeatherRequestUtc;
 
     private async Task RefreshWeatherAsync(bool force = false)
     {

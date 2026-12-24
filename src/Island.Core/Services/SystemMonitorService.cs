@@ -290,7 +290,7 @@ public sealed class SystemMonitorService : IDisposable
 
         if (hasBattery && !powerOnline && batteryPct <= 20)
         {
-            if (!_lowBatteryNotified && (!_lastBatteryPercent.HasValue || _lastBatteryPercent.Value > 20))
+            if (!_lowBatteryNotified)
             {
                 _lowBatteryNotified = true;
                 LowBatteryThresholdCrossed?.Invoke(this, batteryPct);

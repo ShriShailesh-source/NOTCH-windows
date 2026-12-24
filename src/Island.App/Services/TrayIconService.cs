@@ -27,6 +27,10 @@ public sealed class TrayIconService : IDisposable
     private const uint NIF_TIP = 0x00000004;
 
     private HwndSource? _hwndSource;
+    private readonly int _taskbarCreated = (int)RegisterWindowMessage("TaskbarCreated");
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern uint RegisterWindowMessage(string message);
     private IntPtr _iconHandle;
     private bool _added;
     private bool _disposed;
@@ -131,7 +135,17 @@ public sealed class TrayIconService : IDisposable
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == WM_TRAYICON)
+        if (msg == _taskbarCreated && _added)
+        {
+            // Explorer restarted and forgot every tray icon.
+            var data = CreateNotifyIconData();
+            data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+            data.uCallbackMessage = WM_TRAYICON;
+            data.hIcon = _iconHandle;
+            data.szTip = "ISLAND — Dynamic Island for Windows";
+            Shell_NotifyIconW(NIM_ADD, ref data);
+        }
+        else if (msg == WM_TRAYICON)
         {
             int mouseMsg = lParam.ToInt32() & 0xFFFF;
             if (mouseMsg == WM_LBUTTONUP)

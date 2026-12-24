@@ -86,6 +86,11 @@ public static class WindowsOperationMonitorService
             var m = Regex.Match(allText, @"(\d{1,3}(?:\.\d+)?)\s*%\s*complete", RegexOptions.IgnoreCase);
             if (m.Success && double.TryParse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture, out double parsed))
                 pct = Math.Clamp(Math.Round(parsed, 1), 0.0, 100.0);
+
+            // On other display languages only the percent sign is recognisable.
+            var any = Regex.Match(windowTitle, @"(\d{1,3})\s*%");
+            if (!pct.HasValue && any.Success && int.Parse(any.Groups[1].Value) <= 100)
+                pct = int.Parse(any.Groups[1].Value);
         }
 
         bool paused = allText.Contains("Paused", StringComparison.OrdinalIgnoreCase);
@@ -172,10 +177,10 @@ public static class WindowsOperationMonitorService
                     return MakeProcEvent(proc, DesktopActivityKind.Install, "Installing npm packages", cmd, nowUtc);
                 if (lower.Contains(" test") || lower.Contains("vitest") || lower.Contains("jest"))
                     return MakeProcEvent(proc, DesktopActivityKind.Tests, "Running JS tests", cmd, nowUtc);
-                if (lower.Contains(" build") || lower.Contains("vite") || lower.Contains("webpack") || lower.Contains("tsc"))
+                if (lower.Contains(" build") || HasTool(lower, "vite") || HasTool(lower, "webpack") || HasTool(lower, "tsc"))
                     return MakeProcEvent(proc, DesktopActivityKind.Build, "Building frontend", cmd, nowUtc);
             }
-            if (lower.Contains("vite") || lower.Contains("webpack") || lower.Contains("next build"))
+            if (HasTool(lower, "vite") || HasTool(lower, "webpack") || lower.Contains("next build"))
                 return MakeProcEvent(proc, DesktopActivityKind.Build, "Building frontend bundle", cmd, nowUtc);
             if (lower.Contains("vitest") || lower.Contains("jest"))
                 return MakeProcEvent(proc, DesktopActivityKind.Tests, "Running JS tests", cmd, nowUtc);
@@ -214,6 +219,9 @@ public static class WindowsOperationMonitorService
 
         if (name == "msiexec")
         {
+            // "msiexec /V" (and "-Embedding") is the idle service host, not an install.
+            if (!Regex.IsMatch(lower, @"\s[/-](i|x|p|f\w*|a|j\w*|package|uninstall|update)\b|\.msi\b|\.msp\b"))
+                return null;
             if (lower.Contains("/x"))
                 return MakeProcEvent(proc, DesktopActivityKind.Install, "Windows Installer (Uninstall)", cmd, nowUtc);
             return MakeProcEvent(proc, DesktopActivityKind.Install, "Windows Installer", cmd, nowUtc);
@@ -224,7 +232,11 @@ public static class WindowsOperationMonitorService
 
         if (name is "7z" or "7zg" or "tar" or "winrar")
         {
-            bool create = lower.Contains(" a ") || lower.Contains(" -c");
+            // tar: the mode letter decides (-C only changes folder). Others: "a" adds to an archive.
+            bool create = name == "tar"
+                ? Regex.IsMatch(cmd, @"\s(--create\b|-?[a-zA-Z]*c[a-zA-Z]*(\s|$))")
+                  && !Regex.IsMatch(cmd, @"\s(--extract\b|-?[a-zA-Z]*x[a-zA-Z]*(\s|$))")
+                : lower.Contains(" a ");
             return MakeProcEvent(proc,
                 create ? DesktopActivityKind.ArchiveCreate : DesktopActivityKind.ArchiveExtract,
                 create ? "Creating archive" : "Extracting archive", cmd, nowUtc);
@@ -289,9 +301,13 @@ public static class WindowsOperationMonitorService
         return list;
     }
 
+    private static bool HasTool(string lowerCommand, string tool)
+        => Regex.IsMatch(lowerCommand, $@"(^|[\s\\/""']){tool}(\.cmd|\.js|\.exe)?($|[\s\\/""'])");
+
     private static DesktopActivityEvent MakeProcEvent(RawCommandProcess proc, DesktopActivityKind kind, string title, string cmd, DateTimeOffset nowUtc)
     {
         string proj = TryExtractProjectFromCommand(cmd);
+        cmd = Island.Core.Utilities.SecretRedactor.Redact(cmd);
         return new DesktopActivityEvent
         {
             ActivityId = $"proc:{proc.ProcessName}:{proc.ProcessId}",

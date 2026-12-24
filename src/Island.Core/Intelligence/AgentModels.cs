@@ -667,20 +667,7 @@ internal static class AgentJsonHelper
     }
 
     public static string RedactSensitiveTokens(string input)
-    {
-        if (string.IsNullOrWhiteSpace(input))
-            return string.Empty;
-
-        // Avoid storing accidental inline bearer tokens or API keys from shell command args
-        string[] markers = { "sk-", "ghp_", "AIza", "Bearer ", "xoxb-" };
-        foreach (var m in markers)
-        {
-            int idx = input.IndexOf(m, StringComparison.Ordinal);
-            if (idx >= 0)
-                return input[..idx] + "[redacted]";
-        }
-        return input;
-    }
+        => string.IsNullOrWhiteSpace(input) ? string.Empty : Island.Core.Utilities.SecretRedactor.Redact(input);
 
     public static bool LooksLikeTestCommand(string command)
     {

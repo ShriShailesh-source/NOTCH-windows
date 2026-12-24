@@ -209,7 +209,16 @@
     evaluateAndReport(true);
   }
 
-  const observer = new MutationObserver(() => evaluateAndReport(false));
+  // A streaming reply changes the page many times a second; checking four times is enough.
+  let checkPending = false;
+  const observer = new MutationObserver(() => {
+    if (checkPending) return;
+    checkPending = true;
+    setTimeout(() => {
+      checkPending = false;
+      evaluateAndReport(false);
+    }, 250);
+  });
   observer.observe(document.documentElement, {
     childList: true,
     subtree: true,

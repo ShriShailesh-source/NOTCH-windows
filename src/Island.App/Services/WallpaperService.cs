@@ -87,6 +87,48 @@ public sealed class WallpaperService
         };
     }
 
+    private static string PreviousWallpaperFile => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ISLAND", "previous-wallpaper.txt");
+
+    private readonly HashSet<string> _appliedByUs = new(StringComparer.OrdinalIgnoreCase);
+
+    // Keeps the user's own wallpaper, not one of ours picked a moment ago.
+    private void RememberCurrentWallpaper(string next)
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop");
+            var current = key?.GetValue("WallPaper") as string;
+            _appliedByUs.Add(next);
+            if (string.IsNullOrWhiteSpace(current) || _appliedByUs.Contains(current) ||
+                current.Contains("aurora-", StringComparison.OrdinalIgnoreCase))
+                return;
+            Directory.CreateDirectory(Path.GetDirectoryName(PreviousWallpaperFile)!);
+            File.WriteAllText(PreviousWallpaperFile, current);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"Could not remember the current wallpaper: {ex.Message}");
+        }
+    }
+
+    public bool RestorePreviousWallpaper()
+    {
+        try
+        {
+            if (!File.Exists(PreviousWallpaperFile)) return false;
+            var previous = File.ReadAllText(PreviousWallpaperFile).Trim();
+            return File.Exists(previous) && NativeMethods.SystemParametersInfo(
+                NativeMethods.SPI_SETDESKWALLPAPER, 0, previous,
+                NativeMethods.SPIF_UPDATEINIFILE | NativeMethods.SPIF_SENDCHANGE);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"Could not restore the previous wallpaper: {ex.Message}");
+            return false;
+        }
+    }
+
     public bool ApplyWallpaper(string filePath)
     {
         if (!File.Exists(filePath))
@@ -94,6 +136,7 @@ public sealed class WallpaperService
 
         try
         {
+            RememberCurrentWallpaper(filePath);
             bool ok = NativeMethods.SystemParametersInfo(
                 NativeMethods.SPI_SETDESKWALLPAPER,
                 0,

@@ -518,6 +518,17 @@ public partial class IslandWindow : Window
         return false;
     }
 
+    private static bool IsClipboardMarkedPrivate()
+    {
+        var data = Clipboard.GetDataObject();
+        if (data is null) return false;
+        if (data.GetDataPresent("ExcludeClipboardContentFromMonitorProcessing") ||
+            data.GetDataPresent("Clipboard Viewer Ignore"))
+            return true;
+        return data.GetData("CanIncludeInClipboardHistory") is MemoryStream ms &&
+               ms.Length >= 4 && ms.ToArray().Take(4).All(b => b == 0);
+    }
+
     private void HandleOsClipboardChanged()
     {
         if (!_settings.ClipboardMonitoringEnabled || _intelligence.Clipboard.IsPaused)
@@ -525,6 +536,10 @@ public partial class IslandWindow : Window
 
         try
         {
+            // Password managers mark secret copies with these formats.
+            if (IsClipboardMarkedPrivate())
+                return;
+
             if (Clipboard.ContainsText())
             {
                 var txt = Clipboard.GetText();
@@ -904,7 +919,7 @@ public partial class IslandWindow : Window
         if (_suppressEnvironmentHooks || _ownHwnd == IntPtr.Zero)
             return;
 
-        bool hideAny = _settings.HideInFullscreen || _settings.HideInGames || _settings.GamingModeEnabled;
+        bool hideAny = _settings.HideInFullscreen || _settings.HideInGames;
         bool shouldHide = false;
         string fsReason = "None";
         if (hideAny)
@@ -912,8 +927,8 @@ public partial class IslandWindow : Window
             var res = _fullscreenDetector.Detect(_ownHwnd);
             fsReason = res.Reason;
             shouldHide = res.ShouldHide(
-                hideInGames: _settings.HideInGames || _settings.GamingModeEnabled,
-                hideInFullscreen: _settings.HideInFullscreen || _settings.GamingModeEnabled);
+                hideInGames: _settings.HideInGames,
+                hideInFullscreen: _settings.HideInFullscreen);
         }
 
         // If explicitly invoked via Tray while in fullscreen, allow temporary interactive viewing until collapsed
@@ -1063,9 +1078,9 @@ public partial class IslandWindow : Window
 
         if (!_suppressEnvironmentHooks)
         {
-            if ((settings.HideInFullscreen || settings.HideInGames || settings.GamingModeEnabled) && !_gamingModeTimer.IsEnabled)
+            if ((settings.HideInFullscreen || settings.HideInGames) && !_gamingModeTimer.IsEnabled)
                 _gamingModeTimer.Start();
-            else if (!settings.HideInFullscreen && !settings.HideInGames && !settings.GamingModeEnabled)
+            else if (!settings.HideInFullscreen && !settings.HideInGames)
             {
                 _gamingModeTimer.Stop();
                 _isFullscreenBlocked = false;
@@ -3219,9 +3234,6 @@ public partial class IslandWindow : Window
         if (_stateMachine.CurrentState == IslandState.AgentActivity)
             return;
 
-        if (_settings.VisibilityMode == IslandVisibilityMode.Automatic && !_isSessionPinned && !_isHoverRevealed)
-            return;
-
         _notificationService.Enqueue(new IslandNotification
         {
             Title = notif.Title,
@@ -5010,6 +5022,9 @@ public partial class IslandWindow : Window
 
     private void OnIntelClearMemoryClicked(object sender, RoutedEventArgs e)
     {
+        if (MessageBox.Show("Clear all desktop memory? This can't be undone.", "ISLAND",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return;
         _intelligence.Memory.Clear();
         RenderIntelligenceMemoryTab();
     }
