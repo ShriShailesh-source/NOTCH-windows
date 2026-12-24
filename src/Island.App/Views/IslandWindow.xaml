@@ -541,26 +541,28 @@
                 <!-- 4. MEDIA STATE (Fixed 468x224 target layout + Seek support) -->
                 <Grid x:Name="MediaPanel"
                       Visibility="Collapsed"
-                      Width="468" Height="224"
+                      Width="468" Height="262"
                       HorizontalAlignment="Center" VerticalAlignment="Top">
                     <Grid Margin="20,16,20,16">
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="14" />
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="14" />
-                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="32" />
+                            <RowDefinition Height="12" />
+                            <RowDefinition Height="96" />
+                            <RowDefinition Height="12" />
+                            <RowDefinition Height="16" />
+                            <RowDefinition Height="10" />
+                            <RowDefinition Height="52" />
                         </Grid.RowDefinitions>
 
                         <Grid Grid.Row="0">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26" Margin="0,0,6,0"
+                                <Button Style="{StaticResource IslandIconButtonStyle}" Width="32" Height="32" Margin="0,0,10,0"
                                         Click="OnBackToHubClicked" ToolTip="Hub">
                                     <Path Width="10" Height="10" Stretch="Uniform"
                                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                           Data="M15,18L9,12L15,6V18Z" />
                                 </Button>
-                                <Border Background="{DynamicResource Brush.ControlFill}" CornerRadius="9" Padding="9,3">
+                                <Border Background="{DynamicResource Brush.ControlFill}" CornerRadius="9" Padding="9,3" VerticalAlignment="Center">
                                     <TextBlock x:Name="MediaSourceBadge"
                                                Text="Now Playing"
                                                Style="{StaticResource Type.MicroSection}"
@@ -570,7 +572,7 @@
 
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                                 <controls:EqualizerControl x:Name="MediaHeaderEqualizer" Margin="0,0,8,0" />
-                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26"
+                                <Button Style="{StaticResource IslandIconButtonStyle}" Width="32" Height="32"
                                         Click="OnCollapseClicked" ToolTip="Collapse">
                                     <Path Width="10" Height="10" Stretch="Uniform"
                                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
@@ -582,26 +584,28 @@
 
                         <Grid x:Name="MediaMainContent" Grid.Row="2">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="74" />
-                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="96" />
+                                <ColumnDefinition Width="16" />
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="12" />
-                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
                             <Border Grid.Column="0"
-                                    Width="74" Height="74"
-                                    CornerRadius="15"
+                                    Width="96" Height="96"
+                                    CornerRadius="22"
                                     Background="{DynamicResource Brush.SurfaceCard}"
                                     BorderBrush="{DynamicResource Brush.GlassBorder}"
                                     BorderThickness="1"
                                     ClipToBounds="True">
                                 <Grid>
                                     <Path x:Name="MediaArtFallbackIcon"
-                                          Width="26" Height="26" Stretch="Uniform"
+                                          Width="32" Height="32" Stretch="Uniform"
                                           Fill="{DynamicResource Brush.TextMuted}"
                                           Data="M12,3V13.55A4,4 0 1,0 14,17V7H18V3H12Z" />
-                                    <Image x:Name="MediaArtImage" Stretch="UniformToFill" />
+                                    <Image x:Name="MediaArtImage" Stretch="UniformToFill" Width="94" Height="94">
+                                        <Image.Clip>
+                                            <RectangleGeometry Rect="0,0,94,94" RadiusX="21" RadiusY="21" />
+                                        </Image.Clip>
+                                    </Image>
                                 </Grid>
                             </Border>
 
@@ -622,38 +626,6 @@
                                            TextTrimming="CharacterEllipsis" />
                             </StackPanel>
 
-                            <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button x:Name="MediaPrevBtn" Style="{StaticResource IslandIconButtonStyle}"
-                                        Width="34" Height="34" Margin="0,0,7,0"
-                                        Click="OnMediaPrevClicked" ToolTip="Previous">
-                                    <Path Width="12" Height="12" Stretch="Uniform"
-                                          Fill="{DynamicResource Brush.TextPrimary}"
-                                          Data="M6,6H8V18H6M9.5,12L18,18V6L9.5,12Z" />
-                                </Button>
-
-                                <Button x:Name="MediaPlayPauseBtn" Style="{StaticResource PrimaryGlassButtonStyle}"
-                                        Width="42" Height="42" Padding="0" Margin="0,0,7,0"
-                                        Click="OnMediaPlayPauseClicked" ToolTip="Play / Pause">
-                                    <Button.Template>
-                                        <ControlTemplate TargetType="Button">
-                                            <Border Background="{TemplateBinding Background}" CornerRadius="21">
-                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            </Border>
-                                        </ControlTemplate>
-                                    </Button.Template>
-                                    <Path x:Name="MediaPlayPauseGlyph" Width="14" Height="14" Stretch="Uniform"
-                                          Fill="{DynamicResource Brush.AccentForeground}"
-                                          Data="M8,5.14V19.14L19,12.14L8,5.14Z" />
-                                </Button>
-
-                                <Button x:Name="MediaNextBtn" Style="{StaticResource IslandIconButtonStyle}"
-                                        Width="34" Height="34"
-                                        Click="OnMediaNextClicked" ToolTip="Next">
-                                    <Path Width="12" Height="12" Stretch="Uniform"
-                                          Fill="{DynamicResource Brush.TextPrimary}"
-                                          Data="M16,18H18V6H16M6,18L14.5,12L6,6V18Z" />
-                                </Button>
-                            </StackPanel>
                         </Grid>
 
                         <!-- Interactive Seekable Progress Row -->
@@ -677,6 +649,39 @@
                             <TextBlock x:Name="MediaDurationText" Grid.Column="2" Text="0:00"
                                        Style="{StaticResource Type.MicroSection}" VerticalAlignment="Center" />
                         </Grid>
+
+                        <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Center">
+                                <Button x:Name="MediaPrevBtn" Style="{StaticResource IslandIconButtonStyle}"
+                                        Width="44" Height="44" Margin="0,0,18,0"
+                                        Click="OnMediaPrevClicked" ToolTip="Previous">
+                                    <Path Width="15" Height="15" Stretch="Uniform"
+                                          Fill="{DynamicResource Brush.TextPrimary}"
+                                          Data="M6,6H8V18H6M9.5,12L18,18V6L9.5,12Z" />
+                                </Button>
+
+                                <Button x:Name="MediaPlayPauseBtn" Style="{StaticResource PrimaryGlassButtonStyle}"
+                                        Width="52" Height="52" Padding="0" Margin="0,0,18,0"
+                                        Click="OnMediaPlayPauseClicked" ToolTip="Play / Pause">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="26">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                    <Path x:Name="MediaPlayPauseGlyph" Width="18" Height="18" Stretch="Uniform"
+                                          Fill="{DynamicResource Brush.AccentForeground}"
+                                          Data="M8,5.14V19.14L19,12.14L8,5.14Z" />
+                                </Button>
+
+                                <Button x:Name="MediaNextBtn" Style="{StaticResource IslandIconButtonStyle}"
+                                        Width="44" Height="44"
+                                        Click="OnMediaNextClicked" ToolTip="Next">
+                                    <Path Width="15" Height="15" Stretch="Uniform"
+                                          Fill="{DynamicResource Brush.TextPrimary}"
+                                          Data="M16,18H18V6H16M6,18L14.5,12L6,6V18Z" />
+                                </Button>
+                            </StackPanel>
                     </Grid>
                 </Grid>
 
@@ -935,20 +940,22 @@
                 <!-- 7. TEMPORARY LIVE ACTIVITY STATE (Fixed 468x196 target layout) -->
                 <Grid x:Name="LiveActivityPanel"
                       Visibility="Collapsed"
-                      Width="468" Height="196"
+                      Width="468" Height="284"
                       HorizontalAlignment="Center" VerticalAlignment="Top">
                     <Grid Margin="20,16,20,16">
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="32" />
+                            <RowDefinition Height="10" />
+                            <RowDefinition Height="124" />
                             <RowDefinition Height="12" />
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="12" />
-                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="36" />
+                            <RowDefinition Height="8" />
+                            <RowDefinition Height="30" />
                         </Grid.RowDefinitions>
 
                         <Grid Grid.Row="0">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26" Margin="0,0,6,0"
+                                <Button Style="{StaticResource IslandIconButtonStyle}" Width="32" Height="32" Margin="0,0,10,0"
                                         Click="OnBackToHubClicked" ToolTip="Hub">
                                     <Path Width="10" Height="10" Stretch="Uniform"
                                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
@@ -957,7 +964,11 @@
                                 <TextBlock Text="Focus Live Activity" Style="{StaticResource Type.DisplayTitle}" VerticalAlignment="Center" />
                             </StackPanel>
 
-                            <Button HorizontalAlignment="Right" Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26"
+                            <TextBlock x:Name="LiveActivityStatusLabel" Text="FOCUS SESSION" Style="{StaticResource Type.MicroSection}"
+                                       MaxWidth="170" TextTrimming="CharacterEllipsis"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,42,0" />
+
+                            <Button HorizontalAlignment="Right" Style="{StaticResource IslandIconButtonStyle}" Width="32" Height="32"
                                     Click="OnCollapseClicked" ToolTip="Collapse">
                                 <Path Width="10" Height="10" Stretch="Uniform"
                                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
@@ -966,28 +977,26 @@
                             </Button>
                         </Grid>
 
-                        <Border Grid.Row="2" Style="{StaticResource AuroraSurfaceCardStyle}" Padding="16,12">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock x:Name="LiveActivityStatusLabel" Text="FOCUS SESSION" Style="{StaticResource Type.MicroSection}" />
-                                    <TextBlock x:Name="LiveActivityTimerDisplay" Text="25:00" Style="{StaticResource Type.DisplayTitle}" FontSize="28" LineHeight="34" Margin="0,2,0,0" />
-                                </StackPanel>
-
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button x:Name="LiveActivityPlayBtn" Style="{StaticResource PrimaryGlassButtonStyle}"
-                                            Padding="15,8" Content="Start 25m" Click="OnLiveActivityToggleClicked" Margin="0,0,8,0" />
-                                    <Button Style="{StaticResource SecondaryGlassButtonStyle}"
-                                            Padding="13,8" Content="Reset" Click="OnLiveActivityResetClicked" />
-                                </StackPanel>
-                            </Grid>
-                        </Border>
+                        <Grid Grid.Row="2" Width="124" Height="124">
+                            <Ellipse Stroke="{DynamicResource Brush.ControlFill}" StrokeThickness="8" />
+                            <Ellipse x:Name="LiveActivityRing" Stroke="{DynamicResource Brush.ActivitySystem}" StrokeThickness="8"
+                                     StrokeDashArray="100 0" RenderTransformOrigin="0.5,0.5">
+                                <Ellipse.RenderTransform>
+                                    <RotateTransform Angle="-90" />
+                                </Ellipse.RenderTransform>
+                            </Ellipse>
+                            <TextBlock x:Name="LiveActivityTimerDisplay" Text="25:00" Style="{StaticResource Type.DisplayTitle}"
+                                       FontSize="26" LineHeight="32" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
 
                         <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Center">
+                            <Button x:Name="LiveActivityPlayBtn" Style="{StaticResource PrimaryGlassButtonStyle}"
+                                    MinWidth="110" Padding="18,0" Content="Start 25m" Click="OnLiveActivityToggleClicked" Margin="0,0,8,0" />
+                            <Button Style="{StaticResource SecondaryGlassButtonStyle}"
+                                    Padding="18,0" Content="Reset" Click="OnLiveActivityResetClicked" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Center">
                             <Button Style="{StaticResource PillTabButtonStyle}" Padding="12,5" Margin="0,0,6,0" Content="5 min" Click="OnQuickFocus5Clicked" />
                             <Button Style="{StaticResource PillTabButtonStyle}" Padding="12,5" Margin="0,0,6,0" Content="15 min" Click="OnQuickFocus15Clicked" />
                             <Button Style="{StaticResource PillTabButtonStyle}" Padding="12,5" Margin="0,0,6,0" Content="25 min" Click="OnQuickFocus25Clicked" />

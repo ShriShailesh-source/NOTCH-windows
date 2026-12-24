@@ -2308,6 +2308,9 @@ public partial class IslandWindow : Window
         var snap = _liveActivityService.GetSnapshot();
         _latestLiveActivity = snap;
         LiveActivityTimerDisplay.Text = snap.FormattedRemaining;
+        // Time left as an arc: a 124px ring with an 8px stroke is about 45.5 stroke widths round.
+        double left = snap.IsActive ? 1.0 - snap.ProgressFraction : 1.0;
+        LiveActivityRing.StrokeDashArray = new DoubleCollection { left * 45.5, 100 };
         LiveActivityStatusLabel.Text = snap.IsActive
             ? (snap.IsRunning ? $"{snap.Label.ToUpperInvariant()} · ACTIVE" : $"{snap.Label.ToUpperInvariant()} · PAUSED")
             : "FOCUS SESSION · READY";

@@ -111,10 +111,10 @@ public sealed class IslandStateMachine
 
             IslandState.Notification => new IslandGeometry(416, 82, R(34)),
             IslandState.ExpandedHub => new IslandGeometry(484, 340, R(34)),
-            IslandState.Media => new IslandGeometry(468, 224, R(36)),
+            IslandState.Media => new IslandGeometry(468, 262, R(36)),
             IslandState.Calendar => new IslandGeometry(472, 460, R(34)),
             IslandState.SystemStatus => new IslandGeometry(476, 372, R(34)),
-            IslandState.LiveActivity => new IslandGeometry(468, 196, R(34)),
+            IslandState.LiveActivity => new IslandGeometry(468, 284, R(34)),
             IslandState.AgentActivity => new IslandGeometry(496, 432, R(34)),
             IslandState.Intelligence => new IslandGeometry(492, 360, R(34)),
             IslandState.DailyCompanion => new IslandGeometry(492, 428, R(34)),
