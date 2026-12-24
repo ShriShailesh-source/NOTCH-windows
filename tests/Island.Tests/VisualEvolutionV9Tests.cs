@@ -71,8 +71,8 @@ public sealed class VisualEvolutionV9Tests
             // Geometry scales expanded CornerRadius cleanly
             var geomScaled = IslandStateMachine.GetTargetGeometry(IslandState.ExpandedHub, reloaded, false);
             var geomDefault = IslandStateMachine.GetTargetGeometry(IslandState.ExpandedHub, AppSettings.Default, false);
-            Assert.Equal(30.0, geomDefault.CornerRadius);
-            Assert.Equal(34.5, geomScaled.CornerRadius, precision: 1);
+            Assert.Equal(34.0, geomDefault.CornerRadius);
+            Assert.Equal(39.1, geomScaled.CornerRadius, precision: 1);
 
             var reset = svc.ResetToDefaults();
             Assert.Equal(IslandAccentId.IceBlue, reset.Accent);

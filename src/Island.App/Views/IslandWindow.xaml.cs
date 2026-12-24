@@ -100,6 +100,8 @@ public partial class IslandWindow : Window
 
     private bool _isSessionPinned;
     private bool _isHoverRevealed;
+    private bool _isPeeking;
+    private DispatcherTimer? _peekTimer;
     private bool _interactiveSession;
     private bool _isFullscreenBlocked;
     internal enum IslandMotionPhase
@@ -751,7 +753,7 @@ public partial class IslandWindow : Window
 
     private PixelRect? GetExpandedInteractionRectPx()
     {
-        if (!IsLoaded || CapsuleRoot.ActualWidth <= 0 || _stateMachine.CurrentState == IslandState.Compact)
+        if (!IsLoaded || CapsuleRoot.ActualWidth <= 0 || (_stateMachine.CurrentState == IslandState.Compact && !_isPeeking))
             return null;
 
         try
@@ -845,6 +847,17 @@ public partial class IslandWindow : Window
         bool hasDownloads = _settings.ActivityRadarEnabled && _settings.RadarMonitorDownloads && _intelligence.Downloads.GetActiveDownloads().Any();
         bool hasAgent = (_settings.AgentIntelligenceEnabled && (_primaryAgentSession?.IsActive == true))
             || hasDownloads;
+
+        // With nothing going on, show the time and date for a moment before the hub opens.
+        if (_isPeeking)
+            return;
+        if (_stateMachine.CurrentState == IslandState.Compact && !_qaHoverLock &&
+            !hasMedia && !hasAgent && !_latestLiveActivity.IsActive)
+        {
+            StartPeek(profile);
+            return;
+        }
+
         _stateMachine.ToggleCompactOrHub(hasMedia, _latestLiveActivity.IsActive, hasAgent);
 
         // ToggleCompactOrHub synchronously transitions state & fires AnimateToState; ensure requested profile
@@ -853,6 +866,77 @@ public partial class IslandWindow : Window
             var geom = GetTargetGeometry(_stateMachine.CurrentState);
             _animator.AnimateTo(new SpringStateSnapshot(geom.Width, geom.Height, geom.CornerRadius, 1.0, 1.0, 1.0), profile);
         }
+    }
+
+    private static readonly IslandGeometry PeekGeometry = new(380, 96, 34);
+
+    private void StartPeek(MotionProfile profile)
+    {
+        _isPeeking = true;
+        var now = DateTime.Now;
+        PeekTimeText.Text = now.ToString("t");
+        PeekDateText.Text = now.ToString("dddd, d MMMM");
+
+        ContentTransitionHelper.DismissPanel(CompactPanel, _settings.AnimationsEnabled, _settings.ReducedMotion, _settings.AnimationSpeed, 45);
+        ContentTransitionHelper.RevealPanel(PeekPanel, _settings.AnimationsEnabled, _settings.ReducedMotion, _settings.AnimationSpeed, 30);
+        _animator.AnimateTo(new SpringStateSnapshot(PeekGeometry.Width, PeekGeometry.Height, PeekGeometry.CornerRadius, 1.0, 1.0, 1.0), profile);
+
+        _peekTimer ??= CreatePeekTimer();
+        _peekTimer.Stop();
+        _peekTimer.Start();
+    }
+
+    private DispatcherTimer CreatePeekTimer()
+    {
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
+        timer.Tick += (_, _) => FinishPeek();
+        return timer;
+    }
+
+    private void EndPeek()
+    {
+        _isPeeking = false;
+        _peekTimer?.Stop();
+    }
+
+    private void FinishPeek()
+    {
+        if (!_isPeeking)
+            return;
+        if (_isFullscreenBlocked)
+        {
+            CancelPeek();
+            return;
+        }
+
+        // The pointer monitor may not have noticed the cursor leave yet, so check where it is now.
+        if (NativeMethods.GetCursorPos(out var cursor) &&
+            GetExpandedInteractionRectPx() is PixelRect peekRect &&
+            !VisibilityPolicyService.ContainsPoint(peekRect, cursor.X, cursor.Y))
+        {
+            _isHoverRevealed = false;
+            _interactiveSession = false;
+            _pointerMonitor.SetExpandedHoverTracking(false);
+            CancelPeek();
+            return;
+        }
+
+        EndPeek();
+        bool hasDownloads = _settings.ActivityRadarEnabled && _settings.RadarMonitorDownloads && _intelligence.Downloads.GetActiveDownloads().Any();
+        bool hasAgent = (_settings.AgentIntelligenceEnabled && (_primaryAgentSession?.IsActive == true)) || hasDownloads;
+        _stateMachine.ToggleCompactOrHub(IsActivelyPlayingMedia, _latestLiveActivity.IsActive, hasAgent);
+    }
+
+    private void CancelPeek()
+    {
+        if (!_isPeeking)
+            return;
+
+        EndPeek();
+        ContentTransitionHelper.DismissPanel(PeekPanel, _settings.AnimationsEnabled, _settings.ReducedMotion, _settings.AnimationSpeed, 52);
+        ContentTransitionHelper.RevealPanel(CompactPanel, _settings.AnimationsEnabled, _settings.ReducedMotion, _settings.AnimationSpeed, 64);
+        _motionPhase = IslandMotionPhase.CollapsingToCompact;
+        AnimateToState(IslandState.Compact, MotionProfile.Collapse);
     }
 
     private void OnHoverGraceExpired()
@@ -867,6 +951,13 @@ public partial class IslandWindow : Window
         _hoverEmergencePendingExpand = false;
         _isHoverRevealed = false;
         _interactiveSession = false;
+
+        if (_isPeeking)
+        {
+            _pointerMonitor.SetExpandedHoverTracking(false);
+            CancelPeek();
+            return;
+        }
 
         if (_stateMachine.CurrentState != IslandState.Compact)
         {
@@ -944,6 +1035,7 @@ public partial class IslandWindow : Window
         AppLogger.Info($"Fullscreen block state changed: blocked={shouldHide} reason={fsReason}");
         if (shouldHide)
         {
+            CancelPeek();
             _hoverEmergencePendingExpand = false;
             _isHoverRevealed = false;
             _interactiveSession = false;
@@ -1042,6 +1134,7 @@ public partial class IslandWindow : Window
         CapsuleRoot.RenderTransformOrigin = new Point(anchorX, 0.0);
         CompactPanel.RenderTransformOrigin = new Point(anchorX, 0.0);
         CompactPanel.HorizontalAlignment = align;
+        PeekPanel.HorizontalAlignment = align;
         NotificationPanel.HorizontalAlignment = align;
         ExpandedHubPanel.HorizontalAlignment = align;
         MediaPanel.HorizontalAlignment = align;
@@ -1130,6 +1223,10 @@ public partial class IslandWindow : Window
 
     private IslandGeometry GetTargetGeometry(IslandState state)
     {
+        // Keep the peek size if anything refreshes the compact island while the date is showing.
+        if (_isPeeking && state == IslandState.Compact)
+            return PeekGeometry;
+
         bool hasMedia = IsActivelyPlayingMedia;
         bool hasAgent = (_settings.AgentIntelligenceEnabled && (_primaryAgentSession?.HasCompactBannerActivity() == true))
             || _intelligence.Radar.GetActiveActivities().Any()
@@ -1363,6 +1460,7 @@ public partial class IslandWindow : Window
 
     private void StartRetreatToBackground(IslandWindowLayer targetBgLayer)
     {
+        CancelPeek();
         _currentLayer = targetBgLayer;
         _motionPhase = IslandMotionPhase.RetreatingBehind;
         _hoverEmergencePendingExpand = false;
@@ -1567,9 +1665,12 @@ public partial class IslandWindow : Window
 
     private void OnStateChanged(IslandState nextState)
     {
+        if (_isPeeking && nextState != IslandState.Compact)
+            EndPeek();
+
         FrameworkElement?[] allPanels =
         {
-            CompactPanel, NotificationPanel, ExpandedHubPanel,
+            PeekPanel, CompactPanel, NotificationPanel, ExpandedHubPanel,
             MediaPanel, CalendarPanel, SystemPanel, LiveActivityPanel, AgentActivityPanel, IntelligencePanel,
             DailyCompanionPanel, ControlCentrePanel, MiniToolsPanel, FileDropPanel
         };

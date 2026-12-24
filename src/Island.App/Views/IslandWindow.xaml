@@ -96,6 +96,24 @@
               PreviewMouseLeftButtonDown="OnClipLayerPreviewMouseDown"
               ClipToBounds="True">
 
+                <!-- 0. HOVER PEEK (time and date shown briefly before the hub opens) -->
+                <Grid x:Name="PeekPanel"
+                      Visibility="Collapsed"
+                      Width="380"
+                      Height="96"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Top"
+                      Background="Transparent"
+                      Cursor="Hand"
+                      MouseLeftButtonUp="OnCompactClicked">
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left" Margin="24,0,0,0">
+                        <TextBlock x:Name="PeekTimeText" FontSize="28" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Brush.TextPrimary}" />
+                        <TextBlock x:Name="PeekDateText" FontSize="13"
+                                   Foreground="{DynamicResource Brush.TextSecondary}" />
+                    </StackPanel>
+                </Grid>
+
                 <!-- 1. COMPACT STATE (Fixed layout inside capsule) -->
                 <Grid x:Name="CompactPanel"
                       Visibility="Visible"
