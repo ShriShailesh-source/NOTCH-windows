@@ -948,7 +948,7 @@
                       Visibility="Collapsed"
                       Width="468" Height="284"
                       HorizontalAlignment="Center" VerticalAlignment="Top">
-                    <Grid Margin="20,16,20,16">
+                    <Grid Margin="20,16,20,12">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="32" />
                             <RowDefinition Height="10" />
@@ -956,7 +956,7 @@
                             <RowDefinition Height="12" />
                             <RowDefinition Height="36" />
                             <RowDefinition Height="8" />
-                            <RowDefinition Height="30" />
+                            <RowDefinition Height="34" />
                         </Grid.RowDefinitions>
 
                         <Grid Grid.Row="0">
@@ -1007,8 +1007,22 @@
                             <Button Style="{StaticResource PillTabButtonStyle}" Padding="12,5" Margin="0,0,6,0" Content="15 min" Click="OnQuickFocus15Clicked" />
                             <Button Style="{StaticResource PillTabButtonStyle}" Padding="12,5" Margin="0,0,6,0" Content="25 min" Click="OnQuickFocus25Clicked" />
                             <Button Style="{StaticResource PillTabButtonStyle}" Padding="12,5" Margin="0,0,10,0" Content="45 min" Click="OnQuickFocus45Clicked" />
-                            <TextBox x:Name="CustomFocusBox" Style="{StaticResource AuroraTextBoxStyle}" Width="46" Padding="4,3" FontSize="12"
-                                     MaxLength="3" TextAlignment="Center" Margin="0,0,4,0" KeyDown="OnCustomFocusKeyDown" ToolTip="Your own length in minutes" />
+                            <Grid Width="46" Height="32" Margin="0,0,4,0">
+                                <TextBox x:Name="CustomFocusBox" Style="{StaticResource AuroraTextBoxStyle}" Padding="4,3" FontSize="12"
+                                         MaxLength="3" TextAlignment="Center" KeyDown="OnCustomFocusKeyDown" ToolTip="Your own length in minutes" />
+                                <TextBlock Text="min" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Type.Caption}">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=CustomFocusBox}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
                             <Button Style="{StaticResource PillTabButtonStyle}" Padding="10,5" Content="Start" Click="OnCustomFocusClicked" />
                         </StackPanel>
                     </Grid>
