@@ -1233,7 +1233,10 @@ public partial class IslandWindow : Window
             || _intelligence.Radar.GetActiveActivities().Any()
             || _intelligence.Downloads.GetActiveDownloads().Any()
             || _compactShowsDownload; // a just-finished download still needs the wide pill
-        return IslandStateMachine.GetTargetGeometry(state, _settings, hasMedia, _latestLiveActivity.IsActive, hasAgent);
+        var geometry = IslandStateMachine.GetTargetGeometry(state, _settings, hasMedia, _latestLiveActivity.IsActive, hasAgent);
+        return state == IslandState.AgentActivity
+            ? geometry with { Height = Math.Min(geometry.Height, _agentPanelHeight) }
+            : geometry;
     }
 
     private bool HasAutoRevealActivity()
@@ -3554,7 +3557,47 @@ public partial class IslandWindow : Window
         RenderAgentActivityView();
     }
 
+    private const double AgentPanelMaxHeight = 432.0;
+    private const double AgentPanelMinHeight = 240.0;
+    private double _agentPanelHeight = AgentPanelMaxHeight;
+
     private void RenderAgentActivityView()
+    {
+        RenderAgentActivityContent();
+        FitAgentPanelHeight();
+    }
+
+    // The live overview is only as tall as its content; other views keep the full height and scroll
+    private void FitAgentPanelHeight()
+    {
+        double height = AgentPanelMaxHeight;
+        if (!_downloaderOnlyViewActive && !_showAgentDetailView && AgentLiveTabContent.Visibility == Visibility.Visible)
+        {
+            var unbounded = new Size(456, double.PositiveInfinity);
+            AgentProviderFilterBar.Measure(unbounded);
+            AgentLiveSectionsPanel.Measure(unbounded);
+            const double chrome = 16 + 34 + 10 + 14 + 18; // margins, header row, gap and breathing room
+            height = Math.Clamp(
+                Math.Ceiling(chrome + AgentProviderFilterBar.DesiredSize.Height + AgentLiveSectionsPanel.DesiredSize.Height),
+                AgentPanelMinHeight, AgentPanelMaxHeight);
+            AgentLiveSectionsPanel.InvalidateMeasure();
+            AgentProviderFilterBar.InvalidateMeasure();
+        }
+
+        // Never pull the bottom edge away from under the pointer
+        if (height < _agentPanelHeight && AgentActivityPanel.IsVisible && AgentActivityPanel.IsMouseOver &&
+            Mouse.GetPosition(AgentActivityPanel).Y > height)
+            return;
+        if (Math.Abs(height - _agentPanelHeight) < 1.0)
+            return;
+
+        _agentPanelHeight = height;
+        AgentActivityPanel.Height = height;
+        if (_stateMachine.CurrentState == IslandState.AgentActivity)
+            AnimateToState(IslandState.AgentActivity);
+    }
+
+    private void RenderAgentActivityContent()
     {
         var now = DateTimeOffset.UtcNow;
         var activeDownloads = _intelligence.Downloads.GetActiveDownloads();
@@ -4317,7 +4360,10 @@ public partial class IslandWindow : Window
         }
 
         AgentRecentActivityHeaderGrid.Visibility = Visibility.Visible;
-        foreach (var entry in recent)
+        var rows = recent
+            .GroupBy(e => (e.Title, e.OutcomeSummary))
+            .Select(g => (Entry: g.First(), Count: g.Count()));
+        foreach (var (entry, count) in rows)
         {
             var color = entry.IsFailure
                 ? new SolidColorBrush(Color.FromRgb(229, 115, 115))
@@ -4339,14 +4385,30 @@ public partial class IslandWindow : Window
                 VerticalAlignment = VerticalAlignment.Center
             });
 
-            var title = new TextBlock
+            string name = entry.Title.Replace("OpenAI Codex", "Codex").Replace(" · Running ", " · Ran ");
+            if (count > 1)
+                name = $"{name} ×{count}";
+            var title = new StackPanel();
+            title.Children.Add(new TextBlock
             {
-                Text = $"{entry.Title} · {entry.OutcomeSummary}",
+                Text = name,
                 Style = (Style)Application.Current.Resources["Type.Caption"],
-                FontSize = 11.2,
-                Foreground = (Brush)Application.Current.Resources["Brush.TextSecondary"],
+                FontSize = 12,
+                Foreground = (Brush)Application.Current.Resources["Brush.TextPrimary"],
                 TextTrimming = TextTrimming.CharacterEllipsis
-            };
+            });
+            if (!string.IsNullOrWhiteSpace(entry.OutcomeSummary) &&
+                !entry.OutcomeSummary.Equals("Completed", StringComparison.OrdinalIgnoreCase))
+            {
+                title.Children.Add(new TextBlock
+                {
+                    Text = entry.OutcomeSummary,
+                    Style = (Style)Application.Current.Resources["Type.Caption"],
+                    FontSize = 10.8,
+                    Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+            }
             Grid.SetColumn(title, 2);
             row.Children.Add(title);
 
@@ -4996,18 +5058,21 @@ public partial class IslandWindow : Window
     {
         SetAgentTabVisibility(AgentAttentionTabContent);
         RenderAgentAttentionQueue();
+        FitAgentPanelHeight();
     }
 
     private void OnAgentTabProjectsClicked(object sender, RoutedEventArgs e)
     {
         SetAgentTabVisibility(AgentProjectsTabContent);
         RenderAgentProjectGroups();
+        FitAgentPanelHeight();
     }
 
     private void OnAgentTabHistoryClicked(object sender, RoutedEventArgs e)
     {
         SetAgentTabVisibility(AgentHistoryTabContent);
         RenderAgentHistoryList();
+        FitAgentPanelHeight();
     }
 
     private void RenderAgentAttentionQueue()
