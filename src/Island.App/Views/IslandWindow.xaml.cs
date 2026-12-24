@@ -1221,6 +1221,8 @@ public partial class IslandWindow : Window
     private bool IsActivelyPlayingMedia
         => _settings.MediaIntegrationEnabled && _latestMedia.IsActivelyPlaying;
 
+    private bool _compactShowsDownload;
+
     private IslandGeometry GetTargetGeometry(IslandState state)
     {
         // Keep the peek size if anything refreshes the compact island while the date is showing.
@@ -1230,7 +1232,8 @@ public partial class IslandWindow : Window
         bool hasMedia = IsActivelyPlayingMedia;
         bool hasAgent = (_settings.AgentIntelligenceEnabled && (_primaryAgentSession?.HasCompactBannerActivity() == true))
             || _intelligence.Radar.GetActiveActivities().Any()
-            || _intelligence.Downloads.GetActiveDownloads().Any();
+            || _intelligence.Downloads.GetActiveDownloads().Any()
+            || _compactShowsDownload; // a just-finished download still needs the wide pill
         return IslandStateMachine.GetTargetGeometry(state, _settings, hasMedia, _latestLiveActivity.IsActive, hasAgent);
     }
 
@@ -1238,6 +1241,10 @@ public partial class IslandWindow : Window
     {
         if (_isFullscreenBlocked)
             return false;
+
+        // A running timer stays on screen; pausing, resetting or finishing lets the island tuck away again
+        if (_latestLiveActivity.IsActive && _latestLiveActivity.IsRunning)
+            return true;
 
         // Automatic background mode auto-reveals ONLY while active downloads are in progress (and 4s completion settle).
         // Agents, ChatGPT, and Media remain discreet behind other apps unless hovered or AlwaysVisible.
@@ -2286,9 +2293,17 @@ public partial class IslandWindow : Window
         _liveActivityTimer.Stop();
     }
 
+    private bool _timerWasRunning;
+
     private void OnLiveActivityUpdated(LiveActivitySnapshot snap)
     {
         _latestLiveActivity = snap;
+        bool running = snap.IsActive && snap.IsRunning;
+        if (running != _timerWasRunning)
+        {
+            _timerWasRunning = running;
+            EvaluateAndApplyWindowLayer(allowBackgroundTransition: true);
+        }
         if (snap.IsActive && snap.IsRunning && !_liveActivityTimer.IsEnabled)
             _liveActivityTimer.Start();
         else if (!snap.IsActive || !snap.IsRunning)
@@ -2411,6 +2426,8 @@ public partial class IslandWindow : Window
         CompactProgressTrack.Visibility = Visibility.Collapsed;
         CompactProgressFill.RenderTransform = Transform.Identity;
         CompactDownloadIcon.Visibility = Visibility.Collapsed;
+        CompactTimerIcon.Visibility = Visibility.Collapsed;
+        _compactShowsDownload = false;
 
         // Priority: Waiting Agent OR Explorer/Transfer/Build/Download live desktop operation OR Working Agent
         bool urgentAgentWaiting = _primaryAgentSession is { IsWaiting: true };
@@ -2476,7 +2493,9 @@ public partial class IslandWindow : Window
 
             ApplyActivityChrome(kind, isLivePulse: isDl ? (activeDl?.IsActive == true) : primaryUnified.IsLive, $"unified:{primaryUnified.Category}");
 
-            CompactPrimaryText.MaxWidth = 178;
+            _compactShowsDownload = isDl;
+            // Leaves room on the right for the percentage, size or "Done", so long file names end in "..."
+            CompactPrimaryText.MaxWidth = 165;
             CompactPrimaryText.Text = primaryUnified.Title;
 
             double trackWidth = Math.Max(140.0, GetTargetGeometry(IslandState.Compact).Width - 40.0);
@@ -2686,6 +2705,14 @@ public partial class IslandWindow : Window
             }
 
             ApplyActivityChrome(showLive ? ActivityVisualKind.System : ActivityVisualKind.Neutral, isLivePulse: showLive, showLive ? "livefocus" : "idle");
+
+            // With a timer running the pill shows only the timer, not the clock beside it
+            if (showLive)
+            {
+                CompactStatusDot.Visibility = Visibility.Collapsed;
+                CompactTimerIcon.Visibility = Visibility.Visible;
+                CompactPrimaryText.Text = string.Empty;
+            }
         }
     }
 

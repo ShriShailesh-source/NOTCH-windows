@@ -171,6 +171,13 @@
                               Fill="{DynamicResource Brush.AccentPrimary}"
                               Data="M11,4H13V13.17L16.59,9.59L18,11L12,17L6,11L7.41,9.59L11,13.17V4M5,19H19V21H5V19Z" />
 
+                        <Path x:Name="CompactTimerIcon"
+                              Visibility="Collapsed"
+                              Width="13" Height="13" Stretch="Uniform"
+                              VerticalAlignment="Center"
+                              Fill="{DynamicResource Brush.ActivitySystem}"
+                              Data="M9,1H15V3H9V1M11,14H13V8H11V14M19.03,7.39L20.45,5.97C20,5.46 19.55,4.98 19.04,4.56L17.62,6C16.07,4.74 14.12,4 12,4A9,9 0 0,0 3,13A9,9 0 0,0 12,22C17,22 21,17.97 21,13C21,10.88 20.26,8.93 19.03,7.39M12,20A7,7 0 0,1 5,13A7,7 0 0,1 12,6A7,7 0 0,1 19,13A7,7 0 0,1 12,20Z" />
+
                         <TextBlock x:Name="CompactPrimaryText"
                                    Text="01:12"
                                    MaxWidth="156"
@@ -703,7 +710,7 @@
 
                         <Grid Grid.Row="0">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26" Margin="0,0,6,0"
+                                <Button Style="{StaticResource IslandIconButtonStyle}" Width="32" Height="32" Margin="0,0,10,0"
                                         Click="OnBackToHubClicked" ToolTip="Hub">
                                     <Path Width="10" Height="10" Stretch="Uniform"
                                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
@@ -716,19 +723,19 @@
                                 <Button x:Name="CalendarNewEventBtn" Style="{StaticResource PillTabButtonStyle}" Padding="10,4" Margin="0,0,5,0"
                                         Content="+ New" Click="OnNewCalendarEventClicked" ToolTip="Create Event" />
                                 <Button Style="{StaticResource PillTabButtonStyle}" Padding="9,4" Margin="0,0,4,0" Content="Today" Click="OnCalendarTodayClicked" />
-                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="24" Height="24" Margin="0,0,2,0"
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="28" Height="28" Margin="0,0,2,0"
                                         Click="OnCalendarPrevMonthClicked" ToolTip="Previous Month">
                                     <Path Width="9" Height="9" Stretch="Uniform"
                                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                           Data="M15,18L9,12L15,6V18Z" />
                                 </Button>
-                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="24" Height="24" Margin="0,0,4,0"
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="28" Height="28" Margin="0,0,4,0"
                                         Click="OnCalendarNextMonthClicked" ToolTip="Next Month">
                                     <Path Width="9" Height="9" Stretch="Uniform"
                                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                           Data="M9,6L15,12L9,18V6Z" />
                                 </Button>
-                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="24" Height="24"
+                                <Button Style="{StaticResource IslandIconButtonStyle}" Width="32" Height="32"
                                         Click="OnCollapseClicked" ToolTip="Collapse">
                                     <Path Width="10" Height="10" Stretch="Uniform"
                                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
@@ -775,7 +782,7 @@
                 <!-- 6. SYSTEM INTELLIGENCE STATE (Fixed 476x372 ROG Telemetry Layout) -->
                 <Grid x:Name="SystemPanel"
                       Visibility="Collapsed"
-                      Width="476" Height="372"
+                      Width="476" Height="396"
                       HorizontalAlignment="Center" VerticalAlignment="Top">
                     <Grid Margin="20,16,20,16">
                         <Grid.RowDefinitions>
@@ -789,7 +796,7 @@
 
                         <Grid Grid.Row="0">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26" Margin="0,0,6,0"
+                                <Button Style="{StaticResource IslandIconButtonStyle}" Width="32" Height="32" Margin="0,0,10,0"
                                         Click="OnBackToHubClicked" ToolTip="Hub">
                                     <Path Width="10" Height="10" Stretch="Uniform"
                                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
@@ -800,7 +807,7 @@
 
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                                 <TextBlock x:Name="SysThermalText" Text="" Style="{StaticResource Type.MicroSection}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26"
+                                <Button Style="{StaticResource IslandIconButtonStyle}" Width="32" Height="32"
                                         Click="OnCollapseClicked" ToolTip="Collapse">
                                     <Path Width="10" Height="10" Stretch="Uniform"
                                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
@@ -830,10 +837,10 @@
                                         <RowDefinition Height="20" />
                                     </Grid.RowDefinitions>
                                     <Grid>
-                                        <TextBlock Text="PROCESSOR" Style="{StaticResource Type.MicroSection}" />
+                                        <TextBlock Text="Processor" Style="{StaticResource Type.Headline}" FontSize="13" Foreground="{DynamicResource Brush.AccentPrimary}" />
                                         <TextBlock x:Name="SysCpuSubText" Text="" HorizontalAlignment="Right" Style="{StaticResource Type.MicroSection}" />
                                     </Grid>
-                                    <TextBlock x:Name="SysCpuValueText" Grid.Row="1" Text="0%" Style="{StaticResource Type.DisplayTitle}" FontSize="20" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="SysCpuValueText" Grid.Row="1" Text="0%" Style="{StaticResource Type.DisplayTitle}" FontSize="24" VerticalAlignment="Center" />
                                     <controls:SparklineControl x:Name="SysCpuSparkline" Grid.Row="2" StrokeBrush="{DynamicResource Brush.AccentPrimary}" />
                                 </Grid>
                             </Border>
@@ -846,10 +853,10 @@
                                         <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <Grid>
-                                        <TextBlock Text="MEMORY" Style="{StaticResource Type.MicroSection}" />
+                                        <TextBlock Text="Memory" Style="{StaticResource Type.Headline}" FontSize="13" Foreground="{DynamicResource Brush.AccentSecondary}" />
                                         <TextBlock x:Name="SysRamSubText" Text="0.0 / 0.0 GB" HorizontalAlignment="Right" Style="{StaticResource Type.MicroSection}" />
                                     </Grid>
-                                    <TextBlock x:Name="SysRamValueText" Grid.Row="1" Text="0%" Style="{StaticResource Type.DisplayTitle}" FontSize="20" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="SysRamValueText" Grid.Row="1" Text="0%" Style="{StaticResource Type.DisplayTitle}" FontSize="24" VerticalAlignment="Center" />
                                     <Grid Grid.Row="2" Height="4">
                                         <Border CornerRadius="2" Background="{DynamicResource Brush.ProgressTrack}" />
                                         <Border x:Name="SysRamBar" CornerRadius="2" HorizontalAlignment="Left" Width="0" Background="{DynamicResource Brush.AccentSecondary}" />
@@ -865,10 +872,10 @@
                                         <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <Grid>
-                                        <TextBlock Text="POWER" Style="{StaticResource Type.MicroSection}" />
+                                        <TextBlock Text="Power" Style="{StaticResource Type.Headline}" FontSize="13" Foreground="{DynamicResource Brush.ActivitySystem}" />
                                         <TextBlock x:Name="SysBatteryStateText" Text="AC" HorizontalAlignment="Right" Style="{StaticResource Type.MicroSection}" Foreground="{DynamicResource Brush.AccentPrimary}" />
                                     </Grid>
-                                    <TextBlock x:Name="SysBatteryValueText" Grid.Row="1" Text="100%" Style="{StaticResource Type.DisplayTitle}" FontSize="20" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="SysBatteryValueText" Grid.Row="1" Text="100%" Style="{StaticResource Type.DisplayTitle}" FontSize="24" VerticalAlignment="Center" />
                                     <Grid Grid.Row="2" Height="4">
                                         <Border CornerRadius="2" Background="{DynamicResource Brush.ProgressTrack}" />
                                         <Border x:Name="SysBatteryBar" CornerRadius="2" HorizontalAlignment="Left" Width="0" Background="#FF6FCF85" />
@@ -884,7 +891,7 @@
                                         <RowDefinition Height="20" />
                                     </Grid.RowDefinitions>
                                     <Grid>
-                                        <TextBlock Text="NETWORK" Style="{StaticResource Type.MicroSection}" />
+                                        <TextBlock Text="Network" Style="{StaticResource Type.Headline}" FontSize="13" Foreground="{DynamicResource Brush.ActivityAgent}" />
                                         <TextBlock x:Name="SysNetUpText" Text="↑ 0 B/s" HorizontalAlignment="Right" Style="{StaticResource Type.MicroSection}" />
                                     </Grid>
                                     <TextBlock x:Name="SysNetDownText" Grid.Row="1" Text="↓ 0 B/s" Style="{StaticResource Type.Headline}" FontSize="15" VerticalAlignment="Center" />
@@ -894,7 +901,7 @@
                         </Grid>
 
                         <!-- Secondary Telemetry Strip (ROG GPU + VRAM + Temp + Disk I/O & Free Space) -->
-                        <Border Grid.Row="4" Style="{StaticResource AuroraSurfaceCardStyle}" CornerRadius="12" Padding="14,8">
+                        <Border Grid.Row="4" Style="{StaticResource AuroraSurfaceCardStyle}" Padding="14,8">
                             <Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
@@ -1029,7 +1036,7 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <Button Grid.Column="0" Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26" Margin="0,0,6,0"
+                                <Button Grid.Column="0" Style="{StaticResource IslandIconButtonStyle}" Width="32" Height="32" Margin="0,0,10,0"
                                         Click="OnBackToHubClicked" ToolTip="Hub">
                                     <Path Width="10" Height="10" Stretch="Uniform"
                                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
@@ -1054,7 +1061,7 @@
                                     <Button x:Name="AgentTabHistoryBtn" Style="{StaticResource PillTabButtonStyle}" Padding="7,4" Margin="0,0,4,0"
                                             Content="History" Click="OnAgentTabHistoryClicked" />
                                 </StackPanel>
-                                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26"
+                                <Button Style="{StaticResource IslandIconButtonStyle}" Width="32" Height="32"
                                         Click="OnCollapseClicked" ToolTip="Collapse">
                                     <Path Width="10" Height="10" Stretch="Uniform"
                                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
