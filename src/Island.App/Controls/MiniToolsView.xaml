@@ -1,7 +1,7 @@
 <UserControl x:Class="Island.App.Controls.MiniToolsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             Width="472" Height="428"
+             Width="472" Height="436"
              Focusable="True">
     <UserControl.Resources>
         <Style x:Key="CalcKeyBtn" TargetType="Button" BasedOn="{StaticResource SecondaryGlassButtonStyle}">
@@ -44,14 +44,14 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26" Margin="0,0,6,0" Click="OnBackClicked" ToolTip="Hub" Focusable="False">
+                <Button Style="{StaticResource IslandIconButtonStyle}" Width="32" Height="32" Margin="0,0,10,0" Click="OnBackClicked" ToolTip="Hub" Focusable="False">
                     <Path Width="10" Height="10" Stretch="Uniform"
                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M15,18L9,12L15,6V18Z" />
                 </Button>
                 <TextBlock Text="Mini Tools" Style="{StaticResource Type.DisplayTitle}" FontSize="15" VerticalAlignment="Center"/>
                 <TextBlock Text="Calc · Units · FX · QR · Color" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}" Margin="8,1,0,0" VerticalAlignment="Center"/>
             </StackPanel>
-            <Button Grid.Column="1" Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26" Click="OnCollapseClicked" ToolTip="Collapse" Focusable="False">
+            <Button Grid.Column="1" Style="{StaticResource IslandIconButtonStyle}" Width="32" Height="32" Click="OnCollapseClicked" ToolTip="Collapse" Focusable="False">
                 <Path Width="10" Height="10" Stretch="Uniform"
                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" Data="M1,7 L5,3 L9,7" />
             </Button>

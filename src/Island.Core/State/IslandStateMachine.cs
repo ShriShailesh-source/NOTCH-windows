@@ -119,7 +119,7 @@ public sealed class IslandStateMachine
             IslandState.Intelligence => new IslandGeometry(492, 360, R(34)),
             IslandState.DailyCompanion => new IslandGeometry(492, 428, R(34)),
             IslandState.ControlCentre => new IslandGeometry(492, 424, R(34)),
-            IslandState.MiniTools => new IslandGeometry(472, 428, R(34)),
+            IslandState.MiniTools => new IslandGeometry(472, 436, R(34)),
             IslandState.FileDrop => new IslandGeometry(472, 320, R(34)),
 
             _ => new IslandGeometry(settings.CompactWidth, settings.CompactHeight, compactRadius)

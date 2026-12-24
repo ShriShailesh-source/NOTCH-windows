@@ -206,8 +206,8 @@ public sealed class MiniToolsInteractionTests
 
                 var view = new MiniToolsView();
                 view.Initialize(engine);
-                view.Measure(new Size(472, 428));
-                view.Arrange(new Rect(0, 0, 472, 428));
+                view.Measure(new Size(472, 436));
+                view.Arrange(new Rect(0, 0, 472, 436));
                 view.ApplyTemplate();
                 view.UpdateLayout();
 

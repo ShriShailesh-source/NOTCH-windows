@@ -12,7 +12,7 @@
         <!-- Header -->
         <Grid Grid.Row="0">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26" Margin="0,0,6,0"
+                <Button Style="{StaticResource IslandIconButtonStyle}" Width="32" Height="32" Margin="0,0,10,0"
                         Click="OnBackClicked" ToolTip="Hub">
                     <Path Width="10" Height="10" Stretch="Uniform"
                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
@@ -26,7 +26,7 @@
                 <Button x:Name="TabTasksBtn" Style="{StaticResource PillTabButtonStyle}" Padding="9,4" Margin="0,0,3,0" Content="Tasks" Click="OnTabTasksClicked" />
                 <Button x:Name="TabNotesBtn" Style="{StaticResource PillTabButtonStyle}" Padding="9,4" Margin="0,0,3,0" Content="Notes" Click="OnTabNotesClicked" />
                 <Button x:Name="TabClocksBtn" Style="{StaticResource PillTabButtonStyle}" Padding="9,4" Margin="0,0,4,0" Content="Clocks" Click="OnTabClocksClicked" />
-                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26" Click="OnCollapseClicked" ToolTip="Collapse">
+                <Button Style="{StaticResource IslandIconButtonStyle}" Width="32" Height="32" Click="OnCollapseClicked" ToolTip="Collapse">
                     <Path Width="10" Height="10" Stretch="Uniform"
                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                           StrokeThickness="1.8" Data="M1,7 L5,3 L9,7" />
