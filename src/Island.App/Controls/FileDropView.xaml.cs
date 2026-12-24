@@ -132,14 +132,22 @@ public partial class FileDropView : UserControl
 
     private void OnDrop(object sender, DragEventArgs e)
     {
-        if (_draggingOut || _engine is null || !e.Data.GetDataPresent(DataFormats.FileDrop)) return;
-        if (e.Data.GetData(DataFormats.FileDrop) is string[] paths && paths.Length > 0)
-        {
-            var added = _engine.FileDrop.AddDroppedPaths(paths);
-            if (added.Count > 0) _selectedPath = added[0].FullPath;
-            FileDropStatusText.Text = $"Added {added.Count} item(s).";
-            Render();
-        }
+        e.Handled = true; // or the island behind would add it a second time
+        if (_draggingOut || !e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] paths)
+            AddPaths(paths);
+    }
+
+    internal bool ReceivedSinceWatch { get; set; }
+
+    internal void AddPaths(string[] paths)
+    {
+        if (_draggingOut || _engine is null || paths.Length == 0) return;
+        ReceivedSinceWatch = true;
+        var added = _engine.FileDrop.AddDroppedPaths(paths);
+        if (added.Count > 0) _selectedPath = added[0].FullPath;
+        FileDropStatusText.Text = $"Added {added.Count} item(s).";
+        Render();
     }
 
     private void OnCopyDownloadsClicked(object sender, RoutedEventArgs e) => TransferToDownloads(move: false);

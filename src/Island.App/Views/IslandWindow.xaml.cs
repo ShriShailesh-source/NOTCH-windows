@@ -1681,6 +1681,53 @@ public partial class IslandWindow : Window
         EvaluateAndApplyWindowLayer(allowBackgroundTransition: true);
     }
 
+    // Holding a file over the island opens the shelf under it
+    private void OnIslandDragOver(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        bool accepts = e.Data.GetDataPresent(DataFormats.FileDrop) && !IsModuleDisabled("file-drop");
+        e.Effects = accepts ? DragDropEffects.Copy : DragDropEffects.None;
+        if (!accepts || _stateMachine.CurrentState == IslandState.FileDrop) return;
+
+        SwitchToState(IslandState.FileDrop);
+        WatchAbandonedDrag();
+    }
+
+    // Catches a file let go before the shelf has finished opening under it
+    private void OnIslandDrop(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        if (IsModuleDisabled("file-drop") || e.Data.GetData(DataFormats.FileDrop) is not string[] paths) return;
+        if (_stateMachine.CurrentState != IslandState.FileDrop)
+            SwitchToState(IslandState.FileDrop);
+        FileDropPanel.AddPaths(paths);
+    }
+
+    private DispatcherTimer? _abandonedDragTimer;
+
+    // A file only carried past the island shouldn't leave the shelf stuck open
+    private void WatchAbandonedDrag()
+    {
+        FileDropPanel.ReceivedSinceWatch = false;
+        if (_abandonedDragTimer is null)
+        {
+            _abandonedDragTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+            _abandonedDragTimer.Tick += (_, _) =>
+            {
+                if ((NativeMethods.GetAsyncKeyState(0x01) & 0x8000) != 0 || (NativeMethods.GetAsyncKeyState(0x02) & 0x8000) != 0)
+                    return; // still being dragged
+                _abandonedDragTimer.Stop();
+                if (FileDropPanel.ReceivedSinceWatch || _stateMachine.CurrentState != IslandState.FileDrop) return;
+                if (NativeMethods.GetCursorPos(out var cursor) &&
+                    GetExpandedInteractionRectPx() is PixelRect rect &&
+                    !VisibilityPolicyService.ContainsPoint(rect, cursor.X, cursor.Y))
+                    OnCollapseClicked(this, new RoutedEventArgs());
+            };
+        }
+        _abandonedDragTimer.Stop();
+        _abandonedDragTimer.Start();
+    }
+
     public void SwitchToState(IslandState state)
     {
         if (state == IslandState.Media && !_settings.MediaIntegrationEnabled)
@@ -2176,6 +2223,7 @@ public partial class IslandWindow : Window
         CapsuleRoot.Width = clampedW;
         CapsuleRoot.Height = clampedH;
         CapsuleRoot.CornerRadius = new CornerRadius(clampedCorner);
+        UpdateSplitBubble();
 
         CapsuleScaleTransform.ScaleX = clampedScale;
         CapsuleScaleTransform.ScaleY = clampedScale;
@@ -2501,7 +2549,19 @@ public partial class IslandWindow : Window
             ?? unified.FirstOrDefault(u => (u.IsLive || u.Category == Island.Core.Activity.UnifiedActivityCategory.Download && u.IsRecentCompletion()) &&
                                            u.Category != Island.Core.Activity.UnifiedActivityCategory.Media);
 
-        if (showLive)
+        var soon = DescribeImminentMeeting(DateTime.Now);
+
+        // With something else on the pill, the timer moves out into its own bubble
+        bool transferOnPill = _primaryAgentSession is not { IsWaiting: true } && primaryUnified?.Category is
+            Island.Core.Activity.UnifiedActivityCategory.FileTransfer or Island.Core.Activity.UnifiedActivityCategory.Download or
+            Island.Core.Activity.UnifiedActivityCategory.Build or Island.Core.Activity.UnifiedActivityCategory.Tests or
+            Island.Core.Activity.UnifiedActivityCategory.BackgroundOperation;
+        _wantsSplitBubble = showLive && (transferOnPill || showAgent || showMedia || soon is not null);
+        if (_wantsSplitBubble)
+            SplitBubbleText.Text = _latestLiveActivity.FormattedRemaining;
+        UpdateSplitBubble();
+
+        if (showLive && !_wantsSplitBubble)
         {
             CompactLiveActivityBadge.Visibility = Visibility.Visible;
             CompactLiveTimerText.Text = _latestLiveActivity.FormattedRemaining;
@@ -2513,7 +2573,6 @@ public partial class IslandWindow : Window
         }
 
         CompactProgressTrack.Visibility = Visibility.Collapsed;
-        CompactProgressFill.RenderTransform = Transform.Identity;
         CompactDownloadIcon.Visibility = Visibility.Collapsed;
         CompactTimerIcon.Visibility = Visibility.Collapsed;
         _compactShowsDownload = false;
@@ -2521,6 +2580,7 @@ public partial class IslandWindow : Window
         // Priority: Waiting Agent OR Explorer/Transfer/Build/Download live desktop operation OR Working Agent
         bool urgentAgentWaiting = _primaryAgentSession is { IsWaiting: true };
         int liveCount = unified.Count(u => u.IsLive);
+        if (_wantsSplitBubble) liveCount = Math.Max(0, liveCount - 1); // the bubble already shows it
 
         void ApplyActivityChrome(ActivityVisualKind kind, bool isLivePulse, string nextVisualKey)
         {
@@ -2596,6 +2656,7 @@ public partial class IslandWindow : Window
                 CompactSecondaryText.Text = pct.HasValue ? $"{pct.Value:0}% · Paused" : "Paused";
                 CompactProgressTrack.Visibility = Visibility.Visible;
                 double w = pct.HasValue ? Math.Clamp(pct.Value / 100.0, 0.04, 1.0) * trackWidth : 52.0;
+                StopCompactSlide();
                 SignatureMotionEffects.AnimateWidthSmooth(CompactProgressFill, _lastCompactProgressWidth, w, _settings.AnimationsEnabled, effectiveReducedMotion, _settings.AnimationIntensity);
                 _lastCompactProgressWidth = w;
             }
@@ -2612,6 +2673,7 @@ public partial class IslandWindow : Window
                 if (activeDl.Status == DownloadStatus.Completed)
                 {
                     CompactProgressTrack.Visibility = Visibility.Visible;
+                    StopCompactSlide();
                     SignatureMotionEffects.AnimateWidthSmooth(CompactProgressFill, _lastCompactProgressWidth, trackWidth, _settings.AnimationsEnabled, effectiveReducedMotion, _settings.AnimationIntensity);
                     _lastCompactProgressWidth = trackWidth;
                     if (!_hadCompletedCompactDownload)
@@ -2627,6 +2689,7 @@ public partial class IslandWindow : Window
                 CompactSecondaryText.Text = $"{pct.Value:0}%";
                 CompactProgressTrack.Visibility = Visibility.Visible;
                 double targetW = Math.Clamp(pct.Value / 100.0, 0.02, 1.0) * trackWidth;
+                StopCompactSlide();
                 SignatureMotionEffects.AnimateWidthSmooth(CompactProgressFill, _lastCompactProgressWidth, targetW, _settings.AnimationsEnabled, effectiveReducedMotion, _settings.AnimationIntensity);
                 _lastCompactProgressWidth = targetW;
             }
@@ -2636,20 +2699,14 @@ public partial class IslandWindow : Window
                 // Total size unknown: show authentic downloaded bytes + animated indeterminate progress strip (never fake %)
                 CompactSecondaryText.Text = DownloadItem.FormatBytes(activeDl.BytesDownloaded);
                 CompactProgressTrack.Visibility = Visibility.Visible;
-                double shimmerW = 54.0;
-                double phase = (Environment.TickCount64 % 1300) / 1300.0;
-                CompactProgressFill.Width = shimmerW;
-                CompactProgressFill.RenderTransform = new TranslateTransform(phase * Math.Max(40.0, trackWidth - shimmerW), 0);
+                SlideCompactProgress(trackWidth);
             }
             else
             {
                 _hadCompletedCompactDownload = false;
                 CompactSecondaryText.Text = (DateTimeOffset.UtcNow - primaryUnified.CreatedUtc).ToString(@"mm\:ss");
                 CompactProgressTrack.Visibility = Visibility.Visible;
-                double shimmerW = 54.0;
-                double phase = (Environment.TickCount64 % 1300) / 1300.0;
-                CompactProgressFill.Width = shimmerW;
-                CompactProgressFill.RenderTransform = new TranslateTransform(phase * Math.Max(40.0, trackWidth - shimmerW), 0);
+                SlideCompactProgress(trackWidth);
             }
             CompactSecondaryText.Visibility = Visibility.Visible;
 
@@ -2736,6 +2793,7 @@ public partial class IslandWindow : Window
                 CompactProgressTrack.Visibility = Visibility.Visible;
                 double trackWidth = Math.Max(140.0, GetTargetGeometry(IslandState.Compact).Width - 40.0);
                 double w = Math.Clamp(agentProg.Percent.Value / 100.0, 0.04, 1.0) * trackWidth;
+                StopCompactSlide();
                 SignatureMotionEffects.AnimateWidthSmooth(CompactProgressFill, _lastCompactProgressWidth, w, _settings.AnimationsEnabled, effectiveReducedMotion, _settings.AnimationIntensity);
                 _lastCompactProgressWidth = w;
             }
@@ -2744,10 +2802,7 @@ public partial class IslandWindow : Window
                 // Animated indeterminate bar when task is active without exact progress (e.g., ChatGPT Generating / Sending)
                 CompactProgressTrack.Visibility = Visibility.Visible;
                 double trackWidth = Math.Max(140.0, GetTargetGeometry(IslandState.Compact).Width - 40.0);
-                double shimmerW = 54.0;
-                double phase = (Environment.TickCount64 % 1300) / 1300.0;
-                CompactProgressFill.Width = shimmerW;
-                CompactProgressFill.RenderTransform = new TranslateTransform(phase * Math.Max(40.0, trackWidth - shimmerW), 0);
+                SlideCompactProgress(trackWidth);
             }
             return;
         }
@@ -2756,7 +2811,19 @@ public partial class IslandWindow : Window
         CompactAgentBadge.Visibility = Visibility.Collapsed;
         CompactAgentExtraText.Visibility = Visibility.Collapsed;
 
-        if (showMedia)
+        if (soon is { } meeting)
+        {
+            CompactArtBorder.Visibility = Visibility.Collapsed;
+            CompactStatusDot.Visibility = Visibility.Visible;
+            CompactEqualizer.Visibility = Visibility.Collapsed;
+            CompactEqualizer.IsPlaying = false;
+            CompactPrimaryText.MaxWidth = 100;
+            CompactPrimaryText.Text = meeting.Title;
+            CompactSecondaryText.Text = meeting.When;
+            CompactSecondaryText.Visibility = Visibility.Visible;
+            ApplyActivityChrome(ActivityVisualKind.Warning, isLivePulse: false, "meeting");
+        }
+        else if (showMedia)
         {
             CompactPrimaryText.Text = _latestMedia.Title;
             CompactSecondaryText.Visibility = Visibility.Collapsed;
@@ -2811,8 +2878,171 @@ public partial class IslandWindow : Window
         }
     }
 
+    private bool _wantsSplitBubble;
+
+    private void UpdateSplitBubble()
+    {
+        bool show = _wantsSplitBubble && !_isPeeking && _stateMachine.CurrentState == IslandState.Compact;
+        SplitBubble.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show) return;
+
+        // Sits just beside the pill, on whichever side has room
+        var anchor = _settings.PositionAnchor;
+        double pill = double.IsNaN(CapsuleRoot.Width) ? 184 : CapsuleRoot.Width;
+        const double gap = 6;
+        SplitBubble.HorizontalAlignment = anchor switch
+        {
+            IslandPositionAnchor.TopLeft => HorizontalAlignment.Left,
+            IslandPositionAnchor.TopRight => HorizontalAlignment.Right,
+            _ => HorizontalAlignment.Center
+        };
+        SplitBubble.Margin = new Thickness(
+            anchor == IslandPositionAnchor.TopLeft ? CapsuleRoot.Margin.Left + pill + gap : 0, CapsuleRoot.Margin.Top,
+            anchor == IslandPositionAnchor.TopRight ? CapsuleRoot.Margin.Right + pill + gap : 0, 0);
+        SplitBubbleShift.X = anchor is IslandPositionAnchor.TopLeft or IslandPositionAnchor.TopRight
+            ? 0
+            : (pill + Math.Max(32, SplitBubble.ActualWidth)) / 2 + gap;
+    }
+
+    private void OnSplitBubbleClicked(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        SwitchToState(IslandState.LiveActivity);
+    }
+
+    // A meeting about to start, or one that has just started
+    private (string Title, string When)? DescribeImminentMeeting(DateTime now)
+    {
+        if (!_settings.CalendarEnabled) return null;
+
+        var next = _calendarService.GetUpcomingEvents()
+            .Where(e => !e.IsAllDay)
+            .Select(e => (e.Subject, Minutes: (e.StartTime.LocalDateTime - now).TotalMinutes))
+            .Where(x => x.Minutes is > -2 and <= 15)
+            .OrderBy(x => x.Minutes)
+            .FirstOrDefault();
+        if (next.Subject is null) return null;
+
+        return (next.Subject, next.Minutes <= 0 ? "now" : $"in {Math.Ceiling(next.Minutes):0} min");
+    }
+
+    private byte[]? _glowArtBytes;
+
+    // Tints the panel with the cover's average colour, leaning on its vivid pixels
+    private void UpdateMediaGlow()
+    {
+        if (_cachedArtImage is null || !_latestMedia.HasActiveSession)
+        {
+            MediaGlow.Visibility = Visibility.Collapsed;
+            _glowArtBytes = null;
+            return;
+        }
+
+        MediaGlow.Visibility = Visibility.Visible;
+        if (ReferenceEquals(_glowArtBytes, _cachedArtBytes)) return;
+        _glowArtBytes = _cachedArtBytes;
+
+        var pixels = new FormatConvertedBitmap(_cachedArtImage, PixelFormats.Bgra32, null, 0);
+        int stride = pixels.PixelWidth * 4;
+        var data = new byte[stride * pixels.PixelHeight];
+        pixels.CopyPixels(data, stride, 0);
+
+        double r = 0, g = 0, b = 0, total = 0;
+        for (int i = 0; i + 3 < data.Length; i += 16)
+        {
+            int high = Math.Max(data[i], Math.Max(data[i + 1], data[i + 2]));
+            int low = Math.Min(data[i], Math.Min(data[i + 1], data[i + 2]));
+            double weight = high - low + 1;
+            b += data[i] * weight;
+            g += data[i + 1] * weight;
+            r += data[i + 2] * weight;
+            total += weight;
+        }
+        if (total <= 0) return;
+
+        // Lift dark covers so the glow still shows on black
+        double lift = 190 / Math.Max(1, Math.Max(r, Math.Max(g, b)) / total);
+        lift = Math.Clamp(lift, 1, 3);
+        byte Channel(double sum) => (byte)Math.Min(255, sum / total * lift);
+        var colour = Color.FromRgb(Channel(r), Channel(g), Channel(b));
+
+        MediaGlow.Fill = new RadialGradientBrush
+        {
+            Center = new Point(0.15, 0.3),
+            GradientOrigin = new Point(0.15, 0.3),
+            RadiusX = 0.8,
+            RadiusY = 0.9,
+            GradientStops =
+            {
+                new GradientStop(Color.FromArgb(84, colour.R, colour.G, colour.B), 0),
+                new GradientStop(Color.FromArgb(0, colour.R, colour.G, colour.B), 1)
+            }
+        };
+    }
+
+    private bool _syncingMediaVolume;
+
+    private void RenderMediaVolume()
+    {
+        var snap = _intelligence.Audio.GetSnapshot();
+        _syncingMediaVolume = true;
+        MediaVolumeSlider.IsEnabled = snap.IsAvailable;
+        MediaVolumeSlider.Value = snap.MasterVolumePercent;
+        MediaVolumeText.Text = !snap.IsAvailable ? "--" : snap.IsMasterMuted ? "Muted" : $"{snap.MasterVolumePercent}%";
+        _syncingMediaVolume = false;
+    }
+
+    private void OnMediaVolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_syncingMediaVolume) return;
+        int percent = (int)Math.Round(e.NewValue);
+        _intelligence.Audio.SetMasterVolume(percent);
+        MediaVolumeText.Text = $"{percent}%";
+    }
+
+    private TranslateTransform? _compactSlide;
+    private double _compactSlideDistance;
+
+    // Started once and left running: moving it by hand on each refresh made it jump about
+    private void SlideCompactProgress(double trackWidth)
+    {
+        const double barWidth = 54;
+        CompactProgressFill.BeginAnimation(FrameworkElement.WidthProperty, null);
+        CompactProgressFill.Width = barWidth;
+
+        double distance = Math.Max(40, trackWidth - barWidth);
+        if (_compactSlide is not null && ReferenceEquals(CompactProgressFill.RenderTransform, _compactSlide) &&
+            Math.Abs(distance - _compactSlideDistance) < 1)
+            return;
+
+        _compactSlideDistance = distance;
+        _compactSlide = new TranslateTransform();
+        CompactProgressFill.RenderTransform = _compactSlide;
+
+        if (!_settings.AnimationsEnabled || _settings.ReducedMotion || ThemePalette.IsSystemReducedMotionEnabled())
+        {
+            _compactSlide.X = distance / 2;
+            return;
+        }
+
+        _compactSlide.BeginAnimation(TranslateTransform.XProperty, new System.Windows.Media.Animation.DoubleAnimation(
+            0, distance, TimeSpan.FromMilliseconds(1100))
+        {
+            AutoReverse = true,
+            RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever,
+            EasingFunction = new System.Windows.Media.Animation.SineEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseInOut }
+        });
+    }
+
+    private void StopCompactSlide()
+    {
+        _compactSlide = null;
+        CompactProgressFill.RenderTransform = Transform.Identity;
+    }
+
     private void RenderMediaView()
     {
+        UpdateMediaGlow();
         if (!_latestMedia.HasActiveSession)
         {
             MediaTitleText.Text = "Nothing playing";
@@ -2826,6 +3056,7 @@ public partial class IslandWindow : Window
             MediaProgressFill.Width = 0;
             SetPlayPauseIcon(isPlaying: false);
             SetMediaButtonsEnabled(false);
+            MediaProgressThumb.Visibility = Visibility.Collapsed;
             ApplyMediaLayout(hasSession: false);
             return;
         }
@@ -2865,6 +3096,8 @@ public partial class IslandWindow : Window
         MediaHeaderEqualizer.Visibility = visibility;
         MediaTimelineRow.Visibility = visibility;
         MediaTransportRow.Visibility = visibility;
+        MediaVolumeRow.Visibility = visibility;
+        if (hasSession) RenderMediaVolume();
 
         double height = hasSession
             ? IslandStateMachine.GetTargetGeometry(IslandState.Media, _settings, true).Height
@@ -2878,11 +3111,14 @@ public partial class IslandWindow : Window
 
     private void RenderMediaTimelineProgress()
     {
+        if (_scrubbing) return; // the pointer is in charge until it lets go
+
         if (!_latestMedia.HasActiveSession || !_latestMedia.HasTimeline)
         {
             MediaElapsedText.Text = "--:--";
             MediaDurationText.Text = "--:--";
             MediaProgressFill.Width = 0;
+            MediaProgressThumb.Visibility = Visibility.Collapsed;
             return;
         }
 
@@ -2904,22 +3140,58 @@ public partial class IslandWindow : Window
         double frac = _latestMedia.Duration.TotalSeconds > 0.5
             ? Math.Clamp(pos.TotalSeconds / _latestMedia.Duration.TotalSeconds, 0, 1)
             : 0;
-        MediaProgressFill.Width = trackWidth * frac;
+        ShowMediaProgress(trackWidth, frac);
     }
 
-    private async void OnMediaSeekClicked(object sender, MouseButtonEventArgs e)
+    private void ShowMediaProgress(double trackWidth, double fraction)
+    {
+        MediaProgressFill.Width = trackWidth * fraction;
+        MediaProgressThumb.Margin = new Thickness(Math.Max(0, trackWidth * fraction - 5.5), 0, 0, 0);
+        MediaProgressThumb.Visibility = Visibility.Visible;
+    }
+
+    private bool _scrubbing;
+    private double _scrubFraction;
+
+    private void OnMediaSeekDown(object sender, MouseButtonEventArgs e)
     {
         if (!_latestMedia.HasActiveSession || !_latestMedia.HasTimeline || _latestMedia.Duration.TotalSeconds <= 1)
             return;
 
-        double w = MediaProgressTrack.ActualWidth;
-        if (w <= 10) return;
+        e.Handled = true;
+        _scrubbing = MediaProgressTrack.CaptureMouse();
+        ScrubTo(e.GetPosition(MediaProgressTrack).X);
+    }
 
-        double x = e.GetPosition(MediaProgressTrack).X;
-        double fraction = Math.Clamp(x / w, 0, 1);
-        var targetPos = TimeSpan.FromSeconds(_latestMedia.Duration.TotalSeconds * fraction);
-        await _mediaService.SeekToAsync(targetPos);
+    private void OnMediaSeekMove(object sender, MouseEventArgs e)
+    {
+        if (_scrubbing) ScrubTo(e.GetPosition(MediaProgressTrack).X);
+    }
+
+    private void ScrubTo(double x)
+    {
+        double width = MediaProgressTrack.ActualWidth;
+        if (width <= 10) return;
+        _scrubFraction = Math.Clamp(x / width, 0, 1);
+        ShowMediaProgress(width, _scrubFraction);
+        MediaElapsedText.Text = MetricsFormatter.FormatTimeSpan(
+            TimeSpan.FromSeconds(_latestMedia.Duration.TotalSeconds * _scrubFraction));
+    }
+
+    private async void OnMediaSeekUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_scrubbing) return;
+        e.Handled = true;
+        var target = TimeSpan.FromSeconds(_latestMedia.Duration.TotalSeconds * _scrubFraction);
+        await _mediaService.SeekToAsync(target); // bar stays put until the player has moved
+        _scrubbing = false;
+        MediaProgressTrack.ReleaseMouseCapture();
         await _mediaService.RefreshTimelineAsync();
+    }
+
+    private void OnMediaSeekLost(object sender, MouseEventArgs e)
+    {
+        _scrubbing = false;
     }
 
     private void SetMediaButtonsEnabled(bool enabled)

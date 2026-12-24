@@ -20,7 +20,8 @@
     <!-- Fixed-size transparent host eliminates DWM window-resize desync and horizontal jitter.
          CapsuleRoot (animated visual shell) and CapsuleClipLayer (stationary fixed 504x468 stage)
          are decoupled siblings so spring morphs never re-measure or shift child panels. -->
-    <Grid x:Name="HostRootGrid" Background="Transparent">
+    <Grid x:Name="HostRootGrid" Background="Transparent" AllowDrop="True"
+          DragEnter="OnIslandDragOver" DragOver="OnIslandDragOver" Drop="OnIslandDrop">
         <Grid.ContextMenu>
             <ContextMenu Background="{DynamicResource Brush.DialogBg}"
                          Foreground="{DynamicResource Brush.TextPrimary}"
@@ -547,8 +548,9 @@
                 <!-- 4. MEDIA STATE (Fixed 468x224 target layout + Seek support) -->
                 <Grid x:Name="MediaPanel"
                       Visibility="Collapsed"
-                      Width="468" Height="262"
+                      Width="468" Height="292"
                       HorizontalAlignment="Center" VerticalAlignment="Top">
+                    <Rectangle x:Name="MediaGlow" IsHitTestVisible="False" Visibility="Collapsed" />
                     <Grid Margin="20,16,20,16">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="32" />
@@ -558,6 +560,8 @@
                             <RowDefinition Height="16" />
                             <RowDefinition Height="10" />
                             <RowDefinition Height="52" />
+                            <RowDefinition Height="10" />
+                            <RowDefinition Height="20" />
                         </Grid.RowDefinitions>
 
                         <Grid Grid.Row="0">
@@ -646,10 +650,14 @@
                                        Style="{StaticResource Type.MicroSection}" VerticalAlignment="Center" />
 
                             <Grid x:Name="MediaProgressTrack" Grid.Column="1" Margin="12,0" VerticalAlignment="Center" Height="16"
-                                  Background="Transparent" Cursor="Hand" MouseLeftButtonUp="OnMediaSeekClicked" ToolTip="Click to seek">
+                                  Background="Transparent" Cursor="Hand" ToolTip="Click or drag to seek"
+                                  MouseLeftButtonDown="OnMediaSeekDown" MouseMove="OnMediaSeekMove"
+                                  MouseLeftButtonUp="OnMediaSeekUp" LostMouseCapture="OnMediaSeekLost">
                                 <Border Height="5" CornerRadius="2.5" Background="{DynamicResource Brush.ProgressTrack}" VerticalAlignment="Center" />
                                 <Border x:Name="MediaProgressFill" Height="5" CornerRadius="2.5" HorizontalAlignment="Left" Width="0"
                                         Background="{DynamicResource Brush.AccentPrimary}" VerticalAlignment="Center" />
+                                <Ellipse x:Name="MediaProgressThumb" Width="11" Height="11" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                         Fill="{DynamicResource Brush.TextPrimary}" IsHitTestVisible="False" Visibility="Collapsed" />
                             </Grid>
 
                             <TextBlock x:Name="MediaDurationText" Grid.Column="2" Text="0:00"
@@ -688,6 +696,21 @@
                                           Data="M16,18H18V6H16M6,18L14.5,12L6,6V18Z" />
                                 </Button>
                             </StackPanel>
+
+                        <Grid x:Name="MediaVolumeRow" Grid.Row="8" Margin="40,0" ToolTip="Volume for the whole PC">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="28" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="44" />
+                            </Grid.ColumnDefinitions>
+                            <Path Width="14" Height="14" Stretch="Uniform" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                  Fill="{DynamicResource Brush.TextMuted}"
+                                  Data="M3,9V15H7L12,20V4L7,9H3M16.5,12A4.5,4.5 0 0,0 14,7.97V16.02C15.48,15.29 16.5,13.77 16.5,12Z" />
+                            <Slider x:Name="MediaVolumeSlider" Grid.Column="1" Minimum="0" Maximum="100" VerticalAlignment="Center"
+                                    IsMoveToPointEnabled="True" ValueChanged="OnMediaVolumeChanged" />
+                            <TextBlock x:Name="MediaVolumeText" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                       Style="{StaticResource Type.MicroSection}" />
+                        </Grid>
                     </Grid>
                 </Grid>
 
@@ -1015,9 +1038,13 @@
                                         <Style TargetType="TextBlock" BasedOn="{StaticResource Type.Caption}">
                                             <Setter Property="Visibility" Value="Collapsed" />
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Text, ElementName=CustomFocusBox}" Value="">
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding Text, ElementName=CustomFocusBox}" Value="" />
+                                                        <Condition Binding="{Binding IsKeyboardFocused, ElementName=CustomFocusBox}" Value="False" />
+                                                    </MultiDataTrigger.Conditions>
                                                     <Setter Property="Visibility" Value="Visible" />
-                                                </DataTrigger>
+                                                </MultiDataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </TextBlock.Style>
@@ -1436,5 +1463,19 @@
                                        Visibility="Collapsed"
                                        HorizontalAlignment="Center" VerticalAlignment="Top" />
         </Grid>
+        <!-- Second activity, e.g. a timer while music holds the pill -->
+        <Border x:Name="SplitBubble" Visibility="Collapsed"
+                Height="32" MinWidth="32" Padding="6,0" CornerRadius="16"
+                VerticalAlignment="Top" Cursor="Hand" ToolTip="Open timer"
+                Background="{DynamicResource Brush.CapsuleBg}"
+                BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="1"
+                MouseLeftButtonUp="OnSplitBubbleClicked">
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="SplitBubbleShift" />
+            </Border.RenderTransform>
+            <TextBlock x:Name="SplitBubbleText" FontFamily="{StaticResource Font.Text}" FontSize="10.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Brush.AccentPrimary}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
     </Grid>
 </Window>
