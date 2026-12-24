@@ -965,9 +965,13 @@ public partial class IslandWindow : Window
         AnimateToState(IslandState.Compact, MotionProfile.Collapse);
     }
 
+    // Fetching a file means leaving the island and clicking in Explorer, so File Drop only
+    // closes from its own buttons.
+    private bool IsFileDropOpen => _stateMachine.CurrentState == IslandState.FileDrop;
+
     private void OnHoverGraceExpired()
     {
-        if (_suppressOutsideCollapse || IsAnyDropdownOrPopupOpen() || IsActivelyTypingInInput())
+        if (_suppressOutsideCollapse || IsFileDropOpen || IsAnyDropdownOrPopupOpen() || IsActivelyTypingInInput())
         {
             if (_stateMachine.CurrentState is not (IslandState.Compact or IslandState.Notification))
                 _pointerMonitor.SetExpandedHoverTracking(true, waitForEntryFirst: false);
@@ -1797,7 +1801,7 @@ public partial class IslandWindow : Window
             {
                 Dispatcher.BeginInvoke(() =>
                 {
-                    if (!_suppressOutsideCollapse &&
+                    if (!_suppressOutsideCollapse && !IsFileDropOpen &&
                         _stateMachine.CurrentState is not (IslandState.Compact or IslandState.Notification))
                     {
                         _isHoverRevealed = false;
