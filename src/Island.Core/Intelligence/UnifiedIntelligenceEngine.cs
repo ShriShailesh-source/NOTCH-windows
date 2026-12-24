@@ -149,7 +149,16 @@ public sealed class UnifiedIntelligenceEngine : IDisposable
     {
         bool fsChanged = _downloads.RefreshActiveDownloads(nowUtc);
         bool bitsChanged = _downloads.SyncBitsDownloads(nowUtc);
-        return fsChanged || bitsChanged;
+        bool retired = RetireStaleDownloadActivities();
+        return fsChanged || bitsChanged || retired;
+    }
+
+    private bool RetireStaleDownloadActivities()
+    {
+        var live = _downloads.GetActiveDownloads()
+            .Select(d => d.DownloadId)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return _radar.RetireDownloadActivities(live) > 0;
     }
 
     public void SetFocusSession(bool active, string? label = "Deep Work")
@@ -330,6 +339,7 @@ public sealed class UnifiedIntelligenceEngine : IDisposable
     private void OnDownloadActivityUpdated(object? sender, DownloadItem dl)
     {
         _radar.RecordExplicitActivity(ToRadarEvent(dl));
+        RetireStaleDownloadActivities();
     }
 
     private static DesktopActivityEvent ToRadarEvent(DownloadItem dl)

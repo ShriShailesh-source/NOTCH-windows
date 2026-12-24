@@ -11,8 +11,8 @@ namespace Island.App.Services;
 /// </summary>
 public sealed class PointerProximityMonitor : IDisposable
 {
-    private const int CoarseIntervalMs = 120;
-    private const int ActiveIntervalMs = 40;
+    private const int CoarseIntervalMs = 60;
+    private const int ActiveIntervalMs = 16;
 
     private readonly Func<PixelRect> _getActivationRectPx;
     private readonly Func<PixelRect?> _getExpandedInteractionRectPx;
@@ -24,7 +24,7 @@ public sealed class PointerProximityMonitor : IDisposable
     private bool _paused;
     private bool _isTrackingExpandedExit;
     private bool _waitingForPointerEntry;
-    private int _dwellMs = 220;
+    private int _dwellMs = 90;
     private int _collapseDelayMs = 450;
     private int _monitorTopPx;
 
@@ -44,7 +44,7 @@ public sealed class PointerProximityMonitor : IDisposable
         _onHoverActivated = onHoverActivated;
         _onHoverExitGraceElapsed = onHoverExitGraceElapsed;
 
-        _timer = new DispatcherTimer(DispatcherPriority.Background)
+        _timer = new DispatcherTimer(DispatcherPriority.Input)
         {
             Interval = TimeSpan.FromMilliseconds(CoarseIntervalMs)
         };

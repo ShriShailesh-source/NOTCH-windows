@@ -133,7 +133,8 @@ public sealed class AgentPresenceService
 
         // 2. OpenAI Codex CLI & App-Server instances (distinct PIDs)
         var codexProcs = rawProcesses
-            .Where(p => p.ProcessName.Equals("codex", StringComparison.OrdinalIgnoreCase))
+            .Where(p => p.ProcessName.Equals("codex", StringComparison.OrdinalIgnoreCase) &&
+                        !IsChromiumHelper(p.CommandLine))
             .OrderBy(p => p.StartedUtc)
             .ToList();
 
@@ -161,16 +162,21 @@ public sealed class AgentPresenceService
 
         // 3. Claude Code CLI processes
         var claudeProcs = rawProcesses
-            .Where(p => p.ProcessName.Equals("claude", StringComparison.OrdinalIgnoreCase))
+            .Where(p => p.ProcessName.Equals("claude", StringComparison.OrdinalIgnoreCase) &&
+                        !IsChromiumHelper(p.CommandLine))
             .OrderBy(p => p.StartedUtc)
             .ToList();
 
         foreach (var cl in claudeProcs)
         {
+            // The Claude desktop app is also claude.exe; list it as an open app, not as a CLI session.
+            bool isDesktopApp = IsClaudeDesktopApp(cl.ExecutablePath);
             string workspace = DeriveWorkspaceHint(cl.CommandLine);
             string project = !string.IsNullOrWhiteSpace(workspace)
                 ? AgentJsonHelper.DeriveProjectName(workspace)
                 : (!string.IsNullOrWhiteSpace(cl.MainWindowTitle) ? cl.MainWindowTitle : "Claude Code CLI");
+            if (isDesktopApp)
+                project = "Claude Desktop";
 
             results.Add(new AgentProcessPresence(
                 InstanceKey: $"ClaudeCode:pid-{cl.ProcessId}",
@@ -184,7 +190,8 @@ public sealed class AgentPresenceService
                 ProjectName: project,
                 WindowTitle: cl.MainWindowTitle,
                 StartedUtc: cl.StartedUtc,
-                ObservedUtc: nowUtc));
+                ObservedUtc: nowUtc,
+                IsDesktopHostOnly: isDesktopApp));
         }
 
         // 4. ChatGPT UI process: strictly isolate OpenAI.Codex Desktop wrapper (belongs to OpenAICodex!) from standalone ChatGPT app!
@@ -272,6 +279,13 @@ public sealed class AgentPresenceService
 
         return results;
     }
+
+    private static bool IsChromiumHelper(string commandLine)
+        => commandLine.Contains("--type=", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsClaudeDesktopApp(string executablePath)
+        => executablePath.Contains(@"\WindowsApps\Claude_", StringComparison.OrdinalIgnoreCase) ||
+           executablePath.Contains(@"\AnthropicClaude\", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsElectronChildHelper(string commandLine)
     {

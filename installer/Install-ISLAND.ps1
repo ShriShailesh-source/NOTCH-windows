@@ -17,15 +17,44 @@ if (-not (Test-Path (Join-Path $payloadDir "ISLAND.exe"))) {
 
 Write-Host "Installing ISLAND to $InstallDir ..." -ForegroundColor Cyan
 
+# Never delete a folder that is not an ISLAND install
+$InstallDir = [System.IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
+$sourceDir = [System.IO.Path]::GetFullPath($payloadDir).TrimEnd('\')
+if ($InstallDir -eq $sourceDir) {
+    throw "InstallDir is the folder being installed from: $InstallDir"
+}
+if ((Test-Path $InstallDir) -and
+    (Get-ChildItem -LiteralPath $InstallDir -Force | Select-Object -First 1) -and
+    -not (Test-Path (Join-Path $InstallDir "ISLAND.exe"))) {
+    throw "Refusing to replace $InstallDir because it is not empty and has no ISLAND.exe."
+}
+
+# Copy to a staging folder first, so a failed copy leaves the current install untouched
+$stagingDir = "$InstallDir.new"
+$backupDir = "$InstallDir.old"
+foreach ($dir in @($stagingDir, $backupDir)) {
+    if (Test-Path $dir) { throw "Leftover folder found, check and remove it first: $dir" }
+}
+New-Item -ItemType Directory -Force -Path $stagingDir | Out-Null
+Copy-Item -Path (Join-Path $payloadDir "*") -Destination $stagingDir -Recurse -Force
+
 # Stop running instance if present
 Get-Process -Name "ISLAND" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 400
 
 if (Test-Path $InstallDir) {
-    Remove-Item -Path $InstallDir -Recurse -Force
+    Move-Item -LiteralPath $InstallDir -Destination $backupDir
 }
-New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
-Copy-Item -Path (Join-Path $payloadDir "*") -Destination $InstallDir -Recurse -Force
+try {
+    Move-Item -LiteralPath $stagingDir -Destination $InstallDir
+}
+catch {
+    if (Test-Path $backupDir) { Move-Item -LiteralPath $backupDir -Destination $InstallDir }
+    throw
+}
+if (Test-Path $backupDir) {
+    Remove-Item -LiteralPath $backupDir -Recurse -Force
+}
 
 # Create Start Menu shortcut
 $startMenuDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"

@@ -929,6 +929,8 @@ public sealed class DownloadActivityService : IDisposable
     /// Samples active downloads on disk (even when FileSystemWatcher misses buffered OS size writes),
     /// transitions Paused <-> Downloading on disk changes, and detects stalled/interrupted downloads cleanly.
     /// </summary>
+    private static readonly TimeSpan ExternalFeedSilenceTimeout = TimeSpan.FromMinutes(2);
+
     public bool RefreshActiveDownloads(DateTimeOffset? nowUtc = null, TimeSpan? interruptionTimeout = null)
     {
         var now = nowUtc ?? DateTimeOffset.UtcNow;
@@ -1016,9 +1018,15 @@ public sealed class DownloadActivityService : IDisposable
                 if (tracker.Item.Status == DownloadStatus.Paused)
                     continue;
 
-                if (!tracker.IsExplicitExternalFeed &&
-                    tracker.Item.IsConfirmedDownload &&
-                    (now - tracker.LastGrowthUtc) >= timeout)
+                // External feeds report repeatedly while active (the extension polls every 500 ms),
+                // so a long silence means the browser or job went away without a final event.
+                bool externalFeedSilent = tracker.IsExplicitExternalFeed &&
+                    (now - tracker.Item.LastUpdatedUtc) >= ExternalFeedSilenceTimeout;
+
+                if (externalFeedSilent ||
+                    (!tracker.IsExplicitExternalFeed &&
+                     tracker.Item.IsConfirmedDownload &&
+                     (now - tracker.LastGrowthUtc) >= timeout))
                 {
                     var interrupted = tracker.Item with
                     {

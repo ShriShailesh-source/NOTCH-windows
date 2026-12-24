@@ -10,9 +10,9 @@ public static class VisibilityPolicyService
 {
     public static int GetActivationDwellMs(HoverSensitivity sensitivity) => sensitivity switch
     {
-        HoverSensitivity.High => 120,
-        HoverSensitivity.Low => 360,
-        _ => 220
+        HoverSensitivity.High => 50,
+        HoverSensitivity.Low => 220,
+        _ => 90
     };
 
     public static int GetDefaultTopMarginForPreset(IslandPositionPreset preset, int currentCustomMargin) => preset switch

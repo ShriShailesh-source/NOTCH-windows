@@ -207,9 +207,8 @@ public sealed class ChatGptLoopbackBridgeServer : IDisposable
                     return;
                 }
 
-                using var dlReader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8, leaveOpen: false);
-                string dlJson = await dlReader.ReadToEndAsync().ConfigureAwait(false);
-                if (dlJson.Length > 64 * 1024)
+                string? dlJson = await ReadBodyBoundedAsync(ctx.Request, 64 * 1024).ConfigureAwait(false);
+                if (dlJson is null)
                 {
                     ctx.Response.StatusCode = 413;
                     ctx.Response.Close();
@@ -248,9 +247,8 @@ public sealed class ChatGptLoopbackBridgeServer : IDisposable
                     return;
                 }
 
-                using var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8, leaveOpen: false);
-                string json = await reader.ReadToEndAsync().ConfigureAwait(false);
-                if (json.Length > 16 * 1024)
+                string? json = await ReadBodyBoundedAsync(ctx.Request, 16 * 1024).ConfigureAwait(false);
+                if (json is null)
                 {
                     ctx.Response.StatusCode = 413;
                     ctx.Response.Close();
@@ -290,6 +288,27 @@ public sealed class ChatGptLoopbackBridgeServer : IDisposable
         }
     }
 
+    /// <summary>Reads the request body, or returns null as soon as it exceeds <paramref name="maxBytes"/>.</summary>
+    private static async Task<string?> ReadBodyBoundedAsync(HttpListenerRequest request, int maxBytes)
+    {
+        if (request.ContentLength64 > maxBytes)
+            return null;
+
+        using var body = new MemoryStream();
+        var buffer = new byte[4096];
+        int read;
+        while ((read = await request.InputStream.ReadAsync(buffer).ConfigureAwait(false)) > 0)
+        {
+            if (body.Length + read > maxBytes)
+                return null;
+            body.Write(buffer, 0, read);
+        }
+
+        body.Position = 0;
+        using var reader = new StreamReader(body, Encoding.UTF8);
+        return reader.ReadToEnd();
+    }
+
     public void InjectDownloadsJsonPayload(string payloadJson)
     {
         if (string.IsNullOrWhiteSpace(payloadJson))
@@ -321,8 +340,8 @@ public sealed class ChatGptLoopbackBridgeServer : IDisposable
         if (string.IsNullOrWhiteSpace(origin))
             return true;
 
-        return origin.StartsWith("https://chatgpt.com", StringComparison.OrdinalIgnoreCase) ||
-               origin.StartsWith("https://chat.openai.com", StringComparison.OrdinalIgnoreCase) ||
+        return origin.Equals("https://chatgpt.com", StringComparison.OrdinalIgnoreCase) ||
+               origin.Equals("https://chat.openai.com", StringComparison.OrdinalIgnoreCase) ||
                origin.StartsWith("chrome-extension://", StringComparison.OrdinalIgnoreCase) ||
                origin.StartsWith("moz-extension://", StringComparison.OrdinalIgnoreCase) ||
                origin.StartsWith("extension://", StringComparison.OrdinalIgnoreCase);

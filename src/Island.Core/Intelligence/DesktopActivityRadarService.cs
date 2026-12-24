@@ -161,6 +161,22 @@ public sealed class DesktopActivityRadarService : IDisposable
     }
 
     /// <summary>
+    /// Drops running entries mirrored from the download tracker once the tracker no longer holds them.
+    /// Renames, re-keys and dedup removals change or discard the ID without sending a final event for the old one.
+    /// </summary>
+    public int RetireDownloadActivities(IReadOnlySet<string> liveDownloadIds)
+    {
+        lock (_sync)
+        {
+            return _activities.RemoveAll(a =>
+                a.Kind == DesktopActivityKind.Download &&
+                a.IsActive &&
+                a.SourceSignal == "DownloadIntelligence" &&
+                !liveDownloadIds.Contains(a.ActivityId));
+        }
+    }
+
+    /// <summary>
     /// Classifies an agent command or lifecycle event into a structured desktop activity without guessing progress.
     /// </summary>
     public static DesktopActivityEvent? ClassifyCommandOrAgentEvent(

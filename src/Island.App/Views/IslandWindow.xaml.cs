@@ -428,11 +428,15 @@ public partial class IslandWindow : Window
                 _hotkeyRegistered = false;
             }
 
-            if (TryParseHotkey(_settings.CommandCentreHotkey, out uint mods, out uint vk))
-            {
-                _hotkeyRegistered = NativeMethods.RegisterHotKey(_ownHwnd, CommandHotKeyId, mods | NativeMethods.MOD_NOREPEAT, vk);
-                _registeredHotkeyCombo = _settings.CommandCentreHotkey;
-            }
+            // An unrecognised combo still registers the default, but the user is told.
+            bool recognised = TryParseHotkey(_settings.CommandCentreHotkey, out uint mods, out uint vk);
+            _hotkeyRegistered = NativeMethods.RegisterHotKey(_ownHwnd, CommandHotKeyId, mods | NativeMethods.MOD_NOREPEAT, vk);
+            _registeredHotkeyCombo = _settings.CommandCentreHotkey;
+
+            if (!_hotkeyRegistered)
+                ReportHotkeyProblem($"{(recognised ? _settings.CommandCentreHotkey : "Ctrl+Alt+Space")} could not be registered. Another app may be using it.");
+            else if (!recognised)
+                ReportHotkeyProblem($"\"{_settings.CommandCentreHotkey}\" is not supported. Using Ctrl+Alt+Space.");
         }
 
         // Clipboard format listener ONLY when user explicitly opts in
@@ -446,6 +450,23 @@ public partial class IslandWindow : Window
             NativeMethods.RemoveClipboardFormatListener(_ownHwnd);
             _clipboardHookAttached = false;
         }
+    }
+
+    private void ReportHotkeyProblem(string message)
+    {
+        AppLogger.Warn($"Command Centre hotkey: {message}");
+        if (!_settings.NotificationsEnabled)
+            return;
+
+        _notificationService.Enqueue(new IslandNotification
+        {
+            Title = "Shortcut unavailable",
+            Subtitle = message,
+            Kind = NotificationKind.Info,
+            Priority = NotificationPriority.High,
+            SourceApp = "ISLAND",
+            Duration = TimeSpan.FromSeconds(Math.Max(_settings.NotificationDurationSeconds, 6))
+        });
     }
 
     private static bool TryParseHotkey(string? combo, out uint modifiers, out uint vk)
@@ -476,8 +497,13 @@ public partial class IslandWindow : Window
                     parsedVk = NativeMethods.VK_SPACE;
                     break;
                 default:
-                    if (token.Length == 1 && token[0] is >= 'A' and <= 'Z')
-                        parsedVk = (uint)token[0];
+                    if (token.Length == 1 && token[0] is (>= 'A' and <= 'Z') or (>= '0' and <= '9'))
+                        parsedVk = token[0];
+                    else if (token.Length is 2 or 3 && token[0] == 'F' &&
+                             int.TryParse(token.AsSpan(1), out int fn) && fn is >= 1 and <= 12)
+                        parsedVk = (uint)(0x70 + fn - 1); // VK_F1..VK_F12
+                    else
+                        return false;
                     break;
             }
         }
@@ -489,7 +515,7 @@ public partial class IslandWindow : Window
             return true;
         }
 
-        return true;
+        return false;
     }
 
     private void HandleOsClipboardChanged()
@@ -1564,8 +1590,8 @@ public partial class IslandWindow : Window
             profile = MotionProfile.Expansion;
             _motionPhase = IslandMotionPhase.ExpandedInteractive;
             _hoverEmergencePendingExpand = false;
-            dismissMs = 58;
-            revealDelayMs = 115;
+            dismissMs = 45;
+            revealDelayMs = 30;
         }
         else
         {
@@ -1963,7 +1989,8 @@ public partial class IslandWindow : Window
 
         HostRootGrid.Opacity = clampedOpacity;
         CapsuleShadow.Opacity = _baseShadowOpacity * clampedShadow;
-        CapsuleShadow.BlurRadius = 18.0 + (22.0 * clampedShadow);
+        if (CapsuleShadow.BlurRadius != 30.0)
+            CapsuleShadow.BlurRadius = 30.0; // constant: changing it per frame is costly
 
         if (_stateMachine.CurrentState == IslandState.Compact)
         {
@@ -1990,8 +2017,8 @@ public partial class IslandWindow : Window
         // Fluid emergence-to-expansion bridge: once wake reaches ~76% opacity & 97.5% scale, unfold smoothly
         if (_hoverEmergencePendingExpand &&
             _motionPhase == IslandMotionPhase.EmergingToCompact &&
-            clampedOpacity >= 0.76 &&
-            clampedScale >= 0.975)
+            clampedOpacity >= 0.35 &&
+            clampedScale >= 0.93)
         {
             _hoverEmergencePendingExpand = false;
             _motionPhase = IslandMotionPhase.ExpandedInteractive;
@@ -2048,7 +2075,7 @@ public partial class IslandWindow : Window
     private void OnWindowMouseLeave(object sender, MouseEventArgs e)
     {
         CapsuleRoot.SetResourceReference(Border.BorderBrushProperty, "Brush.GlassBorder");
-        CapsuleShadow.BlurRadius = 18.0 + (22.0 * Math.Clamp(_animator.CurrentSnapshot.ShadowStrength, 0.0, 1.0));
+        CapsuleShadow.BlurRadius = 30.0;
     }
 
     private void OnClipLayerPreviewMouseDown(object sender, MouseButtonEventArgs e)
@@ -2958,9 +2985,30 @@ public partial class IslandWindow : Window
 
     #region System Intelligence & Expanded Hub
 
-    private void SampleAndRenderSystemMetrics()
+    private bool _metricsSampleInFlight;
+
+    // Sampling can block on WMI and performance counters, so it runs off the UI thread
+    // to keep the opening animation smooth.
+    private async void SampleAndRenderSystemMetrics()
     {
-        var snap = _systemMonitorService.Sample(includeThermalProbe: true);
+        if (_metricsSampleInFlight)
+            return;
+
+        _metricsSampleInFlight = true;
+        SystemMetricsSnapshot snap;
+        try
+        {
+            snap = await Task.Run(() => _systemMonitorService.Sample(includeThermalProbe: true));
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"System metrics sample failed: {ex.Message}");
+            return;
+        }
+        finally
+        {
+            _metricsSampleInFlight = false;
+        }
         _latestMetrics = snap;
 
         if (_stateMachine.CurrentState == IslandState.ExpandedHub)
