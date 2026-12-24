@@ -273,25 +273,42 @@ public sealed class QuickCommandService
         // 2. GPU / CPU / Hardware / Temperature / Battery / RAM
         if (HasWord(lower, "gpu|temp|temps|temperature|thermal|thermals|cpu|ram|battery|vram"))
         {
+            string gpuName = string.IsNullOrWhiteSpace(metrics.GpuName) ? "GPU"
+                : metrics.GpuName.Replace("NVIDIA GeForce ", "").Replace(" Laptop GPU", "");
             string gpuSummary = metrics.IsGpuAvailable
-                ? $"{(string.IsNullOrWhiteSpace(metrics.GpuName) ? "GPU" : metrics.GpuName)}: {metrics.GpuPercent:F0}%" +
-                  (metrics.IsGpuTemperatureAvailable ? $" · {metrics.GpuTemperatureCelsius:F0}°C" : "") +
-                  (metrics.IsVramAvailable ? $" · {metrics.VramUsedMb:F0}/{metrics.VramTotalMb:F0} MB VRAM" : "")
-                : "GPU telemetry unavailable";
+                ? "GPU" + (metrics.IsGpuTemperatureAvailable ? $" · {metrics.GpuTemperatureCelsius:F0}°C" : "") + $" · {metrics.GpuPercent:F0}% load"
+                : "GPU reading unavailable";
 
-            var items = new List<QuickCommandResultItem>
+            var gpuDetail = new List<string> { gpuName };
+            if (metrics.IsVramAvailable) gpuDetail.Add($"{metrics.VramUsedMb / 1024.0:F1}/{metrics.VramTotalMb / 1024.0:F1} GB VRAM");
+            if (metrics.IsGpuPowerAvailable) gpuDetail.Add($"{metrics.GpuPowerWatts:F1} W");
+
+            var cpu = new QuickCommandResultItem { Label = $"CPU · {metrics.CpuPercent:F0}%", Detail = metrics.IsCpuFrequencyAvailable ? $"{metrics.CpuFrequencyGHz:F2} GHz · {metrics.LogicalProcessorCount} threads" : $"{metrics.LogicalProcessorCount} logical threads" };
+            var gpu = new QuickCommandResultItem { Label = gpuSummary, Detail = string.Join(" · ", gpuDetail) };
+            var ram = new QuickCommandResultItem { Label = $"Memory · {metrics.RamPercent:F0}% ({metrics.MemoryPressureLabel})", Detail = $"{MetricsFormatter.FormatBytesToGb(metrics.RamUsedBytes)} / {MetricsFormatter.FormatBytesToGb(metrics.RamTotalBytes)}" };
+            var battery = new QuickCommandResultItem
             {
-                new() { Label = $"CPU · {metrics.CpuPercent:F0}%", Detail = metrics.IsCpuFrequencyAvailable ? $"{metrics.CpuFrequencyGHz:F2} GHz · {metrics.LogicalProcessorCount} threads" : $"{metrics.LogicalProcessorCount} logical threads" },
-                new() { Label = gpuSummary, Detail = metrics.IsGpuPowerAvailable ? $"{metrics.GpuPowerWatts:F1} W ({metrics.GpuTelemetrySource})" : metrics.GpuTelemetrySource },
-                new() { Label = $"Memory · {metrics.RamPercent:F0}% ({metrics.MemoryPressureLabel})", Detail = $"{MetricsFormatter.FormatBytesToGb(metrics.RamUsedBytes)} / {MetricsFormatter.FormatBytesToGb(metrics.RamTotalBytes)}" },
-                new() { Label = metrics.IsBatteryPresent ? $"Battery · {metrics.BatteryPercent}%{(metrics.IsCharging ? " (Charging)" : "")}" : "AC Power", Detail = metrics.DiskTotalGb > 0 ? $"{metrics.SystemDriveLabel} {metrics.DiskFreeGb:F1} GB free" : "Storage" }
+                Label = metrics.IsBatteryPresent ? $"Battery · {metrics.BatteryPercent}%" : "AC Power",
+                Detail = !metrics.IsBatteryPresent ? "No battery" : metrics.IsCharging ? "Charging" : metrics.PowerLineOnline ? "Plugged in" : "On battery"
             };
+
+            var items = new List<QuickCommandResultItem> { cpu, gpu, ram, battery };
+            if (metrics.DiskTotalGb > 0)
+                items.Add(new QuickCommandResultItem { Label = $"Disk {metrics.SystemDriveLabel}", Detail = $"{metrics.DiskFreeGb:F1} GB free" });
+
+            // The thing that was asked about goes first
+            var asked = HasWord(lower, "battery") ? battery
+                : HasWord(lower, "ram") ? ram
+                : HasWord(lower, "gpu|vram|temp|temps|temperature|thermal|thermals") ? gpu
+                : cpu;
+            items.Remove(asked);
+            items.Insert(0, asked);
 
             return new QuickCommandResult
             {
                 Query = query,
                 Matched = true,
-                Headline = gpuSummary,
+                Headline = asked.Label,
                 Detail = $"CPU {metrics.CpuPercent:F0}% · RAM {metrics.RamPercent:F0}%",
                 ActionKind = "open_system",
                 Items = items

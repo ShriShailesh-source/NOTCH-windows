@@ -55,8 +55,21 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="DATE (YYYY-MM-DD)" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
-                            <TextBox x:Name="DateBox" Style="{StaticResource AuroraTextBoxStyle}" />
+                            <TextBlock Text="DATE" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
+                            <Grid>
+                                <TextBox x:Name="DateBox" Style="{StaticResource AuroraTextBoxStyle}" Height="36" Padding="10,4,34,4" />
+                                <Button x:Name="DateDropBtn" HorizontalAlignment="Right" Margin="0,0,4,0" Width="28" Height="28"
+                                        Style="{StaticResource GhostIconButtonStyle}" ToolTip="Pick a date" Click="OnPickDateClicked">
+                                    <Path Width="9" Height="6" Stretch="Uniform" Stroke="{DynamicResource Brush.TextSecondary}" StrokeThickness="1.6" Data="M1,1 L5,5 L9,1" />
+                                </Button>
+                                <Popup x:Name="DatePopup" PlacementTarget="{Binding ElementName=DateBox}" Placement="Bottom" VerticalOffset="4"
+                                       StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+                                    <Border Width="250" Padding="8" CornerRadius="12" BorderThickness="1"
+                                            Background="{DynamicResource Brush.DialogBg}" BorderBrush="{DynamicResource Brush.GlassBorder}">
+                                        <ContentControl x:Name="DatePopupHost" Focusable="False" />
+                                    </Border>
+                                </Popup>
+                            </Grid>
                         </StackPanel>
 
                         <StackPanel Grid.Column="2" VerticalAlignment="Bottom" Margin="0,0,0,6">
@@ -74,13 +87,39 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="START (HH:MM)" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
-                            <TextBox x:Name="StartTimeBox" Style="{StaticResource AuroraTextBoxStyle}" Text="09:00" />
+                            <TextBlock Text="START" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
+                            <Grid>
+                                <TextBox x:Name="StartTimeBox" Style="{StaticResource AuroraTextBoxStyle}" Height="36" Padding="10,4,34,4" Text="09:00" />
+                                <Button x:Name="StartDropBtn" HorizontalAlignment="Right" Margin="0,0,4,0" Width="28" Height="28"
+                                        Style="{StaticResource GhostIconButtonStyle}" ToolTip="Pick a time" Click="OnPickStartClicked">
+                                    <Path Width="9" Height="6" Stretch="Uniform" Stroke="{DynamicResource Brush.TextSecondary}" StrokeThickness="1.6" Data="M1,1 L5,5 L9,1" />
+                                </Button>
+                                <Popup x:Name="StartPopup" PlacementTarget="{Binding ElementName=StartTimeBox}" Placement="Bottom" VerticalOffset="4"
+                                       StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+                                    <Border Width="150" Padding="8" CornerRadius="12" BorderThickness="1"
+                                            Background="{DynamicResource Brush.DialogBg}" BorderBrush="{DynamicResource Brush.GlassBorder}">
+                                        <ContentControl x:Name="StartPopupHost" Focusable="False" />
+                                    </Border>
+                                </Popup>
+                            </Grid>
                         </StackPanel>
 
                         <StackPanel Grid.Column="2">
-                            <TextBlock Text="END (HH:MM)" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
-                            <TextBox x:Name="EndTimeBox" Style="{StaticResource AuroraTextBoxStyle}" Text="10:00" />
+                            <TextBlock Text="END" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
+                            <Grid>
+                                <TextBox x:Name="EndTimeBox" Style="{StaticResource AuroraTextBoxStyle}" Height="36" Padding="10,4,34,4" Text="10:00" />
+                                <Button x:Name="EndDropBtn" HorizontalAlignment="Right" Margin="0,0,4,0" Width="28" Height="28"
+                                        Style="{StaticResource GhostIconButtonStyle}" ToolTip="Pick a time" Click="OnPickEndClicked">
+                                    <Path Width="9" Height="6" Stretch="Uniform" Stroke="{DynamicResource Brush.TextSecondary}" StrokeThickness="1.6" Data="M1,1 L5,5 L9,1" />
+                                </Button>
+                                <Popup x:Name="EndPopup" PlacementTarget="{Binding ElementName=EndTimeBox}" Placement="Bottom" VerticalOffset="4"
+                                       StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+                                    <Border Width="150" Padding="8" CornerRadius="12" BorderThickness="1"
+                                            Background="{DynamicResource Brush.DialogBg}" BorderBrush="{DynamicResource Brush.GlassBorder}">
+                                        <ContentControl x:Name="EndPopupHost" Focusable="False" />
+                                    </Border>
+                                </Popup>
+                            </Grid>
                         </StackPanel>
                     </Grid>
 

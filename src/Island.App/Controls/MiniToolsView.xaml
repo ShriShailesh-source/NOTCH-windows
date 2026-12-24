@@ -21,7 +21,8 @@
             <Setter Property="Focusable" Value="False"/>
         </Style>
         <Style x:Key="CalcEqBtn" TargetType="Button" BasedOn="{StaticResource PrimaryGlassButtonStyle}">
-            <Setter Property="Height" Value="30"/>
+            <Setter Property="VerticalAlignment" Value="Stretch"/>
+            <Setter Property="Height" Value="Auto"/>
             <Setter Property="Padding" Value="4,2"/>
             <Setter Property="Margin" Value="2"/>
             <Setter Property="FontSize" Value="13"/>
@@ -30,7 +31,7 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid Margin="18,14,18,14">
+    <Grid x:Name="RootGrid" Margin="18,14,18,14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -49,7 +50,6 @@
                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M15,18L9,12L15,6V18Z" />
                 </Button>
                 <TextBlock Text="Mini Tools" Style="{StaticResource Type.DisplayTitle}" FontSize="15" VerticalAlignment="Center"/>
-                <TextBlock Text="Calc · Units · FX · QR · Color" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}" Margin="8,1,0,0" VerticalAlignment="Center"/>
             </StackPanel>
             <Button Grid.Column="1" Style="{StaticResource IslandIconButtonStyle}" Width="32" Height="32" Click="OnCollapseClicked" ToolTip="Collapse" Focusable="False">
                 <Path Width="10" Height="10" Stretch="Uniform"
@@ -78,7 +78,6 @@
             <StackPanel Grid.Row="0" Margin="0,0,0,6">
                 <Grid Margin="0,0,0,3">
                     <TextBlock Text="Expression (type or tap keys — Enter to evaluate)" FontSize="10" Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center"/>
-                    <TextBlock Text="EDITABLE" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource Brush.AccentPrimary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                 </Grid>
                 <TextBox x:Name="CalcInputBox"
                          Style="{StaticResource AuroraTextBoxStyle}"
@@ -112,6 +111,7 @@
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="*"/>
+                    <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -121,35 +121,38 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
-                <Button Grid.Row="0" Grid.Column="0" Content="(" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="("/>
-                <Button Grid.Row="0" Grid.Column="1" Content=")" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag=")"/>
-                <Button Grid.Row="0" Grid.Column="2" Content="√" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="sqrt(" ToolTip="Square root sqrt(...)"/>
-                <Button Grid.Row="0" Grid.Column="3" Content="xʸ" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="^" ToolTip="Power (^)"/>
-                <Button Grid.Row="0" Grid.Column="4" Content="%" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="%"/>
+                                <Button Grid.Row="0" Grid.Column="0" Content="sin" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="sin(" ToolTip="Sine (radians). sind() takes degrees"/>
+                <Button Grid.Row="0" Grid.Column="1" Content="cos" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="cos(" ToolTip="Cosine (radians)"/>
+                <Button Grid.Row="0" Grid.Column="2" Content="tan" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="tan(" ToolTip="Tangent (radians)"/>
+                <Button Grid.Row="0" Grid.Column="3" Content="π" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="pi" ToolTip="Pi (3.14159...)"/>
+                <Button Grid.Row="0" Grid.Column="4" Content="C" Style="{StaticResource CalcOpBtn}" Click="OnCalcClearClicked" ToolTip="Clear expression (Esc)"/>
 
-                <Button Grid.Row="1" Grid.Column="0" Content="7" Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="7"/>
-                <Button Grid.Row="1" Grid.Column="1" Content="8" Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="8"/>
-                <Button Grid.Row="1" Grid.Column="2" Content="9" Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="9"/>
-                <Button Grid.Row="1" Grid.Column="3" Content="÷" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="/"/>
+                <Button Grid.Row="1" Grid.Column="0" Content="(" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="("/>
+                <Button Grid.Row="1" Grid.Column="1" Content=")" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag=")"/>
+                <Button Grid.Row="1" Grid.Column="2" Content="√" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="sqrt(" ToolTip="Square root sqrt(...)"/>
+                <Button Grid.Row="1" Grid.Column="3" Content="xʸ" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="^" ToolTip="Power (^)"/>
                 <Button Grid.Row="1" Grid.Column="4" Content="⌫" Style="{StaticResource CalcOpBtn}" Click="OnCalcBackspaceClicked" ToolTip="Backspace"/>
 
-                <Button Grid.Row="2" Grid.Column="0" Content="4" Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="4"/>
-                <Button Grid.Row="2" Grid.Column="1" Content="5" Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="5"/>
-                <Button Grid.Row="2" Grid.Column="2" Content="6" Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="6"/>
-                <Button Grid.Row="2" Grid.Column="3" Content="×" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="*"/>
-                <Button Grid.Row="2" Grid.Column="4" Content="C" Style="{StaticResource CalcOpBtn}" Click="OnCalcClearClicked" ToolTip="Clear expression (Esc)"/>
+                <Button Grid.Row="2" Grid.Column="0" Content="7" Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="7"/>
+                <Button Grid.Row="2" Grid.Column="1" Content="8" Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="8"/>
+                <Button Grid.Row="2" Grid.Column="2" Content="9" Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="9"/>
+                <Button Grid.Row="2" Grid.Column="3" Content="÷" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="/"/>
+                <Button Grid.Row="2" Grid.Column="4" Content="%" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="%"/>
 
-                <Button Grid.Row="3" Grid.Column="0" Content="1" Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="1"/>
-                <Button Grid.Row="3" Grid.Column="1" Content="2" Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="2"/>
-                <Button Grid.Row="3" Grid.Column="2" Content="3" Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="3"/>
-                <Button Grid.Row="3" Grid.Column="3" Content="−" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="-"/>
-                <Button Grid.Row="3" Grid.Column="4" Content="π" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="pi" ToolTip="Pi (3.14159...)"/>
+                <Button Grid.Row="3" Grid.Column="0" Content="4" Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="4"/>
+                <Button Grid.Row="3" Grid.Column="1" Content="5" Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="5"/>
+                <Button Grid.Row="3" Grid.Column="2" Content="6" Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="6"/>
+                <Button Grid.Row="3" Grid.Column="3" Content="×" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="*"/>
+                <Button Grid.Row="3" Grid.Column="4" Grid.RowSpan="3" Content="=" Style="{StaticResource CalcEqBtn}" Click="OnCalcEqualsClicked" ToolTip="Evaluate expression"/>
 
-                <Button Grid.Row="4" Grid.Column="0" Content="0" Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="0"/>
-                <Button Grid.Row="4" Grid.Column="1" Content="." Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="."/>
-                <Button Grid.Row="4" Grid.Column="2" Content="sin" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="sin(" ToolTip="sin(radians) or sind(degrees)"/>
-                <Button Grid.Row="4" Grid.Column="3" Content="+" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="+"/>
-                <Button Grid.Row="4" Grid.Column="4" Content="=" Style="{StaticResource CalcEqBtn}" Click="OnCalcEqualsClicked" ToolTip="Evaluate expression"/>
+                <Button Grid.Row="4" Grid.Column="0" Content="1" Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="1"/>
+                <Button Grid.Row="4" Grid.Column="1" Content="2" Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="2"/>
+                <Button Grid.Row="4" Grid.Column="2" Content="3" Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="3"/>
+                <Button Grid.Row="4" Grid.Column="3" Content="−" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="-"/>
+
+                <Button Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2" Content="0" Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="0"/>
+                <Button Grid.Row="5" Grid.Column="2" Content="." Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="."/>
+                <Button Grid.Row="5" Grid.Column="3" Content="+" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="+"/>
             </Grid>
         </Grid>
 
@@ -177,7 +180,6 @@
                 <StackPanel Grid.Column="1">
                     <Grid Margin="0,0,0,3">
                         <TextBlock Text="Input Value" FontSize="10" Foreground="{DynamicResource Brush.TextMuted}"/>
-                        <TextBlock Text="EDITABLE" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource Brush.AccentPrimary}" HorizontalAlignment="Right"/>
                     </Grid>
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -256,7 +258,6 @@
             <StackPanel Grid.Row="0" Margin="0,0,0,8">
                 <Grid Margin="0,0,0,3">
                     <TextBlock Text="Amount" FontSize="10" Foreground="{DynamicResource Brush.TextMuted}"/>
-                    <TextBlock Text="EDITABLE" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource Brush.AccentPrimary}" HorizontalAlignment="Right"/>
                 </Grid>
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -347,7 +348,6 @@
             <StackPanel Margin="0,0,12,0">
                 <Grid Margin="0,0,0,4">
                     <TextBlock Text="Text or URL (UTF-8 max 106 bytes)" FontSize="10" Foreground="{DynamicResource Brush.TextMuted}"/>
-                    <TextBlock Text="EDITABLE" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource Brush.AccentPrimary}" HorizontalAlignment="Right"/>
                 </Grid>
                 <TextBox x:Name="QrInputBox"
                          Style="{StaticResource AuroraTextBoxStyle}"
@@ -382,7 +382,7 @@
                 </StackPanel>
             </StackPanel>
             <Button Grid.Row="1" Content="Pick Screen Color (under cursor / 2s)" Style="{StaticResource PrimaryGlassButtonStyle}" Height="32" Click="OnPickScreenColorClicked" Margin="0,0,0,8" Focusable="False"/>
-            <Button Grid.Row="2" Content="Copy HEX Value" Style="{StaticResource SecondaryGlassButtonStyle}" Height="28" Click="OnCopyHexClicked" Focusable="False"/>
+            <Button Grid.Row="2" Content="Copy HEX Value" Style="{StaticResource SecondaryGlassButtonStyle}" Height="28" Padding="12,0" Click="OnCopyHexClicked" Focusable="False"/>
         </Grid>
     </Grid>
 </UserControl>

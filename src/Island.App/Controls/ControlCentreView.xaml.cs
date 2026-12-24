@@ -66,6 +66,8 @@ public partial class ControlCentreView : UserControl
                     : snap.MicrophoneInputLevel.HasValue ? $"Microphone · On · Level {snap.MicrophoneInputLevel.Value:P0}" : "Microphone · On")
                 : "No Microphone Detected";
             AudioStatusBanner.Text = snap.StatusNote;
+            // Only worth showing when something is wrong
+            AudioStatusBanner.Visibility = snap.StatusNote == "Windows Core Audio Active" ? Visibility.Collapsed : Visibility.Visible;
 
             OutputDeviceCombo.Items.Clear();
             AudioEndpointInfo? selected = null;
@@ -113,7 +115,7 @@ public partial class ControlCentreView : UserControl
                 Margin = new Thickness(0, 0, 0, 5)
             };
             var g = new Grid();
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 

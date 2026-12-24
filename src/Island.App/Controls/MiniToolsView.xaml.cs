@@ -157,6 +157,32 @@ public partial class MiniToolsView : UserControl
         };
     }
 
+    private const double FullHeight = 436;
+    private const double ShortestHeight = 300;
+
+    /// <summary>How tall the current tab needs the island to be.</summary>
+    public double PreferredHeight { get; private set; } = FullHeight;
+
+    public event EventHandler? PreferredHeightChanged;
+
+    // Measured after layout, so short tabs such as the unit converter don't leave a blank half
+    private void QueueHeightFit() => Dispatcher.BeginInvoke(new Action(FitHeight), System.Windows.Threading.DispatcherPriority.Loaded);
+
+    private void FitHeight()
+    {
+        if (!IsVisible) return;
+        RootGrid.Measure(new Size(472, double.PositiveInfinity));
+        double needed = RootGrid.DesiredSize.Height;
+        RootGrid.InvalidateMeasure();
+        if (needed < 100) return;
+
+        double height = _activeTab == "Calc" ? FullHeight : Math.Clamp(Math.Ceiling(needed + 10), ShortestHeight, FullHeight);
+        if (Math.Abs(height - PreferredHeight) < 1.0) return;
+        PreferredHeight = height;
+        Height = height;
+        PreferredHeightChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public void SelectTab(string tab) => SelectTab(NormalizeTabKey(tab), persist: true);
 
     private void SelectTab(string tab, bool persist)
@@ -173,6 +199,7 @@ public partial class MiniToolsView : UserControl
         HighlightTab(TabCurrencyBtn, _activeTab == "Currency");
         HighlightTab(TabQrBtn, _activeTab == "Qr");
         HighlightTab(TabColorBtn, _activeTab == "Color");
+        QueueHeightFit();
 
         if (_activeTab == "Currency" && !_currencyRefreshStarted && _engine is not null)
         {
@@ -201,6 +228,7 @@ public partial class MiniToolsView : UserControl
         UpdateCurrency(persist: false);
         RenderQr(persist: false);
         ApplyHexDisplay(_lastHex);
+        QueueHeightFit();
 
         if (_activeTab == "Currency" && !_currencyRefreshStarted && _engine is not null)
         {
@@ -498,7 +526,7 @@ public partial class MiniToolsView : UserControl
                 ? $"1 {from} = {conv.EffectiveRate.Value.ToString("0.######", CultureInfo.InvariantCulture)} {to}"
                 : $"1 {from} → {to}";
             CurrStatusText.Text = conv.IsManualRate
-                ? $"{conv.StatusBanner} (uncheck Manual rate or click Refresh Live to resume API rates)"
+                ? "Using your own rate. Untick Manual rate to go back to live rates."
                 : conv.StatusBanner;
             CurrStatusText.Foreground = conv.IsManualRate
                 ? (Brush)Application.Current.Resources["Brush.StatusWarning"]

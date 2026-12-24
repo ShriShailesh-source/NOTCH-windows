@@ -2,6 +2,21 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Width="492" Height="428">
+    <UserControl.Resources>
+        <!-- Grey hint shown while the box named in Tag is empty -->
+        <Style x:Key="InputHint" TargetType="TextBlock" BasedOn="{StaticResource Type.Caption}">
+            <Setter Property="IsHitTestVisible" Value="False" />
+            <Setter Property="Margin" Value="12,0,0,0" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tag.Text, RelativeSource={RelativeSource Self}}" Value="">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
     <Grid Margin="20,16,20,14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -60,10 +75,23 @@
                                 <ColumnDefinition Width="4" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBox x:Name="WeatherCityBox" Grid.Column="0"
+                            <TextBox x:Name="WeatherCityBox" Style="{StaticResource AuroraTextBoxStyle}" Grid.Column="0"
                                      Background="{DynamicResource Brush.ControlFill}" Foreground="{DynamicResource Brush.TextPrimary}"
                                      BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="1"
                                      Padding="8,4" FontSize="12" ToolTip="City name (e.g. Bengaluru, London, Seattle)" />
+                            <TextBlock Grid.Column="0" Text="Type a city, e.g. Chennai" IsHitTestVisible="False"
+                                       Margin="12,0,0,0" VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Type.Caption}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text, ElementName=WeatherCityBox}" Value="">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                             <Button Grid.Column="2" Style="{StaticResource PillTabButtonStyle}" Padding="10,4" Content="Update" Click="OnUpdateWeatherClicked" />
                             <Button x:Name="WeatherUnitBtn" Grid.Column="4" Style="{StaticResource PillTabButtonStyle}" Padding="8,4" Content="°C" Click="OnToggleWeatherUnitClicked" />
                         </Grid>
@@ -100,10 +128,11 @@
                     <ColumnDefinition Width="4" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBox x:Name="TaskInputBox" Grid.Column="0"
+                <TextBox x:Name="TaskInputBox" Style="{StaticResource AuroraTextBoxStyle}" Grid.Column="0"
                          Background="{DynamicResource Brush.ControlFill}" Foreground="{DynamicResource Brush.TextPrimary}"
                          BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="1" Padding="9,5" FontSize="12"
                          KeyDown="OnTaskInputKeyDown" />
+                <TextBlock Grid.Column="0" Tag="{Binding ElementName=TaskInputBox}" Text="Add a task and press Enter" Style="{StaticResource InputHint}" />
                 <Button x:Name="TaskPriorityBtn" Grid.Column="2" Style="{StaticResource PillTabButtonStyle}" Padding="9,5" Content="Normal" Click="OnCycleTaskPriorityClicked" />
                 <Button Grid.Column="4" Style="{StaticResource SecondaryGlassButtonStyle}" Padding="11,5" Content="+ Add" Click="OnAddTaskClicked" />
             </Grid>
@@ -121,16 +150,20 @@
             </Grid.RowDefinitions>
             <Border Grid.Row="0" Style="{StaticResource AuroraSurfaceCardStyle}" Padding="10,8">
                 <StackPanel>
-                    <TextBox x:Name="NoteBodyBox"
+                    <Grid>
+                        <TextBox x:Name="NoteBodyBox" Style="{StaticResource AuroraTextBoxStyle}"
                              Background="{DynamicResource Brush.ControlFill}" Foreground="{DynamicResource Brush.TextPrimary}"
                              BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="1"
                              Padding="8,5" FontSize="12" AcceptsReturn="True" Height="52" TextWrapping="Wrap"
-                             ToolTip="Quick capture note (first line becomes title)" />
+                             ToolTip="Quick capture note (first line becomes title)" VerticalContentAlignment="Top" />
+                        <TextBlock VerticalAlignment="Top" Margin="12,7,0,0" Tag="{Binding ElementName=NoteBodyBox}" Text="Write a note. The first line is the title." Style="{StaticResource InputHint}" />
+                    </Grid>
                     <Grid Margin="0,6,0,0">
-                        <TextBox x:Name="NoteSearchBox" Width="210" HorizontalAlignment="Left"
+                        <TextBox x:Name="NoteSearchBox" Style="{StaticResource AuroraTextBoxStyle}" Width="210" HorizontalAlignment="Left"
                                  Background="{DynamicResource Brush.ControlFill}" Foreground="{DynamicResource Brush.TextPrimary}"
                                  BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="1" Padding="7,3" FontSize="11.5"
                                  TextChanged="OnNoteSearchChanged" ToolTip="Filter notes" />
+                        <TextBlock Tag="{Binding ElementName=NoteSearchBox}" Text="Search notes" Style="{StaticResource InputHint}" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button Style="{StaticResource PillTabButtonStyle}" Padding="9,4" Margin="0,0,4,0" Content="New" Click="OnNewNoteClicked" />
                             <Button Style="{StaticResource SecondaryGlassButtonStyle}" Padding="10,4" Content="Save &amp; Pin" Click="OnSaveNoteClicked" />
@@ -171,9 +204,10 @@
                         <ColumnDefinition Width="4" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBox x:Name="ReminderInputBox" Grid.Column="0"
+                    <TextBox x:Name="ReminderInputBox" Style="{StaticResource AuroraTextBoxStyle}" Grid.Column="0"
                              Background="{DynamicResource Brush.ControlFill}" Foreground="{DynamicResource Brush.TextPrimary}"
                              BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="1" Padding="8,5" FontSize="12" />
+                    <TextBlock Grid.Column="0" Tag="{Binding ElementName=ReminderInputBox}" Text="Remind me to..." Style="{StaticResource InputHint}" />
                     <Button Grid.Column="2" Style="{StaticResource PillTabButtonStyle}" Padding="9,5" Content="+15m" Click="OnAddReminder15Clicked" />
                     <Button Grid.Column="4" Style="{StaticResource PillTabButtonStyle}" Padding="9,5" Content="+1h" Click="OnAddReminder60Clicked" />
                 </Grid>

@@ -123,9 +123,10 @@ public partial class DailyCompanionView : UserControl
         }
         else
         {
-            WeatherPrimaryText.Text = wx.Status == WeatherStatus.Disabled ? "Disabled" : "--";
-            WeatherDetailText.Text = wx.StatusDetail;
-            WeatherMetaRightText.Text = wx.Status.ToString();
+            bool noCity = wx.Status == WeatherStatus.Unconfigured;
+            WeatherPrimaryText.Text = wx.Status == WeatherStatus.Disabled ? "Weather is off" : noCity ? "No city set" : "--";
+            WeatherDetailText.Text = noCity ? "Type a city above and press Update to see the weather." : wx.StatusDetail;
+            WeatherMetaRightText.Text = noCity || wx.Status == WeatherStatus.Disabled ? string.Empty : wx.Status.ToString();
         }
 
         WeatherForecastStrip.Children.Clear();

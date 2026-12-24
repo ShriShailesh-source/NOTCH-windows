@@ -34,16 +34,13 @@ public partial class FileDropView : UserControl
             button.IsEnabled = items.Count > 0;
             button.Opacity = items.Count > 0 ? 1.0 : 0.4;
         }
-        if (items.Count == 0)
+        // An empty shelf is one big drop target; the list and actions appear with the first file
+        bool empty = items.Count == 0;
+        Grid.SetRowSpan(DropTargetBorder, empty ? 4 : 1);
+        FilesScroll.Visibility = ActionsRow.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+        if (empty)
         {
             _selectedPath = null;
-            DroppedFilesPanel.Children.Add(new TextBlock
-            {
-                Text = "Drop any file into the shelf above to act on it quickly.",
-                Style = (Style)Application.Current.Resources["Type.Caption"],
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 14, 0, 0)
-            });
             return;
         }
 

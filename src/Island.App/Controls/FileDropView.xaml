@@ -31,18 +31,18 @@
                 Style="{StaticResource AuroraSurfaceCardStyle}"
                 BorderBrush="{DynamicResource Brush.AccentSecondary}" BorderThickness="1"
                 Padding="14,12">
-            <StackPanel HorizontalAlignment="Center">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                 <TextBlock Text="Drop files or folders here" Style="{StaticResource Type.Headline}" FontSize="13.5" HorizontalAlignment="Center" />
                 <TextBlock Text="Quick Copy, Move (with confirmation), Show in Explorer, or Create ZIP"
                            Style="{StaticResource Type.Caption}" FontSize="11" HorizontalAlignment="Center" Margin="0,2,0,0" />
             </StackPanel>
         </Border>
 
-        <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer x:Name="FilesScroll" Grid.Row="4" VerticalScrollBarVisibility="Auto">
             <StackPanel x:Name="DroppedFilesPanel" />
         </ScrollViewer>
 
-        <StackPanel Grid.Row="5" Margin="0,6,0,0">
+        <StackPanel x:Name="ActionsRow" Grid.Row="5" Margin="0,6,0,0">
             <TextBlock x:Name="FileDropStatusText" Text="" Style="{StaticResource Type.Caption}" Foreground="{DynamicResource Brush.AccentSecondary}" TextTrimming="CharacterEllipsis" Margin="0,0,0,4" />
             <StackPanel Orientation="Horizontal">
                 <Button Style="{StaticResource PillTabButtonStyle}" Padding="10,4" Margin="0,0,6,0" Content="Copy to Downloads" Click="OnCopyDownloadsClicked" x:Name="CopyBtn" IsEnabled="False" Opacity="0.4" />

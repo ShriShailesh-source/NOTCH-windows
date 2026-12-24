@@ -31,7 +31,7 @@
                 <MenuItem Header="Agent Intelligence" Click="OnSwitchToAgentActivityClicked" />
                 <MenuItem Header="Now Playing" Click="OnSwitchToMediaClicked" />
                 <MenuItem Header="Calendar" Click="OnSwitchToCalendarClicked" />
-                <MenuItem Header="System Intelligence" Click="OnSwitchToSystemClicked" />
+                <MenuItem Header="System" Click="OnSwitchToSystemClicked" />
                 <MenuItem Header="Focus Timer" Click="OnSwitchToLiveActivityClicked" />
                 <Separator Background="{DynamicResource Brush.GlassBorder}" />
                 <MenuItem Header="New Calendar Event" Click="OnNewCalendarEventClicked" />
@@ -332,12 +332,11 @@
                             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
                                 <Ellipse Width="6" Height="6" Fill="{DynamicResource Brush.AccentPrimary}" Margin="0,0,8,0" />
                                 <TextBlock Text="ISLAND" Style="{StaticResource Type.Headline}" FontSize="13" />
-                                <TextBlock x:Name="HubDateText" Text=" · Thu, Dec 17" Style="{StaticResource Type.Caption}" VerticalAlignment="Center" />
                                 <Border x:Name="HubContextBadge"
                                         Visibility="Collapsed"
                                         Background="{DynamicResource Brush.ControlFill}"
-                                        CornerRadius="8"
-                                        Padding="7,2"
+                                        CornerRadius="10"
+                                        Padding="10,3"
                                         Margin="8,0,0,0"
                                         VerticalAlignment="Center">
                                     <TextBlock x:Name="HubContextText" Text="Coding" Style="{StaticResource Type.MicroSection}" FontSize="10" Foreground="{DynamicResource Brush.AccentPrimary}" />
@@ -493,7 +492,7 @@
                                     <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,8,0"
                                           Fill="{DynamicResource Brush.AccentPrimary}"
                                           Data="M12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12.5,7H11V13L16.2,16.2L17,14.9L12.5,12.2V7Z" />
-                                    <TextBlock x:Name="HubLiveActivityText" Text="Focus Live Activity" Style="{StaticResource Type.Body}" FontSize="12.5" />
+                                    <TextBlock x:Name="HubLiveActivityText" Text="Focus timer" Style="{StaticResource Type.Body}" FontSize="12.5" />
                                 </StackPanel>
 
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -510,7 +509,7 @@
                                 <StackPanel HorizontalAlignment="Center">
                                     <Path Width="17" Height="17" Stretch="Uniform" Margin="0,0,0,5" HorizontalAlignment="Center"
                                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                          Data="M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2Z" />
+                                          Data="M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M3.36,17L5.12,13.23C5.26,14 5.53,14.78 5.95,15.5C6.37,16.24 6.91,16.86 7.5,17.37L3.36,17M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M20.64,17L16.5,17.36C17.09,16.85 17.62,16.22 18.04,15.5C18.46,14.77 18.73,14 18.87,13.21L20.64,17M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z" />
                                     <TextBlock Text="Companion" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
                                 </StackPanel>
                             </Button>
@@ -537,7 +536,7 @@
                                 <StackPanel HorizontalAlignment="Center">
                                     <Path Width="17" Height="17" Stretch="Uniform" Margin="0,0,0,5" HorizontalAlignment="Center"
                                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                          Data="M7,2H17A2,2 0 0,1 19,4V20A2,2 0 0,1 17,22H7A2,2 0 0,1 5,20V4A2,2 0 0,1 7,2M7,4V8H17V4H7Z" />
+                                          Data="M7,2H17A2,2 0 0,1 19,4V20A2,2 0 0,1 17,22H7A2,2 0 0,1 5,20V4A2,2 0 0,1 7,2M7,4V8H17V4H7M7,10V12H9V10H7M11,10V12H13V10H11M15,10V12H17V10H15M7,14V16H9V14H7M11,14V16H13V14H11M15,14V16H17V14H15M7,18V20H9V18H7M11,18V20H13V18H11M15,18V20H17V18H15Z" />
                                     <TextBlock Text="Mini Tools" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
                                 </StackPanel>
                             </Button>
@@ -569,7 +568,7 @@
                                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                           Data="M15,18L9,12L15,6V18Z" />
                                 </Button>
-                                <Border Background="{DynamicResource Brush.ControlFill}" CornerRadius="9" Padding="9,3" VerticalAlignment="Center">
+                                <Border x:Name="MediaSourceChip" Background="{DynamicResource Brush.ControlFill}" CornerRadius="9" Padding="9,3" VerticalAlignment="Center">
                                     <TextBlock x:Name="MediaSourceBadge"
                                                Text="Now Playing"
                                                Style="{StaticResource Type.MicroSection}"
@@ -636,7 +635,7 @@
                         </Grid>
 
                         <!-- Interactive Seekable Progress Row -->
-                        <Grid Grid.Row="4">
+                        <Grid x:Name="MediaTimelineRow" Grid.Row="4">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -657,7 +656,7 @@
                                        Style="{StaticResource Type.MicroSection}" VerticalAlignment="Center" />
                         </Grid>
 
-                        <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Center">
+                        <StackPanel x:Name="MediaTransportRow" Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Center">
                                 <Button x:Name="MediaPrevBtn" Style="{StaticResource IslandIconButtonStyle}"
                                         Width="44" Height="44" Margin="0,0,18,0"
                                         Click="OnMediaPrevClicked" ToolTip="Previous">
@@ -802,7 +801,7 @@
                                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                           Data="M15,18L9,12L15,6V18Z" />
                                 </Button>
-                                <TextBlock Text="System Intelligence" Style="{StaticResource Type.DisplayTitle}" VerticalAlignment="Center" />
+                                <TextBlock Text="System" Style="{StaticResource Type.DisplayTitle}" VerticalAlignment="Center" />
                             </StackPanel>
 
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -968,7 +967,7 @@
                                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                           Data="M15,18L9,12L15,6V18Z" />
                                 </Button>
-                                <TextBlock Text="Focus Live Activity" Style="{StaticResource Type.DisplayTitle}" VerticalAlignment="Center" />
+                                <TextBlock Text="Focus timer" Style="{StaticResource Type.DisplayTitle}" VerticalAlignment="Center" />
                             </StackPanel>
 
                             <TextBlock x:Name="LiveActivityStatusLabel" Text="FOCUS SESSION" Style="{StaticResource Type.MicroSection}"
@@ -1258,7 +1257,7 @@
                             </Grid.RowDefinitions>
 
                             <!-- Agent Filter + Clear -->
-                            <Grid Grid.Row="0" Margin="0,0,0,5">
+                            <Grid x:Name="HistoryAgentFilterRow" Grid.Row="0" Margin="0,0,0,5">
                                 <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Margin="0,0,64,0">
                                     <StackPanel Orientation="Horizontal">
                                         <Button x:Name="HistFilterAllBtn" Style="{StaticResource PillTabButtonStyle}" Padding="9,3.5" Margin="0,0,4,0" Content="All" Click="OnHistFilterAllClicked" />
@@ -1272,7 +1271,7 @@
                             </Grid>
 
                             <!-- Activity Type & Time Period Filters (WrapPanel avoids edge clipping) -->
-                            <WrapPanel Grid.Row="1" Margin="0,0,0,3">
+                            <WrapPanel x:Name="HistoryTypeFilterRow" Grid.Row="1" Margin="0,0,0,3">
                                 <Button x:Name="HistCatAllBtn" Style="{StaticResource PillTabButtonStyle}" Padding="8,3" Margin="0,0,4,4" Content="Everything" Click="OnHistCatAllClicked" />
                                 <Button x:Name="HistCatAgentBtn" Style="{StaticResource PillTabButtonStyle}" Padding="8,3" Margin="0,0,4,4" Content="Agent Tasks" Click="OnHistCatAgentClicked" />
                                 <Button x:Name="HistCatBuildBtn" Style="{StaticResource PillTabButtonStyle}" Padding="8,3" Margin="0,0,4,4" Content="Builds &amp; Tests" Click="OnHistCatBuildClicked" />
@@ -1284,7 +1283,7 @@
                             </WrapPanel>
 
                             <!-- Dynamic Project Filter Chips -->
-                            <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+                            <ScrollViewer x:Name="HistoryProjectRow" Grid.Row="2" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
                                 <StackPanel x:Name="HistoryProjectChipsPanel" Orientation="Horizontal" />
                             </ScrollViewer>
 

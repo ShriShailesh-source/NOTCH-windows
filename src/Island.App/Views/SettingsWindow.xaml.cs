@@ -560,6 +560,7 @@ public partial class SettingsWindow : Window
 
             if (diag is not null)
             {
+                int technicalStart = stack.Children.Count;
                 stack.Children.Add(new TextBlock
                 {
                     Text = $"Process: {diag.ProcessSummary}",
@@ -611,12 +612,36 @@ public partial class SettingsWindow : Window
                         }
                     });
                 }
-                stack.Children.Add(stageWrap);
+                // The step-by-step checks are only useful when something is wrong, so they sit behind a toggle
+                var technical = new StackPanel { Visibility = Visibility.Collapsed };
+                while (stack.Children.Count > technicalStart)
+                {
+                    var child = stack.Children[technicalStart];
+                    stack.Children.RemoveAt(technicalStart);
+                    technical.Children.Add(child);
+                }
+                technical.Children.Add(stageWrap);
+                var detailsToggle = new Button
+                {
+                    Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                    Padding = new Thickness(9, 2, 9, 2),
+                    Margin = new Thickness(0, 6, 0, 4),
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    Content = "Show details"
+                };
+                detailsToggle.Click += (_, _) =>
+                {
+                    bool show = technical.Visibility != Visibility.Visible;
+                    technical.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+                    detailsToggle.Content = show ? "Hide details" : "Show details";
+                };
+                stack.Children.Add(detailsToggle);
+                stack.Children.Add(technical);
 
                 string failureLine = _lastTestMessages.TryGetValue(status.Agent, out var customTest)
                     ? customTest
                     : (!string.IsNullOrWhiteSpace(diag.FailureReason)
-                        ? $"{diag.FailureStage} — {diag.FailureReason}"
+                        ? diag.FailureReason
                         : status.SetupRequirement);
 
                 stack.Children.Add(new TextBlock

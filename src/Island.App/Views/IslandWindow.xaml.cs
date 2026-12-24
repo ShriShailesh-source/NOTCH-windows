@@ -205,6 +205,28 @@ public partial class IslandWindow : Window
         if (!IsLoaded)
             OnStateChanged(IslandState.AgentActivity);
     }
+    // Screens the offscreen picture mode cannot reach by clicking
+    internal void QaShowAgentDetailForTest()
+    {
+        _selectedAgentSessionKey = _agentRouter.GetSessionsSnapshot().FirstOrDefault(s => s.IsActivelyWorking)?.SessionKey;
+        _showAgentDetailView = _selectedAgentSessionKey is not null;
+        RenderAgentActivityView();
+    }
+
+    internal void QaCloseAgentDetailForTest()
+    {
+        _showAgentDetailView = false;
+        RenderAgentActivityView();
+    }
+
+    internal void QaShowDateCardForTest()
+    {
+        StartPeek(MotionProfile.StateMorph);
+        _peekTimer?.Stop();
+    }
+
+    internal void QaHideDateCardForTest() => CancelPeek();
+
     internal void QaCollapseToCompactForTest()
     {
         _stateMachine.TransitionTo(IslandState.Compact);
@@ -351,6 +373,11 @@ public partial class IslandWindow : Window
         ControlCentrePanel.CollapseRequested += (_, _) => _stateMachine.TransitionTo(IslandState.Compact);
 
         MiniToolsPanel.Initialize(_intelligence);
+        MiniToolsPanel.PreferredHeightChanged += (_, _) =>
+        {
+            if (_stateMachine.CurrentState == IslandState.MiniTools)
+                AnimateToState(IslandState.MiniTools);
+        };
         MiniToolsPanel.BackRequested += (_, _) => _stateMachine.TransitionTo(IslandState.ExpandedHub);
         MiniToolsPanel.CollapseRequested += (_, _) => _stateMachine.TransitionTo(IslandState.Compact);
 
@@ -1234,8 +1261,15 @@ public partial class IslandWindow : Window
             || _intelligence.Downloads.GetActiveDownloads().Any()
             || _compactShowsDownload; // a just-finished download still needs the wide pill
         var geometry = IslandStateMachine.GetTargetGeometry(state, _settings, hasMedia, _latestLiveActivity.IsActive, hasAgent);
-        return state == IslandState.AgentActivity
-            ? geometry with { Height = Math.Min(geometry.Height, _agentPanelHeight) }
+        double? fitted = state switch
+        {
+            IslandState.AgentActivity => _agentPanelHeight,
+            IslandState.Media when !_latestMedia.HasActiveSession => MediaIdleHeight,
+            IslandState.MiniTools => MiniToolsPanel.PreferredHeight,
+            _ => null
+        };
+        return fitted is double h
+            ? geometry with { Height = Math.Min(geometry.Height, h) }
             : geometry;
     }
 
@@ -2733,9 +2767,8 @@ public partial class IslandWindow : Window
     {
         if (!_latestMedia.HasActiveSession)
         {
-            MediaSourceBadge.Text = "No Active Session";
-            MediaTitleText.Text = "Nothing Playing";
-            MediaArtistText.Text = "Play audio in Spotify, Chrome, or Edge";
+            MediaTitleText.Text = "Nothing playing";
+            MediaArtistText.Text = "Start something in Spotify, Chrome or Edge";
             MediaAlbumText.Text = string.Empty;
             MediaHeaderEqualizer.IsPlaying = false;
             MediaArtImage.Source = null;
@@ -2745,10 +2778,12 @@ public partial class IslandWindow : Window
             MediaProgressFill.Width = 0;
             SetPlayPauseIcon(isPlaying: false);
             SetMediaButtonsEnabled(false);
+            ApplyMediaLayout(hasSession: false);
             return;
         }
 
         SetMediaButtonsEnabled(true);
+        ApplyMediaLayout(hasSession: true);
         MediaSourceBadge.Text = _latestMedia.DisplaySourceName;
         MediaTitleText.Text = _latestMedia.Title;
         MediaArtistText.Text = _latestMedia.Artist;
@@ -2770,6 +2805,27 @@ public partial class IslandWindow : Window
         }
 
         RenderMediaTimelineProgress();
+    }
+
+    private const double MediaIdleHeight = 172;
+
+    // With nothing playing there is nothing to seek or control, so the panel is just the message
+    private void ApplyMediaLayout(bool hasSession)
+    {
+        var visibility = hasSession ? Visibility.Visible : Visibility.Collapsed;
+        MediaSourceChip.Visibility = visibility;
+        MediaHeaderEqualizer.Visibility = visibility;
+        MediaTimelineRow.Visibility = visibility;
+        MediaTransportRow.Visibility = visibility;
+
+        double height = hasSession
+            ? IslandStateMachine.GetTargetGeometry(IslandState.Media, _settings, true).Height
+            : MediaIdleHeight;
+        if (Math.Abs(MediaPanel.Height - height) < 1.0)
+            return;
+        MediaPanel.Height = height;
+        if (_stateMachine.CurrentState == IslandState.Media)
+            AnimateToState(IslandState.Media);
     }
 
     private void RenderMediaTimelineProgress()
@@ -2905,7 +2961,14 @@ public partial class IslandWindow : Window
         var accentFg = (Brush)Application.Current.Resources["Brush.AccentForeground"];
         var accentSecondary = (Brush)Application.Current.Resources["Brush.AccentSecondary"];
 
-        foreach (var day in snap.Days)
+        // Drop a last row that belongs entirely to next month
+        int lastInMonth = 0;
+        for (int i = 0; i < snap.Days.Count; i++)
+            if (snap.Days[i].IsCurrentMonth) lastInMonth = i;
+        int cellCount = Math.Min(snap.Days.Count, (lastInMonth / 7 + 1) * 7);
+        CalendarDaysGrid.Rows = cellCount / 7;
+
+        foreach (var day in snap.Days.Take(cellCount))
         {
             var cellButton = new Button
             {
@@ -3239,7 +3302,7 @@ public partial class IslandWindow : Window
 
         SysThermalText.Text = snap.IsTemperatureAvailable
             ? $"CPU {snap.CpuTemperatureCelsius:0.0}°C"
-            : (snap.IsGpuTemperatureAvailable ? $"GPU {snap.GpuTemperatureCelsius:0}°C" : string.Empty);
+            : string.Empty; // GPU temperature is already in the row below
 
         var healthObs = _intelligence.EvaluateHardwareHealth(snap);
         if (healthObs.Count > 0)
@@ -3315,8 +3378,7 @@ public partial class IslandWindow : Window
     private void UpdateExpandedHubSummaries()
     {
         var now = DateTime.Now;
-        HubDateText.Text = $" · {now:ddd, MMM d}";
-        HubCalendarSubtext.Text = DescribeNextEvent(now) ?? now.ToString("dddd, MMM d");
+        HubCalendarSubtext.Text = DescribeNextEvent(now) ?? now.ToString("dddd, MMMM");
         HubDayText.Text = now.Day.ToString();
 
         // 44px ring with a 4px stroke: the circle is about 31.4 stroke widths round.
@@ -3351,7 +3413,7 @@ public partial class IslandWindow : Window
 
         HubLiveActivityText.Text = _latestLiveActivity.IsActive
             ? $"Focus · {_latestLiveActivity.FormattedRemaining}"
-            : "Focus Live Activity";
+            : "Focus timer";
 
         var counts = _agentRouter.GetOverviewCounts();
         int runningApps = counts.AppsOpenCount;
@@ -3362,13 +3424,11 @@ public partial class IslandWindow : Window
         else if (activeTasks > 0 && _primaryAgentSession is not null)
             HubAgentSubtext.Text = activeTasks == 1
                 ? $"{_primaryAgentSession.AgentDisplayName} · {(!string.IsNullOrWhiteSpace(_primaryAgentSession.LastActionLabel) ? _primaryAgentSession.LastActionLabel : _primaryAgentSession.CompactStatusText)}"
-                : $"{counts.WorkingCount} working" + (counts.WaitingCount > 0 ? $" · {counts.WaitingCount} waiting" : (activeDownloads > 0 ? $" · {activeDownloads} dl" : ""));
+                : $"{counts.WorkingCount} working" + (counts.WaitingCount > 0 ? $" · {counts.WaitingCount} waiting" : (activeDownloads > 0 ? $" · {activeDownloads} download{(activeDownloads == 1 ? "" : "s")}" : ""));
         else if (activeDownloads > 0)
             HubAgentSubtext.Text = activeDownloads == 1 ? "1 active download" : $"{activeDownloads} active downloads";
         else if (runningApps > 0)
-            HubAgentSubtext.Text = runningApps == 1
-                ? "1 app open · 0 working"
-                : $"{runningApps} apps open · 0 working";
+            HubAgentSubtext.Text = "No agents working";
         else
             HubAgentSubtext.Text = "Idle";
 
@@ -3567,21 +3627,38 @@ public partial class IslandWindow : Window
         FitAgentPanelHeight();
     }
 
-    // The live overview is only as tall as its content; other views keep the full height and scroll
+    private bool _historyIsEmpty;
+
+    // Each view is only as tall as its content; long lists stop at the full height and scroll
     private void FitAgentPanelHeight()
     {
         double height = AgentPanelMaxHeight;
-        if (!_downloaderOnlyViewActive && !_showAgentDetailView && AgentLiveTabContent.Visibility == Visibility.Visible)
+        var unbounded = new Size(456, double.PositiveInfinity);
+        const double chrome = 16 + 34 + 10 + 14 + 18; // margins, header row, gap and breathing room
+
+        var parts = new List<FrameworkElement>();
+        if (AgentAttentionTabContent.Visibility == Visibility.Visible)
+            parts.AddRange(new FrameworkElement[] { AgentCollisionBanner, AgentAttentionListPanel });
+        else if (AgentProjectsTabContent.Visibility == Visibility.Visible)
+            parts.Add(AgentProjectsListPanel);
+        else if (AgentHistoryTabContent.Visibility == Visibility.Visible)
         {
-            var unbounded = new Size(456, double.PositiveInfinity);
-            AgentProviderFilterBar.Measure(unbounded);
-            AgentLiveSectionsPanel.Measure(unbounded);
-            const double chrome = 16 + 34 + 10 + 14 + 18; // margins, header row, gap and breathing room
-            height = Math.Clamp(
-                Math.Ceiling(chrome + AgentProviderFilterBar.DesiredSize.Height + AgentLiveSectionsPanel.DesiredSize.Height),
-                AgentPanelMinHeight, AgentPanelMaxHeight);
-            AgentLiveSectionsPanel.InvalidateMeasure();
-            AgentProviderFilterBar.InvalidateMeasure();
+            if (_historyIsEmpty) parts.Add(AgentHistoryListPanel);
+        }
+        else if (!_showAgentDetailView)
+            parts.AddRange(new FrameworkElement[] { AgentProviderFilterBar, AgentLiveSectionsPanel });
+
+        if (parts.Count > 0)
+        {
+            double content = 0;
+            foreach (var part in parts)
+            {
+                if (part.Visibility != Visibility.Visible) continue;
+                part.Measure(unbounded);
+                content += part.DesiredSize.Height;
+                part.InvalidateMeasure();
+            }
+            height = Math.Clamp(Math.Ceiling(chrome + content), AgentPanelMinHeight, AgentPanelMaxHeight);
         }
 
         // Never pull the bottom edge away from under the pointer
@@ -4659,10 +4736,13 @@ public partial class IslandWindow : Window
                     AgentActivityState.Generating => "Live · No %",
                     _ => "Idle"
                 })
-                : "Indeterminate");
+                : string.Empty);
         SelectedAgentEtaText.Text = prog.CompletionEstimateText;
+        SelectedAgentEtaText.Visibility = prog.CompletionEstimateText == "Completion time unavailable"
+            ? Visibility.Collapsed
+            : Visibility.Visible;
         SelectedAgentProgressTrack.Children.Clear();
-        SelectedAgentProgressTrack.Children.Add(BuildProgressBarElement(prog.Percent, GetAgentStateBrush(selected.State), selected.IsActivelyWorking, prog.ConfidenceMode.ToString()));
+        SelectedAgentProgressTrack.Children.Add(BuildProgressBarElement(prog.Percent, GetAgentStateBrush(selected.State), selected.IsActivelyWorking));
 
         SelectedAgentFileText.Text = string.IsNullOrWhiteSpace(selected.ActiveFilePath)
             ? (string.IsNullOrWhiteSpace(selected.WorkingDirectory) ? string.Empty : $"Project path: {selected.WorkingDirectory}")
@@ -4834,6 +4914,12 @@ public partial class IslandWindow : Window
         HighlightHistoryFilterPills();
 
         var unfilteredAll = _intelligence.GetRecentActivity(new RecentActivityFilter(), maxCount: 80);
+        _historyIsEmpty = unfilteredAll.Count == 0;
+        var filterVisibility = _historyIsEmpty ? Visibility.Collapsed : Visibility.Visible;
+        HistoryAgentFilterRow.Visibility = filterVisibility;
+        HistoryTypeFilterRow.Visibility = filterVisibility;
+        HistoryProjectRow.Visibility = filterVisibility;
+
         HistoryProjectChipsPanel.Children.Clear();
         var projects = unfilteredAll
             .Select(e => e.ProjectName)
@@ -4882,7 +4968,9 @@ public partial class IslandWindow : Window
         {
             AgentHistoryListPanel.Children.Add(new TextBlock
             {
-                Text = "No recent completions, builds, tests, or downloads for this filter.",
+                Text = _historyIsEmpty
+                    ? "Nothing here yet. Finished tasks, builds and downloads show up here."
+                    : "Nothing matches these filters.",
                 Style = (Style)Application.Current.Resources["Type.Caption"],
                 Margin = new Thickness(4, 24, 4, 0),
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -5119,7 +5207,7 @@ public partial class IslandWindow : Window
             var stack = new StackPanel();
             stack.Children.Add(new TextBlock
             {
-                Text = $"[{item.Category}] {item.Title}",
+                Text = item.Title,
                 Style = (Style)Application.Current.Resources["Type.Body"],
                 FontSize = 12.5,
                 FontWeight = FontWeights.SemiBold,
@@ -5309,7 +5397,7 @@ public partial class IslandWindow : Window
             var stack = new StackPanel();
             stack.Children.Add(new TextBlock
             {
-                Text = $"{act.DisplayBadge} · {act.Title}",
+                Text = DescribeActivity(act.DisplayBadge, act.Title),
                 Style = (Style)Application.Current.Resources["Type.Body"],
                 FontSize = 12.5,
                 FontWeight = FontWeights.SemiBold,
@@ -5325,6 +5413,15 @@ public partial class IslandWindow : Window
             card.Child = stack;
             IntelRadarListPanel.Children.Add(card);
         }
+    }
+
+    // "DOWNLOADED · Downloaded x" says it twice: keep the badge only when the title doesn't already
+    private static string DescribeActivity(string badge, string title)
+    {
+        if (badge.Length >= 4 && title.StartsWith(badge[..4], StringComparison.OrdinalIgnoreCase))
+            return title;
+        string lead = badge.Length > 1 ? char.ToUpperInvariant(badge[0]) + badge[1..].ToLowerInvariant() : badge;
+        return $"{lead} · {title}";
     }
 
     private void RenderIntelligenceMemoryTab()

@@ -80,6 +80,113 @@ public partial class CalendarEventWindow : Window
         UpdateAllDayVisibility();
     }
 
+    // The boxes still accept typing; these lists are the quicker way in
+    private void OnPickDateClicked(object sender, RoutedEventArgs e)
+    {
+        var chosen = DateOnly.TryParseExact(DateBox.Text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
+            ? d : DateOnly.FromDateTime(DateTime.Now);
+        ShowMonth(new DateOnly(chosen.Year, chosen.Month, 1), chosen);
+        DatePopup.IsOpen = true;
+    }
+
+    private void ShowMonth(DateOnly month, DateOnly chosen)
+    {
+        var panel = new StackPanel();
+
+        var header = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+        header.Children.Add(new TextBlock
+        {
+            Text = month.ToString("MMMM yyyy", CultureInfo.CurrentCulture),
+            Style = (Style)FindResource("Type.Headline"),
+            FontSize = 12.5,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        header.Children.Add(PickerButton("‹", HorizontalAlignment.Left, () => ShowMonth(month.AddMonths(-1), chosen)));
+        header.Children.Add(PickerButton("›", HorizontalAlignment.Right, () => ShowMonth(month.AddMonths(1), chosen)));
+        panel.Children.Add(header);
+
+        var days = new System.Windows.Controls.Primitives.UniformGrid { Columns = 7 };
+        foreach (var name in new[] { "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su" })
+            days.Children.Add(new TextBlock { Text = name, Style = (Style)FindResource("Type.MicroSection"), HorizontalAlignment = HorizontalAlignment.Center });
+
+        int lead = ((int)month.DayOfWeek + 6) % 7;
+        for (int i = 0; i < lead; i++)
+            days.Children.Add(new Border());
+        for (int day = 1; day <= DateTime.DaysInMonth(month.Year, month.Month); day++)
+        {
+            var date = new DateOnly(month.Year, month.Month, day);
+            var cell = PickerButton(day.ToString(CultureInfo.InvariantCulture), HorizontalAlignment.Stretch, () =>
+            {
+                DateBox.Text = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                DatePopup.IsOpen = false;
+            });
+            if (date == chosen)
+            {
+                cell.SetResourceReference(BackgroundProperty, "Brush.AccentPrimary");
+                cell.SetResourceReference(ForegroundProperty, "Brush.AccentForeground");
+            }
+            days.Children.Add(cell);
+        }
+        panel.Children.Add(days);
+        DatePopupHost.Content = panel;
+    }
+
+    private Button PickerButton(string text, HorizontalAlignment alignment, Action onClick)
+    {
+        var button = new Button
+        {
+            Style = (Style)FindResource("PillTabButtonStyle"),
+            Content = text,
+            Height = 26,
+            MinWidth = 28,
+            Padding = new Thickness(0),
+            Margin = new Thickness(1),
+            HorizontalAlignment = alignment
+        };
+        button.Background = System.Windows.Media.Brushes.Transparent;
+        button.Click += (_, _) => onClick();
+        return button;
+    }
+
+    private void OnPickStartClicked(object sender, RoutedEventArgs e) => ShowTimes(StartPopup, StartPopupHost, StartTimeBox, moveEnd: true);
+
+    private void OnPickEndClicked(object sender, RoutedEventArgs e) => ShowTimes(EndPopup, EndPopupHost, EndTimeBox, moveEnd: false);
+
+    private static bool TryReadTime(string text, out TimeOnly time)
+        => TimeOnly.TryParseExact(text.Trim(), TimeFormats, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out time);
+
+    private void ShowTimes(System.Windows.Controls.Primitives.Popup popup, ContentControl host, TextBox box, bool moveEnd)
+    {
+        var list = new StackPanel();
+        bool hasCurrent = TryReadTime(box.Text, out var current);
+        Button? nearest = null;
+        for (int minutes = 0; minutes < 24 * 60; minutes += 15)
+        {
+            var time = new TimeOnly(minutes / 60, minutes % 60);
+            var item = PickerButton(time.ToString("HH:mm", CultureInfo.InvariantCulture), HorizontalAlignment.Stretch, () =>
+            {
+                // Moving the start keeps the event the same length
+                if (moveEnd && TryReadTime(StartTimeBox.Text, out var from) && TryReadTime(EndTimeBox.Text, out var to) && to > from)
+                {
+                    var end = time.Add(to - from, out int wrapped);
+                    EndTimeBox.Text = (wrapped > 0 ? new TimeOnly(23, 59) : end).ToString("HH:mm", CultureInfo.InvariantCulture);
+                }
+                box.Text = time.ToString("HH:mm", CultureInfo.InvariantCulture);
+                popup.IsOpen = false;
+            });
+            if (hasCurrent && time <= current)
+                nearest = item;
+            list.Children.Add(item);
+        }
+        if (nearest is not null)
+            nearest.SetResourceReference(BackgroundProperty, "Brush.ElevatedCard");
+        host.Content = new ScrollViewer { MaxHeight = 196, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = list };
+        popup.IsOpen = true;
+        if (nearest is not null)
+            Dispatcher.BeginInvoke(new Action(nearest.BringIntoView), System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
     private void SelectReminderTag(string tag)
     {
         foreach (ComboBoxItem item in ReminderCombo.Items)

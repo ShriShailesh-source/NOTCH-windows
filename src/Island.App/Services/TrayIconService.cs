@@ -116,14 +116,14 @@ public sealed class TrayIconService : IDisposable
         menu.Items.Add(MakeItem("Pin / Unpin Above Windows", () => TogglePinRequested?.Invoke(this, EventArgs.Empty)));
         menu.Items.Add(MakeItem("Now Playing", () => OpenMediaRequested?.Invoke(this, EventArgs.Empty)));
         menu.Items.Add(MakeItem("Calendar", () => OpenCalendarRequested?.Invoke(this, EventArgs.Empty)));
-        menu.Items.Add(MakeItem("System Intelligence", () => OpenSystemMonitorRequested?.Invoke(this, EventArgs.Empty)));
+        menu.Items.Add(MakeItem("System", () => OpenSystemMonitorRequested?.Invoke(this, EventArgs.Empty)));
         menu.Items.Add(MakeItem("Agent Intelligence", () => OpenAgentActivityRequested?.Invoke(this, EventArgs.Empty)));
         menu.Items.Add(MakeItem("Activity Radar & Memory", () => OpenIntelligenceRequested?.Invoke(this, EventArgs.Empty)));
         menu.Items.Add(MakeItem("Daily Companion", () => OpenCompanionRequested?.Invoke(this, EventArgs.Empty)));
         menu.Items.Add(MakeItem("Control Centre", () => OpenControlCentreRequested?.Invoke(this, EventArgs.Empty)));
         menu.Items.Add(MakeItem("Mini Tools", () => OpenMiniToolsRequested?.Invoke(this, EventArgs.Empty)));
         menu.Items.Add(MakeItem("File Drop Shelf", () => OpenFileDropRequested?.Invoke(this, EventArgs.Empty)));
-        menu.Items.Add(MakeItem("Focus Live Activity", () => OpenLiveActivityRequested?.Invoke(this, EventArgs.Empty)));
+        menu.Items.Add(MakeItem("Focus timer", () => OpenLiveActivityRequested?.Invoke(this, EventArgs.Empty)));
         menu.Items.Add(new Separator { Background = new SolidColorBrush(Color.FromArgb(30, 255, 255, 255)) });
         menu.Items.Add(MakeItem("Desktop Wallpapers", () => OpenWallpapersRequested?.Invoke(this, EventArgs.Empty)));
         menu.Items.Add(MakeItem("Settings", () => OpenSettingsRequested?.Invoke(this, EventArgs.Empty)));

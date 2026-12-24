@@ -548,6 +548,43 @@ public partial class App : Application
             }, sNoAnim);
             if (ev3 is not null) intelEng.OnAgentEventIngested(ev3);
 
+            var stabilityLog = new System.Text.StringBuilder();
+            void CaptureState(IslandState st, string file)
+            {
+                island.Left = -5000;
+                island.Top = -5000;
+                stateMachine.TransitionTo(st);
+                PumpFrames(160);
+                stabilityLog.AppendLine($"{st}: Left={island.Left:F1}, Top={island.Top:F1}, W={island.ActualWidth:F1}, H={island.ActualHeight:F1}");
+                SaveVisualPng(island, System.IO.Path.Combine(outDir, file));
+            }
+
+            void Snap(string file, int frames = 120)
+            {
+                PumpFrames(frames);
+                SaveVisualPng(island, System.IO.Path.Combine(outDir, file));
+            }
+            void Click(System.Windows.Controls.Primitives.ButtonBase button)
+                => button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+
+            // Agents screens first: while a download is running they give way to the downloader
+            CaptureState(IslandState.AgentActivity, "qa9_agents_live.png");
+            Click(island.AgentTabAttentionBtn);
+            Snap("qa9_agents_queue.png");
+            Click(island.AgentTabProjectsBtn);
+            Snap("qa9_agents_projects.png");
+            Click(island.AgentTabHistoryBtn);
+            Snap("qa9_agents_history.png");
+            Click(island.AgentTabLiveBtn);
+            island.QaShowAgentDetailForTest();
+            Snap("qa9_agent_detail.png");
+            island.QaCloseAgentDetailForTest();
+            CaptureState(IslandState.LiveActivity, "qa9_focus_timer.png");
+            CaptureState(IslandState.Compact, "qa9_compact_agents.png");
+            island.QaShowDateCardForTest();
+            Snap("qa9_date_card.png");
+            island.QaHideDateCardForTest();
+
             intelEng.Downloads.ReportApplicationDownload(
                 @"C:\Users\demo\Downloads\Windows_Installer.iso",
                 "Windows_Installer.iso",
@@ -568,17 +605,6 @@ public partial class App : Application
                 nowUtc: DateTimeOffset.UtcNow);
             intelEng.Radar.HandleDownloadEvent(@"C:\Users\demo\Downloads\ROG-Driver-Package.zip", "ROG-Driver-Package.zip", true, @"C:\Users\demo\Downloads\ROG-Driver-Package.zip.crdownload");
             PumpFrames(160);
-
-            var stabilityLog = new System.Text.StringBuilder();
-            void CaptureState(IslandState st, string file)
-            {
-                island.Left = -5000;
-                island.Top = -5000;
-                stateMachine.TransitionTo(st);
-                PumpFrames(160);
-                stabilityLog.AppendLine($"{st}: Left={island.Left:F1}, Top={island.Top:F1}, W={island.ActualWidth:F1}, H={island.ActualHeight:F1}");
-                SaveVisualPng(island, System.IO.Path.Combine(outDir, file));
-            }
 
             CaptureState(IslandState.Compact, "qa3_compact.png");
             CaptureState(IslandState.ExpandedHub, "qa3_expanded_hub.png");
@@ -602,7 +628,20 @@ public partial class App : Application
             intelEng.Companion.UpsertNote(null, "Release Checklist", "Check Weather, Audio, File Drop, and ChatGPT Bridge.", pinned: true);
             notifSvc.ClearAll();
             CaptureState(IslandState.DailyCompanion, "qa8_companion.png");
+            island.DailyCompanionPanel.SelectTab("briefing");
             CaptureState(IslandState.ControlCentre, "qa8_control_centre.png");
+            island.ControlCentrePanel.SelectTab("network");
+            Snap("qa9_control_network.png");
+            island.ControlCentrePanel.SelectTab("shortcuts");
+            Snap("qa9_control_shortcuts.png");
+            island.ControlCentrePanel.SelectTab("audio");
+            CaptureState(IslandState.DailyCompanion, "qa9_companion_briefing.png");
+            foreach (var tab in new[] { "tasks", "notes", "clocks" })
+            {
+                island.DailyCompanionPanel.SelectTab(tab);
+                Snap($"qa9_companion_{tab}.png");
+            }
+            island.DailyCompanionPanel.SelectTab("briefing");
             CaptureState(IslandState.MiniTools, "qa8_minitools.png");
             island.MiniToolsPanel.SelectTab("Units");
             PumpFrames(100);
@@ -613,6 +652,10 @@ public partial class App : Application
             PumpFrames(100);
             SaveVisualPng(island, System.IO.Path.Combine(outDir, "qa8_minitools_fx.png"));
             island.MiniToolsPanel.CurrManualCheck.IsChecked = false;
+            island.MiniToolsPanel.SelectTab("Qr");
+            Snap("qa9_minitools_qr.png");
+            island.MiniToolsPanel.SelectTab("Color");
+            Snap("qa9_minitools_color.png");
             island.MiniToolsPanel.SelectTab("Calc");
             CaptureState(IslandState.FileDrop, "qa8_filedrop.png");
 
@@ -713,6 +756,13 @@ public partial class App : Application
             sw.Show();
             PumpFrames(180);
             SaveVisualPng(sw, System.IO.Path.Combine(outDir, "qa3_settings.png"));
+
+            sw.NavAnimations.IsChecked = true;
+            PumpFrames(150);
+            SaveVisualPng(sw, System.IO.Path.Combine(outDir, "qa9_settings_animations.png"));
+            sw.NavWidgets.IsChecked = true;
+            PumpFrames(150);
+            SaveVisualPng(sw, System.IO.Path.Combine(outDir, "qa9_settings_widgets.png"));
 
             sw.NavIntegrations.IsChecked = true;
             PumpFrames(150);
@@ -1412,7 +1462,7 @@ public partial class App : Application
         var end = DateTime.UtcNow.AddMilliseconds(ms);
         while (DateTime.UtcNow < end)
         {
-            Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Render, new Action(() => { }));
+            Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Loaded, new Action(() => { }));
             Thread.Sleep(15);
         }
     }

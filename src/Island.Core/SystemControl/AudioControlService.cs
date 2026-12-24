@@ -409,7 +409,8 @@ internal sealed class WindowsCoreAudioBackend : IAudioBackend
         }
         catch
         {
-            return "Unknown app";
+            // The app behind this stream has already closed, so there is nothing to control
+            return string.Empty;
         }
     }
 
