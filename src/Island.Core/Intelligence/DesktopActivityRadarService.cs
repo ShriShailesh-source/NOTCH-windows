@@ -399,7 +399,11 @@ public sealed class DesktopActivityRadarService : IDisposable
         {
             // 1. Targeted command-line aware process scan (dotnet, npm/node, python/pytest/pip, git, winget, msiexec, robocopy, 7z, tar, powershell)
             var cmdProcs = (customCommandScanner ?? WindowsOperationMonitorService.QueryTargetProcessesWithCommandLines)();
-            foreach (var cp in cmdProcs)
+            var uniqueProcs = WindowsOperationMonitorService.CollapseGitLauncherPairs(cmdProcs);
+            foreach (var skipped in cmdProcs.Except(uniqueProcs))
+                observedIds.Add(skipped.ProcessId);
+
+            foreach (var cp in uniqueProcs)
             {
                 var classified = WindowsOperationMonitorService.ClassifyProcessInvocation(cp, now);
                 if (classified is null) continue;

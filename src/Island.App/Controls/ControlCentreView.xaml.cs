@@ -60,9 +60,10 @@ public partial class ControlCentreView : UserControl
                 : "Unavailable";
             MasterMuteBtn.Content = snap.IsMasterMuted ? "Unmute" : "Mute";
             MicMuteBtn.IsEnabled = snap.HasMicrophone;
-            MicMuteBtn.Content = snap.IsMicrophoneMuted ? "Mic Muted" : "Mic Live";
+            MicMuteBtn.Content = snap.IsMicrophoneMuted ? "Unmute mic" : "Mute mic";
             MicStatusText.Text = snap.HasMicrophone
-                ? (snap.MicrophoneInputLevel.HasValue ? $"Microphone · Level {snap.MicrophoneInputLevel.Value:P0}" : "Microphone Ready")
+                ? (snap.IsMicrophoneMuted ? "Microphone · Muted"
+                    : snap.MicrophoneInputLevel.HasValue ? $"Microphone · On · Level {snap.MicrophoneInputLevel.Value:P0}" : "Microphone · On")
                 : "No Microphone Detected";
             AudioStatusBanner.Text = snap.StatusNote;
 
@@ -99,8 +100,12 @@ public partial class ControlCentreView : UserControl
             return;
         }
 
+        var nameCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var app in snap.AppSessions.Take(6))
         {
+            nameCounts.TryGetValue(app.DisplayName, out int seen);
+            nameCounts[app.DisplayName] = ++seen;
+            string label = seen > 1 ? $"{app.DisplayName} ({seen})" : app.DisplayName;
             var card = new Border
             {
                 Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
@@ -114,7 +119,8 @@ public partial class ControlCentreView : UserControl
 
             g.Children.Add(new TextBlock
             {
-                Text = app.DisplayName,
+                Text = label,
+                ToolTip = label,
                 Style = (Style)Application.Current.Resources["Type.Body"],
                 FontSize = 12,
                 VerticalAlignment = VerticalAlignment.Center,

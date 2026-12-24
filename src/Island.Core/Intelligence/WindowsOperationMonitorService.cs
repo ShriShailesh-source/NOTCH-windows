@@ -145,6 +145,28 @@ public static class WindowsOperationMonitorService
         };
     }
 
+    /// <summary>
+    /// Git for Windows starts cmd\git.exe, which starts a second git.exe with the same arguments.
+    /// Keeps the first of each such pair so one push is listed once.
+    /// </summary>
+    public static IReadOnlyList<RawCommandProcess> CollapseGitLauncherPairs(IReadOnlyList<RawCommandProcess> processes)
+    {
+        var result = new List<RawCommandProcess>();
+        var keptGit = new List<(string Args, DateTimeOffset Started)>();
+        foreach (var p in processes.OrderBy(p => p.StartedUtc))
+        {
+            if (p.ProcessName.Equals("git", StringComparison.OrdinalIgnoreCase))
+            {
+                string args = Regex.Replace((p.CommandLine ?? string.Empty).Trim(), "^(\"[^\"]*\"|\\S+)\\s*", string.Empty);
+                if (keptGit.Any(k => k.Args == args && (p.StartedUtc - k.Started).Duration() <= TimeSpan.FromSeconds(3)))
+                    continue;
+                keptGit.Add((args, p.StartedUtc));
+            }
+            result.Add(p);
+        }
+        return result;
+    }
+
     public static DesktopActivityEvent? ClassifyProcessInvocation(RawCommandProcess proc, DateTimeOffset nowUtc)
     {
         var name = proc.ProcessName.Trim().ToLowerInvariant();

@@ -2601,9 +2601,11 @@ public partial class IslandWindow : Window
             MediaDurationText.Text = "0:00";
             MediaProgressFill.Width = 0;
             SetPlayPauseIcon(isPlaying: false);
+            SetMediaButtonsEnabled(false);
             return;
         }
 
+        SetMediaButtonsEnabled(true);
         MediaSourceBadge.Text = _latestMedia.DisplaySourceName;
         MediaTitleText.Text = _latestMedia.Title;
         MediaArtistText.Text = _latestMedia.Artist;
@@ -2671,6 +2673,15 @@ public partial class IslandWindow : Window
         var targetPos = TimeSpan.FromSeconds(_latestMedia.Duration.TotalSeconds * fraction);
         await _mediaService.SeekToAsync(targetPos);
         await _mediaService.RefreshTimelineAsync();
+    }
+
+    private void SetMediaButtonsEnabled(bool enabled)
+    {
+        foreach (var button in new[] { MediaPrevBtn, MediaPlayPauseBtn, MediaNextBtn })
+        {
+            button.IsEnabled = enabled;
+            button.Opacity = enabled ? 1.0 : 0.35;
+        }
     }
 
     private void SetPlayPauseIcon(bool isPlaying)
@@ -3142,11 +3153,28 @@ public partial class IslandWindow : Window
             _latestMetrics);
     }
 
+    // Local ISLAND events only; Windows calendar events are not included.
+    private string? DescribeNextEvent(DateTime now)
+    {
+        var today = DateOnly.FromDateTime(now);
+        var next = _calendarService.GetAllLocalEvents()
+            .Select(e => (Event: e, Day: e.EventDate ?? DateOnly.FromDateTime(e.StartTime.LocalDateTime)))
+            .Where(x => x.Event.IsAllDay ? x.Day >= today : x.Event.EndTime.LocalDateTime > now)
+            .OrderBy(x => x.Day)
+            .ThenBy(x => x.Event.StartTime)
+            .FirstOrDefault();
+        if (next.Event is null) return null;
+
+        string day = next.Day <= today ? "Today" : next.Day == today.AddDays(1) ? "Tomorrow" : next.Day.ToString("MMM d");
+        string time = next.Event.IsAllDay ? string.Empty : $" {next.Event.StartTime.LocalDateTime:h:mm tt}";
+        return $"{day}{time} · {next.Event.Subject}";
+    }
+
     private void UpdateExpandedHubSummaries()
     {
         var now = DateTime.Now;
         HubDateText.Text = $" · {now:ddd, MMM d}";
-        HubCalendarSubtext.Text = now.ToString("dddd, MMM d");
+        HubCalendarSubtext.Text = DescribeNextEvent(now) ?? now.ToString("dddd, MMM d");
 
         var ctx = RefreshAdaptiveContext();
         if (ctx.Mode != DesktopContextMode.Ambient)

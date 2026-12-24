@@ -396,11 +396,20 @@ internal sealed class WindowsCoreAudioBackend : IAudioBackend
         try
         {
             using var p = Process.GetProcessById(pid);
+            try
+            {
+                var description = p.MainModule?.FileVersionInfo.FileDescription;
+                if (!string.IsNullOrWhiteSpace(description)) return description.Trim();
+            }
+            catch
+            {
+                // Protected processes don't expose their file details.
+            }
             return p.ProcessName;
         }
         catch
         {
-            return $"App ({pid})";
+            return "Unknown app";
         }
     }
 

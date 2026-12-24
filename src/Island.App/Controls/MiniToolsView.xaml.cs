@@ -186,8 +186,9 @@ public partial class MiniToolsView : UserControl
 
     private static void HighlightTab(Button btn, bool active)
     {
-        btn.Background = (Brush)Application.Current.Resources[active ? "Brush.AccentPrimary" : "Brush.ControlFill"];
-        btn.Foreground = (Brush)Application.Current.Resources[active ? "Brush.AccentForeground" : "Brush.TextSecondary"];
+        // Resource references follow the theme even when it is applied after this runs.
+        btn.SetResourceReference(Control.BackgroundProperty, active ? "Brush.ElevatedCard" : "Brush.ControlFill");
+        btn.SetResourceReference(Control.ForegroundProperty, active ? "Brush.TextPrimary" : "Brush.TextSecondary");
     }
 
     public void Render()

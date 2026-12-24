@@ -33,6 +33,20 @@ public class SecondPassFixTests
         => Assert.DoesNotContain(secret, SecretRedactor.Redact(input));
 
     [Fact]
+    public void GitPush_IsListedOnce()
+    {
+        var at = DateTimeOffset.UtcNow;
+        var processes = new[]
+        {
+            new WindowsOperationMonitorService.RawCommandProcess(2, "git", "git.exe push", at.AddMilliseconds(40)),
+            new WindowsOperationMonitorService.RawCommandProcess(1, "git", "\"C:\\Program Files\\Git\\cmd\\git.exe\" push", at),
+            new WindowsOperationMonitorService.RawCommandProcess(3, "git", "git.exe pull", at)
+        };
+        var unique = WindowsOperationMonitorService.CollapseGitLauncherPairs(processes);
+        Assert.Equal(new[] { 1, 3 }, unique.Select(p => p.ProcessId).Order().ToArray());
+    }
+
+    [Fact]
     public void TasksAndReminders_DoNotRepeatThemselves()
     {
         var path = Path.Combine(Path.GetTempPath(), $"island-{Guid.NewGuid():N}.json");

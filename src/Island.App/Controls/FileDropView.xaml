@@ -45,9 +45,9 @@
         <StackPanel Grid.Row="5" Margin="0,6,0,0">
             <TextBlock x:Name="FileDropStatusText" Text="" Style="{StaticResource Type.Caption}" Foreground="{DynamicResource Brush.AccentSecondary}" TextTrimming="CharacterEllipsis" Margin="0,0,0,4" />
             <StackPanel Orientation="Horizontal">
-                <Button Style="{StaticResource PillTabButtonStyle}" Padding="10,4" Margin="0,0,6,0" Content="Copy to Downloads" Click="OnCopyDownloadsClicked" />
-                <Button Style="{StaticResource PillTabButtonStyle}" Padding="10,4" Margin="0,0,6,0" Content="Move (Confirm)" Click="OnMoveDownloadsClicked" />
-                <Button Style="{StaticResource SecondaryGlassButtonStyle}" Padding="10,4" Content="Create ZIP" Click="OnCreateZipClicked" />
+                <Button Style="{StaticResource PillTabButtonStyle}" Padding="10,4" Margin="0,0,6,0" Content="Copy to Downloads" Click="OnCopyDownloadsClicked" x:Name="CopyBtn" IsEnabled="False" Opacity="0.4" />
+                <Button Style="{StaticResource PillTabButtonStyle}" Padding="10,4" Margin="0,0,6,0" Content="Move (Confirm)" Click="OnMoveDownloadsClicked" x:Name="MoveBtn" IsEnabled="False" Opacity="0.4" />
+                <Button Style="{StaticResource SecondaryGlassButtonStyle}" Padding="10,4" Content="Create ZIP" Click="OnCreateZipClicked" x:Name="ZipBtn" IsEnabled="False" Opacity="0.4" />
             </StackPanel>
         </StackPanel>
     </Grid>

@@ -44,18 +44,17 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource Brush.ControlFill}" Margin="0,0,8,0">
-                    <Path Data="M4,4 H10 V10 H4 Z M14,4 H20 V10 H14 Z M4,14 H10 V20 H4 Z M14,14 H20 V20 H14 Z"
-                          Stretch="Uniform" Width="11" Height="11"
-                          Fill="{DynamicResource Brush.AccentPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                </Border>
-                <TextBlock Text="Mini Tools" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}" VerticalAlignment="Center"/>
+                <Button Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26" Margin="0,0,6,0" Click="OnBackClicked" ToolTip="Hub" Focusable="False">
+                    <Path Width="10" Height="10" Stretch="Uniform"
+                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M15,18L9,12L15,6V18Z" />
+                </Button>
+                <TextBlock Text="Mini Tools" Style="{StaticResource Type.DisplayTitle}" FontSize="15" VerticalAlignment="Center"/>
                 <TextBlock Text="Calc · Units · FX · QR · Color" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}" Margin="8,1,0,0" VerticalAlignment="Center"/>
             </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal">
-                <Button Content="Back" Style="{StaticResource PillTabButtonStyle}" Height="24" FontSize="10" Click="OnBackClicked" Margin="0,0,6,0" Focusable="False"/>
-                <Button Content="✕" Style="{StaticResource GhostIconButtonStyle}" Click="OnCollapseClicked" ToolTip="Collapse" Focusable="False"/>
-            </StackPanel>
+            <Button Grid.Column="1" Style="{StaticResource GhostIconButtonStyle}" Width="26" Height="26" Click="OnCollapseClicked" ToolTip="Collapse" Focusable="False">
+                <Path Width="10" Height="10" Stretch="Uniform"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" Data="M1,7 L5,3 L9,7" />
+            </Button>
         </Grid>
 
         <!-- Tool Tabs -->

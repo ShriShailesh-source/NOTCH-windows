@@ -29,8 +29,14 @@ public partial class FileDropView : UserControl
         if (_engine is null) return;
         DroppedFilesPanel.Children.Clear();
         var items = _engine.FileDrop.GetRecent();
+        foreach (var button in new[] { CopyBtn, MoveBtn, ZipBtn })
+        {
+            button.IsEnabled = items.Count > 0;
+            button.Opacity = items.Count > 0 ? 1.0 : 0.4;
+        }
         if (items.Count == 0)
         {
+            _selectedPath = null;
             DroppedFilesPanel.Children.Add(new TextBlock
             {
                 Text = "Drop any file into the shelf above to act on it quickly.",

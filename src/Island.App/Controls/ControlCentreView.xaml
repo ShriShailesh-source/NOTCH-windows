@@ -49,7 +49,7 @@
 
                         <Grid Margin="0,0,0,6">
                             <TextBlock x:Name="MicStatusText" Text="Microphone" Style="{StaticResource Type.Caption}" VerticalAlignment="Center" />
-                            <Button x:Name="MicMuteBtn" HorizontalAlignment="Right" Style="{StaticResource PillTabButtonStyle}" Padding="10,4" Content="Mic On" Click="OnMicMuteClicked" />
+                            <Button x:Name="MicMuteBtn" HorizontalAlignment="Right" Style="{StaticResource PillTabButtonStyle}" Padding="10,4" Content="Mute mic" Click="OnMicMuteClicked" />
                         </Grid>
 
                         <TextBlock Text="OUTPUT DEVICE" Style="{StaticResource Type.MicroSection}" Margin="0,2,0,4" />
