@@ -76,6 +76,7 @@ internal sealed class WinRtWindowsCalendarProvider : IWindowsCalendarProvider
             options.FetchProperties.Add(AppointmentProperties.Duration);
             options.FetchProperties.Add(AppointmentProperties.Location);
             options.FetchProperties.Add(AppointmentProperties.AllDay);
+            options.FetchProperties.Add(AppointmentProperties.Reminder);
 
             var appointments = await _appointmentStore
                 .FindAppointmentsAsync(queryStart, length, options)
@@ -92,6 +93,7 @@ internal sealed class WinRtWindowsCalendarProvider : IWindowsCalendarProvider
                     Duration: appt.Duration,
                     Location: appt.Location ?? string.Empty,
                     IsAllDay: appt.AllDay,
+                    ReminderMinutesBefore: appt.Reminder.HasValue ? (int)appt.Reminder.Value.TotalMinutes : null,
                     IsLocalEditable: false));
             }
 
@@ -418,6 +420,38 @@ public sealed class CalendarService
             return _localEvents.Select(ToCalendarEventItem).OrderByDescending(e => e.IsAllDay).ThenBy(e => e.StartTime).ToList();
     }
 
+    private IReadOnlyList<CalendarEventItem> _upcomingWindows = Array.Empty<CalendarEventItem>();
+    private readonly HashSet<string> _remindedWindows = new(StringComparer.Ordinal);
+    private DateTimeOffset _windowsRefreshedAt = DateTimeOffset.MinValue;
+
+    /// <summary>
+    /// Re-reads the next week of Windows calendar events, at most once every five minutes.
+    /// </summary>
+    public async Task RefreshUpcomingWindowsEventsAsync()
+    {
+        var now = _clock();
+        lock (_sync)
+        {
+            if (!_windowsCalendarAvailable || now - _windowsRefreshedAt < TimeSpan.FromMinutes(5))
+                return;
+            _windowsRefreshedAt = now;
+        }
+
+        var today = GetLocalToday();
+        var result = await _windowsProvider.QueryEventsAsync(today, today.AddDays(8)).ConfigureAwait(false);
+        if (result.AccessStatus != WindowsCalendarAccessStatus.Connected)
+            return;
+        lock (_sync)
+            _upcomingWindows = result.Events.ToList();
+    }
+
+    /// <summary>ISLAND events plus the cached Windows calendar events.</summary>
+    public IReadOnlyList<CalendarEventItem> GetUpcomingEvents()
+    {
+        lock (_sync)
+            return _localEvents.Select(ToCalendarEventItem).Concat(_upcomingWindows).ToList();
+    }
+
     public IReadOnlyList<CalendarEventItem> ConsumeDueReminders(DateTimeOffset nowLocal)
     {
         SyncMidnightTransition();
@@ -445,6 +479,20 @@ public sealed class CalendarService
 
             if (changed)
                 SaveLocalEventsLocked();
+
+            foreach (var ev in _upcomingWindows)
+            {
+                if (!ev.ReminderMinutesBefore.HasValue)
+                    continue;
+
+                var triggerAt = ev.StartTime.AddMinutes(-ev.ReminderMinutesBefore.Value);
+                // The short late window stops a restart from repeating old reminders.
+                if (nowConverted >= triggerAt && nowConverted <= ev.StartTime.AddMinutes(10) &&
+                    _remindedWindows.Add($"{ev.Id}|{ev.StartTime.UtcTicks}"))
+                {
+                    due.Add(ev);
+                }
+            }
         }
 
         return due;

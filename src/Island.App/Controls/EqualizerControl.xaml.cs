@@ -1,6 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace Island.App.Controls;
 
@@ -13,8 +13,9 @@ public partial class EqualizerControl : UserControl
             typeof(EqualizerControl),
             new PropertyMetadata(false, OnPlayStateChanged));
 
-    private bool _subscribed;
-    private TimeSpan _startTime = TimeSpan.Zero;
+    // About 25 frames a second. CompositionTarget.Rendering redrew at the screen's full refresh rate.
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(40) };
+    private DateTime _startTime;
 
     public bool IsPlaying
     {
@@ -25,6 +26,7 @@ public partial class EqualizerControl : UserControl
     public EqualizerControl()
     {
         InitializeComponent();
+        _timer.Tick += OnTick;
         Unloaded += (_, _) => StopAnimation();
     }
 
@@ -55,26 +57,16 @@ public partial class EqualizerControl : UserControl
 
     private void StartAnimation()
     {
-        if (_subscribed) return;
-        _startTime = TimeSpan.Zero;
-        _subscribed = true;
-        CompositionTarget.Rendering += OnRendering;
+        if (_timer.IsEnabled) return;
+        _startTime = DateTime.UtcNow;
+        _timer.Start();
     }
 
-    private void StopAnimation()
-    {
-        if (!_subscribed) return;
-        _subscribed = false;
-        CompositionTarget.Rendering -= OnRendering;
-    }
+    private void StopAnimation() => _timer.Stop();
 
-    private void OnRendering(object? sender, EventArgs e)
+    private void OnTick(object? sender, EventArgs e)
     {
-        if (e is not RenderingEventArgs args) return;
-        if (_startTime == TimeSpan.Zero)
-            _startTime = args.RenderingTime;
-
-        double t = (args.RenderingTime - _startTime).TotalSeconds;
+        double t = (DateTime.UtcNow - _startTime).TotalSeconds;
         Bar1.Height = 4.0 + 7.5 * (0.5 + 0.5 * Math.Sin(t * 7.2));
         Bar2.Height = 4.5 + 8.5 * (0.5 + 0.5 * Math.Sin(t * 8.6 + 1.3));
         Bar3.Height = 4.0 + 8.0 * (0.5 + 0.5 * Math.Sin(t * 6.5 + 2.6));

@@ -1,5 +1,7 @@
 using Island.Core.Companion;
 using Island.Core.Intelligence;
+using Island.Core.Models;
+using Island.Core.Services;
 using Island.Core.Utilities;
 using Xunit;
 
@@ -44,6 +46,31 @@ public class SecondPassFixTests
         };
         var unique = WindowsOperationMonitorService.CollapseGitLauncherPairs(processes);
         Assert.Equal(new[] { 1, 3 }, unique.Select(p => p.ProcessId).Order().ToArray());
+    }
+
+    [Fact]
+    public async Task WindowsCalendarEvent_RemindsOnce()
+    {
+        var now = new DateTimeOffset(2026, 12, 24, 10, 50, 0, TimeSpan.Zero);
+        var meeting = new CalendarEventItem("w1", "Meeting", now.AddMinutes(10), TimeSpan.FromHours(1),
+            string.Empty, IsAllDay: false, ReminderMinutesBefore: 15);
+        var path = Path.Combine(Path.GetTempPath(), $"island-{Guid.NewGuid():N}.json");
+        var calendar = new CalendarService(path, () => now, TimeZoneInfo.Utc, new OneEventCalendar(meeting));
+        await calendar.InitializeWindowsCalendarAsync();
+        await calendar.RefreshUpcomingWindowsEventsAsync();
+
+        Assert.Single(calendar.ConsumeDueReminders(now));
+        Assert.Empty(calendar.ConsumeDueReminders(now.AddMinutes(1)));
+    }
+
+    private sealed class OneEventCalendar(CalendarEventItem item) : IWindowsCalendarProvider
+    {
+        public Task<(WindowsCalendarAccessStatus Status, string Message)> InitializeAsync()
+            => Task.FromResult((WindowsCalendarAccessStatus.Connected, "ok"));
+
+        public Task<WindowsCalendarQueryResult> QueryEventsAsync(DateOnly startDate, DateOnly endExclusiveDate)
+            => Task.FromResult(new WindowsCalendarQueryResult(
+                WindowsCalendarAccessStatus.Connected, new[] { item }, "ok"));
     }
 
     [Fact]

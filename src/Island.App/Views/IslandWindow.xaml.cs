@@ -659,6 +659,7 @@ public partial class IslandWindow : Window
             }
 
             await _calendarService.InitializeWindowsCalendarAsync();
+            await _calendarService.RefreshUpcomingWindowsEventsAsync();
             if (_settings.MediaIntegrationEnabled)
                 await _mediaService.InitializeAsync();
             if (_settings.NotificationsEnabled && _settings.WindowsNotificationsBridgeEnabled)
@@ -714,6 +715,7 @@ public partial class IslandWindow : Window
         if (!_settings.CalendarEnabled || !_settings.NotificationsEnabled || _isFullscreenBlocked)
             return;
 
+        _ = _calendarService.RefreshUpcomingWindowsEventsAsync();
         var due = _calendarService.ConsumeDueReminders(DateTimeOffset.Now);
         foreach (var ev in due)
         {
@@ -2253,9 +2255,6 @@ public partial class IslandWindow : Window
         if (_stateMachine.CurrentState == IslandState.Media)
             return;
 
-        if (_settings.VisibilityMode == IslandVisibilityMode.Automatic && !_isSessionPinned && !_isHoverRevealed)
-            return;
-
         _notificationService.Enqueue(new IslandNotification
         {
             Title = info.Title,
@@ -3153,11 +3152,10 @@ public partial class IslandWindow : Window
             _latestMetrics);
     }
 
-    // Local ISLAND events only; Windows calendar events are not included.
     private string? DescribeNextEvent(DateTime now)
     {
         var today = DateOnly.FromDateTime(now);
-        var next = _calendarService.GetAllLocalEvents()
+        var next = _calendarService.GetUpcomingEvents()
             .Select(e => (Event: e, Day: e.EventDate ?? DateOnly.FromDateTime(e.StartTime.LocalDateTime)))
             .Where(x => x.Event.IsAllDay ? x.Day >= today : x.Event.EndTime.LocalDateTime > now)
             .OrderBy(x => x.Day)

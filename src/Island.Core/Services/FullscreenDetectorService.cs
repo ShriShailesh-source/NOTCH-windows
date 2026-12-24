@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using Microsoft.Win32;
 using Island.Core.Interop;
 using Island.Core.Models;
 
@@ -98,7 +99,7 @@ public sealed class FullscreenDetectorService
 
         if (busyOrPresentation || coversMonitor)
         {
-            bool isGame = coversMonitor && LooksLikeGameProcess(foregroundPath);
+            bool isGame = coversMonitor && (LooksLikeGameProcess(foregroundPath) || IsKnownToWindowsAsGame(foregroundPath));
             return new FullscreenDetectionResult(
                 IsGameFullscreen: isGame,
                 IsVideoOrAppFullscreen: !isGame,
@@ -117,6 +118,39 @@ public sealed class FullscreenDetectorService
     public static bool LooksLikeGameProcess(string? executablePath)
         => !string.IsNullOrEmpty(executablePath) &&
            GameFolders.Any(f => executablePath.Contains(f, StringComparison.OrdinalIgnoreCase));
+
+    private static HashSet<string> _windowsGames = new(StringComparer.OrdinalIgnoreCase);
+    private static DateTime _windowsGamesReadUtc = DateTime.MinValue;
+
+    /// <summary>True when Windows' Game Bar has already recorded this program as a game.</summary>
+    private static bool IsKnownToWindowsAsGame(string executablePath)
+    {
+        if (string.IsNullOrEmpty(executablePath))
+            return false;
+
+        if (DateTime.UtcNow - _windowsGamesReadUtc > TimeSpan.FromMinutes(5))
+        {
+            _windowsGamesReadUtc = DateTime.UtcNow;
+            var games = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                using var root = Registry.CurrentUser.OpenSubKey(@"System\GameConfigStore\Children");
+                foreach (var name in root?.GetSubKeyNames() ?? Array.Empty<string>())
+                {
+                    using var child = root!.OpenSubKey(name);
+                    if (child?.GetValue("MatchedExeFullPath") is string path)
+                        games.Add(path);
+                }
+            }
+            catch
+            {
+                // Without the list, the game folder names still apply.
+            }
+            _windowsGames = games;
+        }
+
+        return _windowsGames.Contains(executablePath);
+    }
 
     private static string TryGetProcessPath(IntPtr window)
     {

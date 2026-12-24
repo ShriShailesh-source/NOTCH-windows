@@ -96,7 +96,7 @@ public partial class DailyCompanionView : UserControl
     private void RenderBriefing(AppSettings s)
     {
         var today = DateOnly.FromDateTime(DateTime.Now);
-        var todayEvents = _calendar!.GetAllLocalEvents()
+        var todayEvents = _calendar!.GetUpcomingEvents()
             .Where(e => DateOnly.FromDateTime(e.StartTime.LocalDateTime) == today)
             .ToList();
 
