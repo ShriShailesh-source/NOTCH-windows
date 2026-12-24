@@ -29,5 +29,7 @@ public sealed record IslandNotification
     public TimeSpan Duration { get; init; } = TimeSpan.FromSeconds(4);
     public string SourceApp { get; init; } = string.Empty;
     public byte[]? ThumbnailBytes { get; init; }
+    /// <summary>Set for agent alerts, so a click can open that session.</summary>
+    public string? AgentSessionKey { get; init; }
     public DateTimeOffset CreatedUtc { get; init; } = DateTimeOffset.UtcNow;
 }

@@ -18,7 +18,8 @@ public partial class MiniToolsView : UserControl
     private string _lastQrSvg = string.Empty;
     private bool _isUpdatingUi;
     private bool _hasHydratedState;
-    private bool _currencyRefreshStarted;
+    private DateTime _currencyRefreshedUtc = DateTime.MinValue;
+    private bool[,]? _lastQrMatrix;
 
     public event EventHandler? BackRequested;
     public event EventHandler? CollapseRequested;
@@ -217,9 +218,9 @@ public partial class MiniToolsView : UserControl
         HighlightTab(TabColorBtn, _activeTab == "Color");
         QueueHeightFit();
 
-        if (_activeTab == "Currency" && !_currencyRefreshStarted && _engine is not null)
+        if (_activeTab == "Currency" && DateTime.UtcNow - _currencyRefreshedUtc > TimeSpan.FromHours(1) && _engine is not null)
         {
-            _currencyRefreshStarted = true;
+            _currencyRefreshedUtc = DateTime.UtcNow;
             _ = RefreshCurrencyRatesAsync();
         }
 
@@ -246,9 +247,9 @@ public partial class MiniToolsView : UserControl
         ApplyHexDisplay(_lastHex);
         QueueHeightFit();
 
-        if (_activeTab == "Currency" && !_currencyRefreshStarted && _engine is not null)
+        if (_activeTab == "Currency" && DateTime.UtcNow - _currencyRefreshedUtc > TimeSpan.FromHours(1) && _engine is not null)
         {
-            _currencyRefreshStarted = true;
+            _currencyRefreshedUtc = DateTime.UtcNow;
             _ = RefreshCurrencyRatesAsync();
         }
     }
@@ -324,6 +325,9 @@ public partial class MiniToolsView : UserControl
 
     private void OnCalcEqualsClicked(object sender, RoutedEventArgs e)
     {
+        var res = MiniToolsEngine.EvaluateMath(CalcInputBox.Text ?? string.Empty);
+        if (res.Success)
+            CalcInputBox.Text = res.Value.ToString("R", CultureInfo.InvariantCulture);
         UpdateCalc(persist: true);
         CalcInputBox.Focus();
         CalcInputBox.CaretIndex = CalcInputBox.Text.Length;
@@ -643,8 +647,9 @@ public partial class MiniToolsView : UserControl
         if (!qr.Success)
         {
             _lastQrSvg = string.Empty;
+            _lastQrMatrix = null;
             QrStatusText.Text = qr.StatusText;
-            CopyQrSvgBtn.IsEnabled = false;
+            CopyQrSvgBtn.IsEnabled = CopyQrImageBtn.IsEnabled = false;
             QrPreviewHost.Children.Add(new TextBlock
             {
                 Text = "Enter valid\ntext/URL",
@@ -658,8 +663,9 @@ public partial class MiniToolsView : UserControl
         }
 
         _lastQrSvg = MiniToolsEngine.QrMatrixToSvg(qr.Matrix);
+        _lastQrMatrix = qr.Matrix;
         QrStatusText.Text = qr.StatusText;
-        CopyQrSvgBtn.IsEnabled = true;
+        CopyQrSvgBtn.IsEnabled = CopyQrImageBtn.IsEnabled = true;
 
         int n = qr.Matrix.GetLength(0);
         double cell = 118.0 / (n + 8);
@@ -700,6 +706,26 @@ public partial class MiniToolsView : UserControl
             Clipboard.SetText(_lastQrSvg);
             Toast("Copied ISO QR SVG");
         }
+    }
+
+    private void OnCopyQrImageClicked(object sender, RoutedEventArgs e)
+    {
+        if (_lastQrMatrix is null) return;
+        const int scale = 8, quiet = 4;
+        int n = _lastQrMatrix.GetLength(0);
+        int size = (n + quiet * 2) * scale;
+        var pixels = new byte[size * size * 4];
+        Array.Fill(pixels, (byte)255);
+        for (int y = 0; y < n * scale; y++)
+        for (int x = 0; x < n * scale; x++)
+        {
+            if (!_lastQrMatrix[y / scale, x / scale]) continue;
+            int i = ((y + quiet * scale) * size + x + quiet * scale) * 4;
+            pixels[i] = pixels[i + 1] = pixels[i + 2] = 0;
+        }
+        Clipboard.SetImage(System.Windows.Media.Imaging.BitmapSource.Create(
+            size, size, 96, 96, PixelFormats.Bgra32, null, pixels, size * 4));
+        Toast("Copied QR image");
     }
 
     private async void OnPickScreenColorClicked(object sender, RoutedEventArgs e)

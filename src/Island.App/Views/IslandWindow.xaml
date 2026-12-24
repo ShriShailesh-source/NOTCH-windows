@@ -1006,7 +1006,10 @@
                             <Button Style="{StaticResource PillTabButtonStyle}" Padding="12,5" Margin="0,0,6,0" Content="5 min" Click="OnQuickFocus5Clicked" />
                             <Button Style="{StaticResource PillTabButtonStyle}" Padding="12,5" Margin="0,0,6,0" Content="15 min" Click="OnQuickFocus15Clicked" />
                             <Button Style="{StaticResource PillTabButtonStyle}" Padding="12,5" Margin="0,0,6,0" Content="25 min" Click="OnQuickFocus25Clicked" />
-                            <Button Style="{StaticResource PillTabButtonStyle}" Padding="12,5" Content="45 min" Click="OnQuickFocus45Clicked" />
+                            <Button Style="{StaticResource PillTabButtonStyle}" Padding="12,5" Margin="0,0,10,0" Content="45 min" Click="OnQuickFocus45Clicked" />
+                            <TextBox x:Name="CustomFocusBox" Style="{StaticResource AuroraTextBoxStyle}" Width="46" Padding="4,3" FontSize="12"
+                                     MaxLength="3" TextAlignment="Center" Margin="0,0,4,0" KeyDown="OnCustomFocusKeyDown" ToolTip="Your own length in minutes" />
+                            <Button Style="{StaticResource PillTabButtonStyle}" Padding="10,5" Content="Start" Click="OnCustomFocusClicked" />
                         </StackPanel>
                     </Grid>
                 </Grid>

@@ -132,7 +132,8 @@ public partial class CommandCentreWindow : Window
         else if (e.Key == Key.Enter)
         {
             e.Handled = true;
-            if (_currentResult.RequiresConfirmation)
+            // The first Enter confirms; after Cancel it brings the question back
+            if (_currentResult.RequiresConfirmation && ConfirmationBanner.Visibility != Visibility.Visible)
             {
                 ConfirmationBanner.Visibility = Visibility.Visible;
                 return;

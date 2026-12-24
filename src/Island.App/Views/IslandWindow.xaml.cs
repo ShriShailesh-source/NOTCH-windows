@@ -2334,6 +2334,25 @@ public partial class IslandWindow : Window
     private void OnQuickFocus25Clicked(object sender, RoutedEventArgs e) => StartFocusMinutes(25);
     private void OnQuickFocus45Clicked(object sender, RoutedEventArgs e) => StartFocusMinutes(45);
 
+    private void OnCustomFocusClicked(object sender, RoutedEventArgs e)
+    {
+        if (int.TryParse(CustomFocusBox.Text.Trim(), out int mins) && mins > 0)
+        {
+            CustomFocusBox.Text = string.Empty;
+            StartFocusMinutes(mins);
+        }
+        else
+        {
+            AllowForegroundInputActivation(activateNow: true);
+            CustomFocusBox.Focus(); // nothing typed yet, so put the caret where the minutes go
+        }
+    }
+
+    private void OnCustomFocusKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) OnCustomFocusClicked(sender, e);
+    }
+
     private void StartFocusMinutes(int mins)
     {
         _liveActivityService.StartPreset(mins, "Focus");
@@ -3516,6 +3535,7 @@ public partial class IslandWindow : Window
             },
             Priority = notif.IsHighPriority ? NotificationPriority.High : NotificationPriority.Normal,
             SourceApp = GetAgentDisplayName(notif.Agent),
+            AgentSessionKey = notif.SessionKey,
             Duration = TimeSpan.FromSeconds(notif.IsHighPriority
                 ? Math.Max(_settings.NotificationDurationSeconds, 6)
                 : _settings.NotificationDurationSeconds)
@@ -5390,6 +5410,7 @@ public partial class IslandWindow : Window
 
     private void OnIntelClipboardClearClicked(object sender, RoutedEventArgs e)
     {
+        if (!ConfirmClear("the clipboard history")) return;
         _intelligence.Clipboard.ClearHistory();
         RenderIntelligenceClipboardTab();
     }
@@ -5582,8 +5603,13 @@ public partial class IslandWindow : Window
     private void OnHistTimeTodayClicked(object sender, RoutedEventArgs e) { _historyTimeFilter = RecentActivityTimePeriod.Today; RenderAgentHistoryList(); }
     private void OnHistTime24hClicked(object sender, RoutedEventArgs e) { _historyTimeFilter = RecentActivityTimePeriod.Last24Hours; RenderAgentHistoryList(); }
 
+    private bool ConfirmClear(string what)
+        => Island.App.Services.Dialogs.Show(this, $"Clear {what}? This can't be undone.", "ISLAND",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+
     private void OnHistClearClicked(object sender, RoutedEventArgs e)
     {
+        if (!ConfirmClear("the activity history")) return;
         _agentHistoryService.ClearHistory();
         _intelligence.Downloads.ClearHistory();
         RenderAgentHistoryList();
@@ -5757,12 +5783,29 @@ public partial class IslandWindow : Window
     {
         var active = _notificationService.ActiveNotification;
         _notificationTimer.Stop();
-        _notificationService.ClearAll();
 
-        if (active?.Kind == NotificationKind.Media && _settings.MediaIntegrationEnabled)
+        if (!string.IsNullOrEmpty(active?.AgentSessionKey))
+        {
+            // Other agents' alerts are listed in the same view, so the whole queue can go
+            _notificationService.ClearAll();
+            _isHoverRevealed = true;
+            _interactiveSession = true;
+            _stateMachine.TransitionTo(IslandState.AgentActivity);
+            _selectedAgentSessionKey = active.AgentSessionKey;
+            _showAgentDetailView = _agentRouter.GetSessionsSnapshot().Any(s => s.SessionKey == active.AgentSessionKey);
+            RenderAgentActivityView();
+            if (!_suppressEnvironmentHooks)
+                _pointerMonitor.SetExpandedHoverTracking(true, waitForEntryFirst: true);
+        }
+        else if (active?.Kind == NotificationKind.Media && _settings.MediaIntegrationEnabled)
+        {
+            _notificationService.ClearAll();
             _stateMachine.TransitionTo(IslandState.Media);
+        }
         else
-            _stateMachine.TransitionTo(IslandState.Compact);
+        {
+            AdvanceOrCloseNotification(); // shows the next waiting alert instead of dropping it
+        }
     }
 
     private void OnDismissNotificationClicked(object sender, RoutedEventArgs e)

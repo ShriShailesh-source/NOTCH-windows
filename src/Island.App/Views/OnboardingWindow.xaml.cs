@@ -86,15 +86,24 @@ public partial class OnboardingWindow : Window
             if (mod is null) continue;
             var cb = new CheckBox
             {
-                Content = mod.DisplayName,
+                Style = (Style)Application.Current.Resources["AppleToggleSwitchStyle"],
                 IsChecked = mod.IsEnabled,
-                Foreground = (Brush)Application.Current.Resources["Brush.TextPrimary"],
-                FontSize = 12,
-                Width = 170,
-                Margin = new Thickness(0, 0, 8, 8)
+                VerticalAlignment = VerticalAlignment.Center
             };
+            System.Windows.Automation.AutomationProperties.SetName(cb, mod.DisplayName);
+            var row = new DockPanel { Width = 170, Margin = new Thickness(0, 0, 8, 10) };
+            DockPanel.SetDock(cb, Dock.Right);
+            row.Children.Add(cb);
+            row.Children.Add(new TextBlock
+            {
+                Text = mod.DisplayName,
+                Style = (Style)Application.Current.Resources["Type.Body"],
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalAlignment = VerticalAlignment.Center
+            });
             _moduleChecks[id] = cb;
-            ModuleCheckPanel.Children.Add(cb);
+            ModuleCheckPanel.Children.Add(row);
         }
     }
 

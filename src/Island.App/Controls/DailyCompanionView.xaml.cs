@@ -41,7 +41,18 @@ public partial class DailyCompanionView : UserControl
         _calendar = calendar;
         _settingsService = settingsService;
         _liveActivity = liveActivity;
-        WeatherCityBox.Text = settingsService.Current.WeatherLocationQuery;
+        SyncWeatherCity();
+    }
+
+    private string? _shownCity;
+
+    // Picks up a city changed in Settings without overwriting one being typed here
+    private void SyncWeatherCity()
+    {
+        var city = _settingsService!.Current.WeatherLocationQuery;
+        if (city == _shownCity) return;
+        _shownCity = city;
+        WeatherCityBox.Text = city;
     }
 
     public void SelectTab(string tab)
@@ -60,6 +71,7 @@ public partial class DailyCompanionView : UserControl
             return;
 
         HighlightTabs();
+        SyncWeatherCity();
         var s = _settingsService.Current;
         WeatherUnitBtn.Content = $"°{s.WeatherTemperatureUnit}";
 
@@ -222,6 +234,15 @@ public partial class DailyCompanionView : UserControl
             Grid.SetColumn(textStack, 1);
             grid.Children.Add(textStack);
 
+            var task = t;
+            var editTaskBtn = new Button
+            {
+                Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                Padding = new Thickness(8, 2, 8, 2),
+                Margin = new Thickness(4, 0, 4, 0),
+                Content = "Edit"
+            };
+            editTaskBtn.Click += (_, _) => BeginTaskEdit(task);
             var delBtn = new Button
             {
                 Style = (Style)Application.Current.Resources["GhostIconButtonStyle"],
@@ -229,9 +250,18 @@ public partial class DailyCompanionView : UserControl
                 Height = 24,
                 Content = "×"
             };
-            delBtn.Click += (_, _) => { if (ConfirmDelete("task")) { _engine.Companion.DeleteTask(taskId); RenderTasks(); } };
-            Grid.SetColumn(delBtn, 2);
-            grid.Children.Add(delBtn);
+            delBtn.Click += (_, _) =>
+            {
+                if (!ConfirmDelete("task")) return;
+                _engine.Companion.DeleteTask(taskId);
+                if (_editingTask?.TaskId == taskId) EndTaskEdit();
+                RenderTasks();
+            };
+            var taskBtns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            taskBtns.Children.Add(editTaskBtn);
+            taskBtns.Children.Add(delBtn);
+            Grid.SetColumn(taskBtns, 2);
+            grid.Children.Add(taskBtns);
 
             row.Child = grid;
             TasksListPanel.Children.Add(row);
@@ -284,7 +314,9 @@ public partial class DailyCompanionView : UserControl
             var pinBtn = new Button { Style = (Style)Application.Current.Resources["PillTabButtonStyle"], Padding = new Thickness(7, 2, 7, 2), Margin = new Thickness(4, 0, 3, 0), Content = n.IsPinned ? "Unpin" : "Pin" };
             pinBtn.Click += (_, _) => { _engine.Companion.ToggleNotePin(noteId); RenderNotes(); };
             var editBtn = new Button { Style = (Style)Application.Current.Resources["PillTabButtonStyle"], Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(0, 0, 4, 0), Content = "Edit" };
-            editBtn.Click += (_, _) => { _editingNoteId = n.NoteId; _editingNotePinned = n.IsPinned; NoteBodyBox.Text = n.Body; };
+            var note = n;
+            editBtn.Click += (_, _) => OpenNote(note);
+            card.MouseLeftButtonUp += (_, _) => OpenNote(note);
             var delBtn = new Button { Style = (Style)Application.Current.Resources["GhostIconButtonStyle"], Width = 24, Height = 24, Content = "×" };
             delBtn.Click += (_, _) => { if (ConfirmDelete("note")) { _engine.Companion.DeleteNote(noteId); RenderNotes(); } };
             btns.Children.Add(pinBtn);
@@ -424,6 +456,7 @@ public partial class DailyCompanionView : UserControl
         if (_settingsService is null) return;
         var s = _settingsService.Current;
         s.WeatherLocationQuery = WeatherCityBox.Text.Trim();
+        _shownCity = s.WeatherLocationQuery;
         _settingsService.Update(s);
         _ = RefreshWeatherAsync(force: true);
     }
@@ -458,31 +491,121 @@ public partial class DailyCompanionView : UserControl
     private void OnTaskInputKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter) AddTaskFromInput();
+        else if (e.Key == Key.Escape && _editingTask is not null) { EndTaskEdit(); e.Handled = true; }
+    }
+
+    private void OnWeatherCityKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) OnUpdateWeatherClicked(sender, new RoutedEventArgs());
+    }
+
+    private void OnReminderInputKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && !string.IsNullOrWhiteSpace(ReminderInputBox.Text)) AddQuickReminder(15);
     }
 
     private void AddTaskFromInput()
     {
         if (_engine is null || string.IsNullOrWhiteSpace(TaskInputBox.Text)) return;
-        _engine.Companion.AddTask(TaskInputBox.Text, _newTaskPriority, DateOnly.FromDateTime(DateTime.Now));
-        TaskInputBox.Text = string.Empty;
+        if (_editingTask is { } t)
+        {
+            _engine.Companion.UpdateTask(t.TaskId, TaskInputBox.Text, _newTaskPriority, _newTaskDue, t.Category, t.Recurrence, t.Notes);
+            EndTaskEdit();
+        }
+        else
+        {
+            _engine.Companion.AddTask(TaskInputBox.Text, _newTaskPriority, _newTaskDue);
+            EndTaskEdit();
+        }
         RenderTasks();
+    }
+
+    private CompanionTaskItem? _editingTask;
+    private DateOnly? _newTaskDue = DateOnly.FromDateTime(DateTime.Now);
+
+    private void BeginTaskEdit(CompanionTaskItem task)
+    {
+        _editingTask = task;
+        _newTaskPriority = task.Priority;
+        TaskPriorityBtn.Content = task.Priority.ToString();
+        SetTaskDue(task.DueDate);
+        AddTaskBtn.Content = "Save";
+        TaskInputBox.Text = task.Title;
+        TaskInputBox.Focus();
+        TaskInputBox.CaretIndex = TaskInputBox.Text.Length;
+    }
+
+    private void EndTaskEdit()
+    {
+        _editingTask = null;
+        _newTaskPriority = TaskPriorityLevel.Normal;
+        TaskPriorityBtn.Content = _newTaskPriority.ToString();
+        SetTaskDue(DateOnly.FromDateTime(DateTime.Now));
+        AddTaskBtn.Content = "+ Add";
+        TaskInputBox.Text = string.Empty;
+    }
+
+    private void SetTaskDue(DateOnly? due)
+    {
+        _newTaskDue = due;
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        TaskDueBtn.Content = due is not { } d ? "No date"
+            : d == today ? "Today"
+            : d == today.AddDays(1) ? "Tomorrow"
+            : d.ToString("MMM d");
+    }
+
+    private void OnCycleTaskDueClicked(object sender, RoutedEventArgs e)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        SetTaskDue(_newTaskDue is not { } d ? today
+            : d < today.AddDays(1) ? today.AddDays(1)
+            : d < today.AddDays(7) ? today.AddDays(7)
+            : null);
     }
 
     private void OnSaveNoteClicked(object sender, RoutedEventArgs e)
     {
         if (_engine is null || string.IsNullOrWhiteSpace(NoteBodyBox.Text)) return;
         _engine.Companion.UpsertNote(_editingNoteId, "", NoteBodyBox.Text, pinned: _editingNoteId is null ? true : _editingNotePinned);
-        _editingNoteId = null;
-        _editingNotePinned = true;
-        NoteBodyBox.Text = string.Empty;
+        ClearNoteEditor();
         RenderNotes();
     }
 
     private void OnNewNoteClicked(object sender, RoutedEventArgs e)
     {
+        if (MayReplaceNote()) ClearNoteEditor();
+    }
+
+    private string _noteAsLoaded = string.Empty;
+
+    private void ClearNoteEditor()
+    {
         _editingNoteId = null;
         _editingNotePinned = true;
+        _noteAsLoaded = string.Empty;
         NoteBodyBox.Text = string.Empty;
+    }
+
+    private bool MayReplaceNote()
+        => string.IsNullOrWhiteSpace(NoteBodyBox.Text) || NoteBodyBox.Text == _noteAsLoaded ||
+           Island.App.Services.Dialogs.Show(this, "You have unsaved text in the note box. Throw it away?", "ISLAND",
+               MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+
+    private void OpenNote(CompanionNoteItem note)
+    {
+        if (_editingNoteId != note.NoteId)
+        {
+            if (!MayReplaceNote()) return;
+            _editingNoteId = note.NoteId;
+            _editingNotePinned = note.IsPinned;
+            _noteAsLoaded = note.Body;
+            NoteBodyBox.Text = note.Body;
+            // A multi-line box can rewrite line endings, so compare against what it now holds
+            _noteAsLoaded = NoteBodyBox.Text;
+        }
+        NoteBodyBox.Focus();
+        NoteBodyBox.CaretIndex = NoteBodyBox.Text.Length;
     }
 
     private void OnNoteSearchChanged(object sender, TextChangedEventArgs e) => RenderNotes();
@@ -498,8 +621,25 @@ public partial class DailyCompanionView : UserControl
         {
             _stopwatch.Start();
             StopwatchToggleBtn.Content = "Pause";
+            WatchStopwatch();
         }
         TickClocks();
+    }
+
+    private System.Windows.Threading.DispatcherTimer? _stopwatchTimer;
+
+    private void WatchStopwatch()
+    {
+        if (_stopwatchTimer is null)
+        {
+            _stopwatchTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+            _stopwatchTimer.Tick += (_, _) =>
+            {
+                if (!_stopwatch.IsRunning) _stopwatchTimer.Stop();
+                else if (IsVisible) TickClocks();
+            };
+        }
+        _stopwatchTimer.Start();
     }
 
     private void OnStopwatchResetClicked(object sender, RoutedEventArgs e)

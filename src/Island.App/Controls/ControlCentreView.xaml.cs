@@ -156,8 +156,26 @@ public partial class ControlCentreView : UserControl
         }
     }
 
+    private System.Windows.Threading.DispatcherTimer? _networkTimer;
+
+    // Keeps the speed reading moving while the Network tab is on screen
+    private void WatchNetwork()
+    {
+        if (_networkTimer is null)
+        {
+            _networkTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            _networkTimer.Tick += (_, _) =>
+            {
+                if (IsVisible && NetworkTab.Visibility == Visibility.Visible) RenderNetwork();
+                else _networkTimer.Stop();
+            };
+        }
+        if (!_networkTimer.IsEnabled) _networkTimer.Start();
+    }
+
     private async void RenderNetwork()
     {
+        WatchNetwork();
         var engine = _engine!;
         var net = await Task.Run(() => engine.Network.SamplePrimaryAdapter());
         NetAdapterText.Text = net.AdapterName;

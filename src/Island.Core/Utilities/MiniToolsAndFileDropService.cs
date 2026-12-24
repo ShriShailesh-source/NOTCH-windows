@@ -677,12 +677,18 @@ public static class MiniToolsEngine
                 return Math.Cbrt(RequireOne());
             case "abs":
                 return Math.Abs(RequireOne());
-            case "sin":
+            case "sinr":
                 return Math.Sin(RequireOne());
-            case "cos":
+            case "cosr":
                 return Math.Cos(RequireOne());
-            case "tan":
+            case "tanr":
                 return Math.Tan(RequireOne());
+            case "sin":
+                return Math.Sin(RequireOne() * Math.PI / 180.0);
+            case "cos":
+                return Math.Cos(RequireOne() * Math.PI / 180.0);
+            case "tan":
+                return Math.Tan(RequireOne() * Math.PI / 180.0);
             case "sind":
                 return Math.Sin(RequireOne() * Math.PI / 180.0);
             case "cosd":
@@ -693,16 +699,16 @@ public static class MiniToolsEngine
             {
                 double x = RequireOne();
                 if (x is < -1 or > 1) throw new MathEvalException("asin() input must be between -1 and 1");
-                return Math.Asin(x);
+                return Math.Asin(x) * 180.0 / Math.PI;
             }
             case "acos":
             {
                 double x = RequireOne();
                 if (x is < -1 or > 1) throw new MathEvalException("acos() input must be between -1 and 1");
-                return Math.Acos(x);
+                return Math.Acos(x) * 180.0 / Math.PI;
             }
             case "atan":
-                return Math.Atan(RequireOne());
+                return Math.Atan(RequireOne()) * 180.0 / Math.PI;
             case "ln":
             {
                 double x = RequireOne();

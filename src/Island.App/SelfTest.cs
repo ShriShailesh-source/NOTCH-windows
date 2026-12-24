@@ -104,6 +104,16 @@ internal static class SelfTest
             PressText(companion, "+ Add");
             return engine.Companion.QueryTasks(true).Count == before + 1 && companion.TaskInputBox.Text.Length == 0;
         });
+        Check("Companion: edit a task", () =>
+        {
+            companion.SelectTab("tasks");
+            int before = engine.Companion.QueryTasks(true).Count;
+            PressText(companion, "Edit");
+            bool editing = companion.AddTaskBtn.Content as string == "Save";
+            Press(companion.AddTaskBtn);
+            return editing && companion.AddTaskBtn.Content as string == "+ Add"
+                && engine.Companion.QueryTasks(true).Count == before;
+        });
         Check("Companion: save a note", () =>
         {
             companion.SelectTab("notes");
@@ -135,6 +145,12 @@ internal static class SelfTest
             tools.CalcInputBox.Text = "(128*4)+32";
             Wait();
             return tools.CalcResultText.Text == "544";
+        });
+        Check("Calculator uses degrees", () =>
+        {
+            tools.CalcInputBox.Text = "sin(90)";
+            Wait();
+            return tools.CalcResultText.Text == "1";
         });
         Check("Unit converter converts", () =>
         {

@@ -375,6 +375,14 @@ public partial class SettingsWindow : Window
         if (_isLoading || _intelligence is null) return;
         if (PersonaCombo.SelectedItem is ComboBoxItem cbi && cbi.Tag is string pid)
         {
+            if (string.Equals(pid, _settingsService.Current.ActivePersonaId, StringComparison.OrdinalIgnoreCase)) return;
+            if (!Confirm("Switching workspace changes the theme and turns some features on or off. Switch?"))
+            {
+                _isLoading = true;
+                SelectComboByTag(PersonaCombo, _settingsService.Current.ActivePersonaId);
+                _isLoading = false;
+                return;
+            }
             var copy = _settingsService.Current.Clone();
             _intelligence.Personas.ApplyPersonaToSettings(pid, copy);
             _settingsService.Update(copy);
@@ -558,6 +566,7 @@ public partial class SettingsWindow : Window
             top.Children.Add(statusPill);
             stack.Children.Add(top);
 
+            StackPanel? technical = null;
             if (diag is not null)
             {
                 int technicalStart = stack.Children.Count;
@@ -613,7 +622,7 @@ public partial class SettingsWindow : Window
                     });
                 }
                 // The step-by-step checks are only useful when something is wrong, so they sit behind a toggle
-                var technical = new StackPanel { Visibility = Visibility.Collapsed };
+                technical = new StackPanel { Visibility = Visibility.Collapsed };
                 while (stack.Children.Count > technicalStart)
                 {
                     var child = stack.Children[technicalStart];
@@ -631,7 +640,7 @@ public partial class SettingsWindow : Window
                 };
                 detailsToggle.Click += (_, _) =>
                 {
-                    bool show = technical.Visibility != Visibility.Visible;
+                    bool show = technical!.Visibility != Visibility.Visible;
                     technical.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
                     detailsToggle.Content = show ? "Hide details" : "Show details";
                 };
@@ -692,8 +701,9 @@ public partial class SettingsWindow : Window
                     };
                     reconnectBtn.Click += (_, _) =>
                     {
-                        InstallProvider(status.Agent);
-                        _lastTestMessages[status.Agent] = "Re-registered valid hook configuration.";
+                        _lastTestMessages[status.Agent] = InstallProvider(status.Agent)
+                            ? "Reconnected."
+                            : CouldNotConnect;
                         RefreshIntegrationsPage();
                     };
                     controlsWrap.Children.Add(reconnectBtn);
@@ -760,7 +770,7 @@ public partial class SettingsWindow : Window
                 Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
                 Padding = new Thickness(9, 5, 9, 5),
                 Margin = new Thickness(0, 0, 6, 6),
-                Content = status.Agent == AgentKind.ChatGPT ? "Test Bridge" : "Test Pipe"
+                Content = "Test connection"
             };
             testBtn.Click += async (_, _) =>
             {
@@ -776,14 +786,13 @@ public partial class SettingsWindow : Window
                 _lastTestMessages[status.Agent] = msg;
                 await Dispatcher.InvokeAsync(RefreshIntegrationsPage, System.Windows.Threading.DispatcherPriority.Background);
             };
-            controlsWrap.Children.Add(testBtn);
 
             var synthBtn = new Button
             {
                 Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
                 Padding = new Thickness(9, 5, 9, 5),
                 Margin = new Thickness(0, 0, 6, 6),
-                Content = "Synthetic Test"
+                Content = "Send test event"
             };
             synthBtn.Click += (_, _) =>
             {
@@ -791,7 +800,18 @@ public partial class SettingsWindow : Window
                 _lastTestMessages[status.Agent] = msg;
                 Dispatcher.BeginInvoke(RefreshIntegrationsPage, System.Windows.Threading.DispatcherPriority.Background);
             };
-            controlsWrap.Children.Add(synthBtn);
+            if (technical is null)
+            {
+                controlsWrap.Children.Add(testBtn);
+                controlsWrap.Children.Add(synthBtn);
+            }
+            else
+            {
+                var tests = new WrapPanel();
+                tests.Children.Add(testBtn);
+                tests.Children.Add(synthBtn);
+                technical.Children.Add(tests);
+            }
 
             bool monOn = currentSettings.IsProviderEnabled(status.Agent);
             bool notifOn = currentSettings.IsProviderNotificationEnabled(status.Agent);
@@ -851,21 +871,22 @@ public partial class SettingsWindow : Window
         }
         else
         {
-            InstallProvider(kind);
-            _lastTestMessages[kind] = "Hooks installed — click Test Integration or start an agent turn to verify.";
+            _lastTestMessages[kind] = InstallProvider(kind)
+                ? "Connected. Start an agent task to check it."
+                : CouldNotConnect;
         }
         RefreshIntegrationsPage();
     }
 
-    private void InstallProvider(AgentKind kind)
+    private const string CouldNotConnect = "Couldn't connect. Its settings file may be locked or broken.";
+
+    private bool InstallProvider(AgentKind kind) => kind switch
     {
-        switch (kind)
-        {
-            case AgentKind.ClaudeCode: _hookInstaller.InstallClaudeCodeHooks(); break;
-            case AgentKind.OpenAICodex: _hookInstaller.InstallCodexHooks(); break;
-            case AgentKind.Antigravity: _hookInstaller.InstallAntigravityHooks(); break;
-        }
-    }
+        AgentKind.ClaudeCode => _hookInstaller.InstallClaudeCodeHooks(),
+        AgentKind.OpenAICodex => _hookInstaller.InstallCodexHooks(),
+        AgentKind.Antigravity => _hookInstaller.InstallAntigravityHooks(),
+        _ => false
+    };
 
     private void OnRefreshIntegrationsClicked(object sender, RoutedEventArgs e)
     {
@@ -875,12 +896,8 @@ public partial class SettingsWindow : Window
 
     private void OnConnectAllProvidersClicked(object sender, RoutedEventArgs e)
     {
-        _hookInstaller.InstallClaudeCodeHooks();
-        _hookInstaller.InstallCodexHooks();
-        _hookInstaller.InstallAntigravityHooks();
-        _lastTestMessages[AgentKind.ClaudeCode] = "Hooks connected in ~/.claude/settings.json.";
-        _lastTestMessages[AgentKind.OpenAICodex] = "Hooks connected in ~/.codex/hooks.json.";
-        _lastTestMessages[AgentKind.Antigravity] = "Hooks connected in ~/.gemini/config/hooks.json.";
+        foreach (var kind in new[] { AgentKind.ClaudeCode, AgentKind.OpenAICodex, AgentKind.Antigravity })
+            _lastTestMessages[kind] = InstallProvider(kind) ? "Connected." : CouldNotConnect;
         RefreshIntegrationsPage();
     }
 

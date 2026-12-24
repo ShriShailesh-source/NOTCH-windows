@@ -123,9 +123,9 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
-                                <Button Grid.Row="0" Grid.Column="0" Content="sin" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="sin(" ToolTip="Sine (radians). sind() takes degrees"/>
-                <Button Grid.Row="0" Grid.Column="1" Content="cos" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="cos(" ToolTip="Cosine (radians)"/>
-                <Button Grid.Row="0" Grid.Column="2" Content="tan" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="tan(" ToolTip="Tangent (radians)"/>
+                                <Button Grid.Row="0" Grid.Column="0" Content="sin" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="sin(" ToolTip="Sine (degrees). Type sinr() for radians"/>
+                <Button Grid.Row="0" Grid.Column="1" Content="cos" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="cos(" ToolTip="Cosine (degrees)"/>
+                <Button Grid.Row="0" Grid.Column="2" Content="tan" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="tan(" ToolTip="Tangent (degrees)"/>
                 <Button Grid.Row="0" Grid.Column="3" Content="π" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="pi" ToolTip="Pi (3.14159...)"/>
                 <Button Grid.Row="0" Grid.Column="4" Content="C" Style="{StaticResource CalcOpBtn}" Click="OnCalcClearClicked" ToolTip="Clear expression (Esc)"/>
 
@@ -145,7 +145,7 @@
                 <Button Grid.Row="3" Grid.Column="1" Content="5" Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="5"/>
                 <Button Grid.Row="3" Grid.Column="2" Content="6" Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="6"/>
                 <Button Grid.Row="3" Grid.Column="3" Content="×" Style="{StaticResource CalcOpBtn}" Click="OnCalcKeyClicked" Tag="*"/>
-                <Button Grid.Row="3" Grid.Column="4" Grid.RowSpan="3" Content="=" Style="{StaticResource CalcEqBtn}" Click="OnCalcEqualsClicked" ToolTip="Evaluate expression"/>
+                <Button Grid.Row="3" Grid.Column="4" Grid.RowSpan="3" Content="=" Style="{StaticResource CalcEqBtn}" Click="OnCalcEqualsClicked" ToolTip="Use the answer in your next sum"/>
 
                 <Button Grid.Row="4" Grid.Column="0" Content="1" Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="1"/>
                 <Button Grid.Row="4" Grid.Column="1" Content="2" Style="{StaticResource CalcKeyBtn}" Click="OnCalcKeyClicked" Tag="2"/>
@@ -359,6 +359,7 @@
                          TextChanged="OnQrChanged"/>
                 <TextBlock x:Name="QrStatusText" Text="ISO/IEC 18004 QR Code (ECC Level M)" FontSize="10.5" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,8,0,8" TextWrapping="Wrap"/>
                 <StackPanel Orientation="Horizontal">
+                    <Button x:Name="CopyQrImageBtn" Content="Copy image" Style="{StaticResource SecondaryGlassButtonStyle}" Height="28" Padding="10,0" FontSize="11" Margin="0,0,6,0" Click="OnCopyQrImageClicked" Focusable="False"/>
                     <Button x:Name="CopyQrSvgBtn" Content="Copy SVG" Style="{StaticResource SecondaryGlassButtonStyle}" Height="28" Padding="10,0" FontSize="11" Click="OnCopyQrSvgClicked" Focusable="False"/>
                     <Button Content="Clear" Style="{StaticResource PillTabButtonStyle}" Height="28" Padding="10,0" FontSize="11" Margin="6,0,0,0" Click="OnClearQrClicked" Focusable="False"/>
                 </StackPanel>

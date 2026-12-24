@@ -34,6 +34,7 @@ public partial class FileDropView : UserControl
             button.IsEnabled = items.Count > 0;
             button.Opacity = items.Count > 0 ? 1.0 : 0.4;
         }
+        ZipBtn.Content = items.Count > 1 ? $"ZIP all {items.Count}" : "Create ZIP";
         // An empty shelf is one big drop target; the list and actions appear with the first file
         bool empty = items.Count == 0;
         Grid.SetRowSpan(DropTargetBorder, empty ? 4 : 1);
@@ -73,7 +74,7 @@ public partial class FileDropView : UserControl
             {
                 try { Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{pathCopy}\"") { UseShellExecute = true }); } catch { }
             };
-            var selBtn = new Button { Style = (Style)Application.Current.Resources["PillTabButtonStyle"], Padding = new Thickness(8, 2, 8, 2), Content = selected ? "Active" : "Select" };
+            var selBtn = new Button { Style = (Style)Application.Current.Resources["PillTabButtonStyle"], Padding = new Thickness(8, 2, 8, 2), Content = selected ? "Selected" : "Select" };
             selBtn.Click += (_, _) => { _selectedPath = pathCopy; Render(); };
             btns.Children.Add(expBtn);
             btns.Children.Add(selBtn);
@@ -90,19 +91,48 @@ public partial class FileDropView : UserControl
             g.Children.Add(btns);
 
             card.Child = g;
+            EnableDragOut(card, pathCopy);
             DroppedFilesPanel.Children.Add(card);
         }
     }
 
+    private bool _draggingOut;
+
+    // Lets a shelf item be dragged into Explorer, a mail or a chat. Always a copy, so nothing is lost.
+    private void EnableDragOut(Border card, string path)
+    {
+        System.Windows.Point? start = null;
+        card.ToolTip = "Drag me out to drop a copy somewhere";
+        card.Cursor = System.Windows.Input.Cursors.Hand;
+        card.MouseLeftButtonDown += (_, e) => start = e.GetPosition(this);
+        card.MouseLeftButtonUp += (_, _) => start = null;
+        card.MouseMove += (_, e) =>
+        {
+            if (start is not { } from || e.LeftButton != System.Windows.Input.MouseButtonState.Pressed) return;
+            var now = e.GetPosition(this);
+            if (Math.Abs(now.X - from.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                Math.Abs(now.Y - from.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            start = null;
+            if (!File.Exists(path) && !Directory.Exists(path))
+            {
+                FileDropStatusText.Text = "That file isn't there any more.";
+                return;
+            }
+            _draggingOut = true;
+            try { DragDrop.DoDragDrop(card, new DataObject(DataFormats.FileDrop, new[] { path }), DragDropEffects.Copy); }
+            finally { _draggingOut = false; }
+        };
+    }
+
     private void OnDragOver(object sender, DragEventArgs e)
     {
-        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Effects = !_draggingOut && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
 
     private void OnDrop(object sender, DragEventArgs e)
     {
-        if (_engine is null || !e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+        if (_draggingOut || _engine is null || !e.Data.GetDataPresent(DataFormats.FileDrop)) return;
         if (e.Data.GetData(DataFormats.FileDrop) is string[] paths && paths.Length > 0)
         {
             var added = _engine.FileDrop.AddDroppedPaths(paths);

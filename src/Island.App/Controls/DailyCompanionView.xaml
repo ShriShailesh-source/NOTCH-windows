@@ -78,7 +78,7 @@
                             <TextBox x:Name="WeatherCityBox" Style="{StaticResource AuroraTextBoxStyle}" Grid.Column="0"
                                      Background="{DynamicResource Brush.ControlFill}" Foreground="{DynamicResource Brush.TextPrimary}"
                                      BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="1"
-                                     Padding="8,4" FontSize="12" ToolTip="City name (e.g. Bengaluru, London, Seattle)" />
+                                     Padding="8,4" FontSize="12" KeyDown="OnWeatherCityKeyDown" ToolTip="City name (e.g. Bengaluru, London, Seattle)" />
                             <TextBlock Grid.Column="0" Text="Type a city, e.g. Chennai" IsHitTestVisible="False"
                                        Margin="12,0,0,0" VerticalAlignment="Center">
                                 <TextBlock.Style>
@@ -127,6 +127,8 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="4" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="4" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBox x:Name="TaskInputBox" Style="{StaticResource AuroraTextBoxStyle}" Grid.Column="0"
                          Background="{DynamicResource Brush.ControlFill}" Foreground="{DynamicResource Brush.TextPrimary}"
@@ -134,7 +136,8 @@
                          KeyDown="OnTaskInputKeyDown" />
                 <TextBlock Grid.Column="0" Tag="{Binding ElementName=TaskInputBox}" Text="Add a task and press Enter" Style="{StaticResource InputHint}" />
                 <Button x:Name="TaskPriorityBtn" Grid.Column="2" Style="{StaticResource PillTabButtonStyle}" Padding="9,5" Content="Normal" Click="OnCycleTaskPriorityClicked" />
-                <Button Grid.Column="4" Style="{StaticResource SecondaryGlassButtonStyle}" Padding="11,5" Content="+ Add" Click="OnAddTaskClicked" />
+                <Button x:Name="TaskDueBtn" Grid.Column="4" Style="{StaticResource PillTabButtonStyle}" Padding="9,5" Content="Today" Click="OnCycleTaskDueClicked" ToolTip="Due date" />
+                <Button x:Name="AddTaskBtn" Grid.Column="6" Style="{StaticResource SecondaryGlassButtonStyle}" Padding="11,5" Content="+ Add" Click="OnAddTaskClicked" />
             </Grid>
             <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
                 <StackPanel x:Name="TasksListPanel" />
@@ -206,7 +209,8 @@
                     </Grid.ColumnDefinitions>
                     <TextBox x:Name="ReminderInputBox" Style="{StaticResource AuroraTextBoxStyle}" Grid.Column="0"
                              Background="{DynamicResource Brush.ControlFill}" Foreground="{DynamicResource Brush.TextPrimary}"
-                             BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="1" Padding="8,5" FontSize="12" />
+                             BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="1" Padding="8,5" FontSize="12"
+                             KeyDown="OnReminderInputKeyDown" />
                     <TextBlock Grid.Column="0" Tag="{Binding ElementName=ReminderInputBox}" Text="Remind me to..." Style="{StaticResource InputHint}" />
                     <Button Grid.Column="2" Style="{StaticResource PillTabButtonStyle}" Padding="9,5" Content="+15m" Click="OnAddReminder15Clicked" />
                     <Button Grid.Column="4" Style="{StaticResource PillTabButtonStyle}" Padding="9,5" Content="+1h" Click="OnAddReminder60Clicked" />
