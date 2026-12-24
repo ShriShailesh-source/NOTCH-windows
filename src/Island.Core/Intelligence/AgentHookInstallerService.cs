@@ -31,7 +31,7 @@ public sealed class AgentHookInstallerService
     };
 
     private static readonly string[] CodexLifecycleEvents = { "SessionStart", "UserPromptSubmit", "Stop" };
-    private static readonly string[] CodexToolEvents = { "PreToolUse", "PostToolUse" };
+    private static readonly string[] CodexToolEvents = { "PreToolUse", "PostToolUse", "PermissionRequest" };
 
     // Documented Antigravity hooks.json events (language_server.exe schema)
     private static readonly string[] AntigravityLifecycleEvents = { "PreInvocation", "PostInvocation", "Stop" };
@@ -188,6 +188,9 @@ public sealed class AgentHookInstallerService
                     }
                 }
             }
+
+            if (kind == AgentKind.OpenAICodex && !hookContainer.ContainsKey("PermissionRequest"))
+                return (true, false, "Approval alerts are missing; reconnect to add them.");
 
             return (true, true, string.Empty);
         }

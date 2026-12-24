@@ -1246,8 +1246,13 @@ public partial class IslandWindow : Window
         if (_latestLiveActivity.IsActive && _latestLiveActivity.IsRunning)
             return true;
 
-        // Automatic background mode auto-reveals ONLY while active downloads are in progress (and 4s completion settle).
-        // Agents, ChatGPT, and Media remain discreet behind other apps unless hovered or AlwaysVisible.
+        // An AI that is busy or waiting for you stays on screen too
+        if (_settings.AgentIntelligenceEnabled &&
+            _agentRouter.GetSessionsSnapshot().Any(s => s.HasCompactBannerActivity() && (s.IsActivelyWorking || s.IsWaiting)))
+            return true;
+
+        // Otherwise Automatic background mode auto-reveals only for downloads in progress (and 4s completion settle).
+        // Media stays discreet behind other apps unless hovered or AlwaysVisible.
         if (!_settings.ActivityRadarEnabled || !_settings.RadarMonitorDownloads)
             return false;
 
@@ -3405,7 +3410,13 @@ public partial class IslandWindow : Window
         {
             Title = notif.Title,
             Subtitle = notif.Subtitle,
-            Kind = NotificationKind.Info,
+            Kind = notif.State switch
+            {
+                AgentActivityState.Completed => NotificationKind.AgentDone,
+                AgentActivityState.WaitingForApproval or AgentActivityState.WaitingForUserInput => NotificationKind.AgentWaiting,
+                AgentActivityState.Failed => NotificationKind.AgentError,
+                _ => NotificationKind.Info
+            },
             Priority = notif.IsHighPriority ? NotificationPriority.High : NotificationPriority.Normal,
             SourceApp = GetAgentDisplayName(notif.Agent),
             Duration = TimeSpan.FromSeconds(notif.IsHighPriority
@@ -3418,6 +3429,8 @@ public partial class IslandWindow : Window
     {
         var now = DateTimeOffset.UtcNow;
         bool staleChanged = _agentRouter.EvaluateStaleSessions(now);
+        if (staleChanged)
+            EvaluateAndApplyWindowLayer(allowBackgroundTransition: true); // a silent session no longer holds the island up
 
         if (_stateMachine.CurrentState == IslandState.Compact)
         {
@@ -5534,12 +5547,17 @@ public partial class IslandWindow : Window
 
         NotifGlyphPath.Fill = SignatureMotionEffects.ResolveActivityBrush(kind switch
         {
-            NotificationKind.Battery or NotificationKind.System => ActivityVisualKind.System,
+            NotificationKind.Battery or NotificationKind.System or NotificationKind.AgentDone => ActivityVisualKind.System,
+            NotificationKind.AgentWaiting => ActivityVisualKind.Warning,
+            NotificationKind.AgentError => ActivityVisualKind.Error,
             _ => ActivityVisualKind.Notification
         });
 
         NotifGlyphPath.Data = Geometry.Parse(kind switch
         {
+            NotificationKind.AgentDone => "M9,16.17L4.83,12L3.41,13.41L9,19L21,7L19.59,5.59L9,16.17Z",
+            NotificationKind.AgentWaiting => "M10,19H14V23H10V19M10,1H14V16H10V1Z",
+            NotificationKind.AgentError => "M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z",
             NotificationKind.Media => "M12,3V13.55A4,4 0 1,0 14,17V7H18V3H12Z",
             NotificationKind.Battery => "M16,20H8V6H16M16.67,4H15V2H9V4H7.33A1.33,1.33 0 0,0 6,5.33V20.67C6,21.4 6.6,22 7.33,22H16.67A1.33,1.33 0 0,0 18,20.67V5.33C18,4.6 17.4,4 16.67,4Z",
             _ => "M12,2A7,7 0 0,0 5,9V14L3,16V17H21V16L19,14V9A7,7 0 0,0 12,2M10,19A2,2 0 0,0 12,21A2,2 0 0,0 14,19H10Z"

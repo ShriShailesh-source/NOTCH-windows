@@ -286,7 +286,7 @@ public sealed class DownloadMonitoringV8Tests : IDisposable
 
             try
             {
-                // 1. Live Antigravity + ChatGPT activity must NOT auto-reveal in Automatic mode
+                // 1. A busy AI keeps the island on screen in Automatic mode
                 router.Ingest(new RawAgentBridgeEnvelope
                 {
                     Source = "antigravity",
@@ -294,7 +294,7 @@ public sealed class DownloadMonitoringV8Tests : IDisposable
                     PayloadJson = """{"session_id":"agy-dl-test","tool_name":"edit_file","file_path":"C:/src/A.cs"}"""
                 }, settings);
                 engine.ChatGptBridge.InjectJsonPayload("""{"session_id":"gpt-dl-test","state":"generating","browser":"Chrome","tab_active":true}""");
-                Assert.False(win.QaHasAutoRevealActivity());
+                Assert.True(win.QaHasAutoRevealActivity());
 
                 // 2. Starting a download enables auto-reveal and isolates the expanded panel to Downloader-only mode
                 engine.Downloads.ReportApplicationDownload("ext:chrome:42", "ISO-Release.zip", "Chrome", 25_000_000, 100_000_000, DownloadStatus.Downloading, "cdn.example");

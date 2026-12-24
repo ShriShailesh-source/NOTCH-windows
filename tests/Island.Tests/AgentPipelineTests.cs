@@ -40,6 +40,7 @@ public class AgentPipelineTests : IDisposable
 
         var command = JsonNode.Parse(File.ReadAllText(path))!["hooks"]!["Stop"]![0]!["hooks"]![0]!["command"]!.ToString();
         Assert.StartsWith(expectedStart, command);
+        Assert.Contains("PermissionRequest", File.ReadAllText(path));
         Assert.True(installer.ValidateHookConfig(AgentKind.OpenAICodex, path).Valid);
     }
 

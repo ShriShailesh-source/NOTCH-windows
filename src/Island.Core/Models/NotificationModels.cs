@@ -6,7 +6,10 @@ public enum NotificationKind
     Media = 1,
     Battery = 2,
     System = 3,
-    WindowsToast = 4
+    WindowsToast = 4,
+    AgentDone = 5,
+    AgentWaiting = 6,
+    AgentError = 7
 }
 
 public enum NotificationPriority
