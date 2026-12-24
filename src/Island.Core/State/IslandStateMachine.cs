@@ -110,7 +110,7 @@ public sealed class IslandStateMachine
                 CornerRadius: compactRadius),
 
             IslandState.Notification => new IslandGeometry(416, 82, R(34)),
-            IslandState.ExpandedHub => new IslandGeometry(484, 282, R(34)),
+            IslandState.ExpandedHub => new IslandGeometry(484, 340, R(34)),
             IslandState.Media => new IslandGeometry(468, 224, R(36)),
             IslandState.Calendar => new IslandGeometry(472, 460, R(34)),
             IslandState.SystemStatus => new IslandGeometry(476, 372, R(34)),

@@ -3274,6 +3274,16 @@ public partial class IslandWindow : Window
         var now = DateTime.Now;
         HubDateText.Text = $" · {now:ddd, MMM d}";
         HubCalendarSubtext.Text = DescribeNextEvent(now) ?? now.ToString("dddd, MMM d");
+        HubDayText.Text = now.Day.ToString();
+
+        // 44px ring with a 4px stroke: the circle is about 31.4 stroke widths round.
+        double cpu = Math.Clamp(_latestMetrics.CpuPercent, 0, 100);
+        HubCpuText.Text = $"{cpu:0}%";
+        HubCpuRing.StrokeDashArray = new DoubleCollection { cpu / 100.0 * 31.4, 100 };
+
+        bool showArt = _settings.MediaIntegrationEnabled && _latestMedia.HasActiveSession && _cachedArtImage is not null;
+        HubMediaArt.Background = showArt ? new ImageBrush(_cachedArtImage) { Stretch = Stretch.UniformToFill } : null;
+        HubMediaArt.Visibility = showArt ? Visibility.Visible : Visibility.Collapsed;
 
         var ctx = RefreshAdaptiveContext();
         if (ctx.Mode != DesktopContextMode.Ambient)
