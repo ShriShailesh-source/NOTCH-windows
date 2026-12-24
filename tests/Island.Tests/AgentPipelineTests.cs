@@ -28,6 +28,21 @@ public class AgentPipelineTests : IDisposable
         catch { }
     }
 
+    [Theory]
+    [InlineData(@"C:\ISLAND\ISLAND-Bridge.exe", @"C:\ISLAND\ISLAND-Bridge.exe --source codex")]
+    [InlineData(@"C:\ISLAND\My Apps\ISLAND-Bridge.exe", @"& 'C:\ISLAND\My Apps\ISLAND-Bridge.exe' --source codex")]
+    public void CodexHookCommand_CanBeRunByPowerShell(string bridge, string expectedStart)
+    {
+        var path = Path.Combine(_tempDir, "codex-hooks.json");
+        var installer = new AgentHookInstallerService(Path.Combine(_tempDir, "diag.json"));
+
+        Assert.True(installer.InstallCodexHooks(bridge, path));
+
+        var command = JsonNode.Parse(File.ReadAllText(path))!["hooks"]!["Stop"]![0]!["hooks"]![0]!["command"]!.ToString();
+        Assert.StartsWith(expectedStart, command);
+        Assert.True(installer.ValidateHookConfig(AgentKind.OpenAICodex, path).Valid);
+    }
+
     [Fact]
     public void PresenceClassify_FiltersElectronHelpersAndPreservesMultipleInstances()
     {

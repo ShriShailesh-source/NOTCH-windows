@@ -172,6 +172,12 @@ public sealed class AgentHookInstallerService
                         foreach (var sub in nested)
                         {
                             var cmdStr = sub?["command"]?.ToString();
+                            if (kind == AgentKind.OpenAICodex && cmdStr is not null &&
+                                cmdStr.StartsWith('"') &&
+                                cmdStr.Contains(BridgeMarker, StringComparison.OrdinalIgnoreCase))
+                            {
+                                return (true, false, "Codex cannot run the old hook command; reconnect to fix it.");
+                            }
                             if (!string.IsNullOrWhiteSpace(cmdStr) &&
                                 cmdStr.Contains(BridgeMarker, StringComparison.OrdinalIgnoreCase) &&
                                 !CheckBridgeCommandExeExists(cmdStr, out string missingErr))
@@ -198,9 +204,12 @@ public sealed class AgentHookInstallerService
             return true;
 
         string exePath = command.Trim();
-        if (exePath.StartsWith('"'))
+        if (exePath.StartsWith("& ", StringComparison.Ordinal))
+            exePath = exePath[2..].TrimStart();
+
+        if (exePath.StartsWith('"') || exePath.StartsWith('\''))
         {
-            int endQuote = exePath.IndexOf('"', 1);
+            int endQuote = exePath.IndexOf(exePath[0], 1);
             if (endQuote > 1)
                 exePath = exePath[1..endQuote];
         }
@@ -692,6 +701,14 @@ public sealed class AgentHookInstallerService
         }
     }
 
+    // Codex on Windows runs hooks through PowerShell, where a command that starts with a quoted
+    // path is only a piece of text and fails with "exit code 1". A plain path runs in PowerShell
+    // and cmd alike; a path with spaces or symbols needs PowerShell's call operator.
+    private static string CodexProgramToken(string exe)
+        => exe.All(ch => char.IsLetterOrDigit(ch) || ch is '\\' or '/' or ':' or '.' or '-' or '_' or '~')
+            ? exe
+            : $"& '{exe.Replace("'", "''")}'";
+
     private static bool MergeStandardHooksJson(
         string filePath,
         string sourceName,
@@ -737,7 +754,8 @@ public sealed class AgentHookInstallerService
                         arr.RemoveAt(i);
                 }
 
-                string cmd = $"\"{bridgeExe}\" --source {sourceName} --event {ev}";
+                string program = sourceName == "codex" ? CodexProgramToken(bridgeExe) : $"\"{bridgeExe}\"";
+                string cmd = $"{program} --source {sourceName} --event {ev}";
                 var entry = new JsonObject
                 {
                     ["hooks"] = new JsonArray
