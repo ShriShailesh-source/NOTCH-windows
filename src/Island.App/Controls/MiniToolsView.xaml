@@ -50,6 +50,8 @@
                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M15,18L9,12L15,6V18Z" />
                 </Button>
                 <TextBlock Text="Mini Tools" Style="{StaticResource Type.DisplayTitle}" FontSize="15" VerticalAlignment="Center"/>
+                <TextBlock x:Name="ToastText" Style="{StaticResource Type.Caption}" Foreground="{DynamicResource Brush.AccentPrimary}"
+                           Margin="12,0,0,0" MaxWidth="240" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
             </StackPanel>
             <Button Grid.Column="1" Style="{StaticResource IslandIconButtonStyle}" Width="32" Height="32" Click="OnCollapseClicked" ToolTip="Collapse" Focusable="False">
                 <Path Width="10" Height="10" Stretch="Uniform"

@@ -257,6 +257,9 @@ public partial class App : Application
             _hookInstaller is null || _agentHistoryService is null)
             return;
 
+        // The island sits above other windows, so close it or it covers Settings
+        _islandWindow?.CollapseForWindow();
+
         if (_settingsWindow is { IsLoaded: true })
         {
             if (openIntegrationsTab)
@@ -796,6 +799,7 @@ public partial class App : Application
             swLight.Close();
 
             System.IO.File.WriteAllText(System.IO.Path.Combine(outDir, "_qa_stability.txt"), stabilityLog.ToString());
+            SelfTest.Run(island, stateMachine, intelEng, outDir);
             island.Close();
         }
         catch (Exception ex)

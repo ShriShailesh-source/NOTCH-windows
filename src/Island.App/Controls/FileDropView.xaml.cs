@@ -117,7 +117,7 @@ public partial class FileDropView : UserControl
     private void OnMoveDownloadsClicked(object sender, RoutedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(_selectedPath)) return;
-        var res = MessageBox.Show(
+        var res = Island.App.Services.Dialogs.Show(this,
             $"Move '{Path.GetFileName(_selectedPath)}' to your Downloads folder?",
             "ISLAND File Drop — Confirm Move",
             MessageBoxButton.YesNo,
@@ -139,7 +139,7 @@ public partial class FileDropView : UserControl
         var (ok, msg) = await Task.Run(() => drop.CopyOrMoveFile(source, dl, move, confirmedOverwrite: false));
         if (!ok && msg.Contains("already exists", StringComparison.OrdinalIgnoreCase))
         {
-            var ow = MessageBox.Show(msg + "\n\nOverwrite existing file?", "Confirm Overwrite", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            var ow = Island.App.Services.Dialogs.Show(this, msg + "\n\nOverwrite existing file?", "Confirm Overwrite", MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (ow == MessageBoxResult.Yes)
                 (ok, msg) = await Task.Run(() => drop.CopyOrMoveFile(source, dl, move, confirmedOverwrite: true));
         }

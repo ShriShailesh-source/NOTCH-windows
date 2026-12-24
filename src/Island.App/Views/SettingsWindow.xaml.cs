@@ -490,7 +490,7 @@ public partial class SettingsWindow : Window
 
             var card = new Border
             {
-                Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
+                Style = (Style)FindResource("AuroraSurfaceCardStyle"),
                 Padding = new Thickness(16, 12, 16, 12),
                 Margin = new Thickness(0, 0, 0, 10)
             };
@@ -673,7 +673,7 @@ public partial class SettingsWindow : Window
             {
                 var connectBtn = new Button
                 {
-                    Style = (Style)Application.Current.Resources["SecondaryGlassButtonStyle"],
+                    Style = (Style)FindResource("SecondaryGlassButtonStyle"),
                     Padding = new Thickness(10, 5, 10, 5),
                     Margin = new Thickness(0, 0, 6, 6),
                     Content = status.HooksConnected ? "Disconnect" : (configBroken ? "Repair" : "Connect")
@@ -718,7 +718,7 @@ public partial class SettingsWindow : Window
 
                 var bridgeBtn = new Button
                 {
-                    Style = (Style)Application.Current.Resources["SecondaryGlassButtonStyle"],
+                    Style = (Style)FindResource("SecondaryGlassButtonStyle"),
                     Padding = new Thickness(10, 5, 10, 5),
                     Margin = new Thickness(0, 0, 6, 6),
                     Content = bridgeOn ? "Disconnect Browser Bridge" : "Enable Browser Bridge"

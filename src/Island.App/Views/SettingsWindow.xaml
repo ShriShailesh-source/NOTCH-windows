@@ -10,11 +10,84 @@
         Background="Transparent"
         ResizeMode="NoResize">
 
+    <!-- Same surfaces as the island: one dark sheet, soft borderless tiles, pill buttons -->
+    <Window.Resources>
+        <Style x:Key="AuroraSurfaceCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceCard}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="22" />
+        </Style>
+
+        <Style x:Key="SidebarNavButtonStyle" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+            <Setter Property="FontFamily" Value="{StaticResource Font.Text}" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Margin" Value="0,2" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="17" Padding="14,9">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.ControlFill}" />
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.ControlHover}" />
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SecondaryGlassButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource Brush.ControlFill}" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+            <Setter Property="FontFamily" Value="{StaticResource Font.Text}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Padding" Value="14,7" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="15" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource Brush.ControlHover}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Root" Property="Opacity" Value="0.72" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Root" Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="TextBox" BasedOn="{StaticResource AuroraTextBoxStyle}">
+            <Setter Property="Background" Value="{DynamicResource Brush.ControlFill}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+    </Window.Resources>
+
     <Border Margin="18"
-            Background="{DynamicResource Brush.DialogBg}"
+            Background="{DynamicResource Brush.CapsuleBg}"
             BorderBrush="{DynamicResource Brush.GlassBorder}"
             BorderThickness="1"
-            CornerRadius="20">
+            CornerRadius="32">
         <Border.Effect>
             <DropShadowEffect BlurRadius="28" ShadowDepth="8" Opacity="0.52" Color="#000000" />
         </Border.Effect>
@@ -27,11 +100,7 @@
 
             <!-- Left Sidebar -->
             <Border Grid.Column="0"
-                    Background="{DynamicResource Brush.SurfaceCard}"
-                    BorderBrush="{DynamicResource Brush.GlassBorder}"
-                    BorderThickness="0,0,1,0"
-                    CornerRadius="20,0,0,20"
-                    Padding="14,16">
+                    Padding="16,20,8,20">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -111,7 +180,7 @@
                                         </ComboBox>
                                     </Grid>
 
-                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,10" />
+                                    <Separator Background="{DynamicResource Brush.ControlFill}" Margin="0,10" />
 
                                     <Grid Margin="0,4">
                                         <Grid.ColumnDefinitions>
@@ -133,7 +202,7 @@
                                         </ComboBox>
                                     </Grid>
 
-                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,10" />
+                                    <Separator Background="{DynamicResource Brush.ControlFill}" Margin="0,10" />
 
                                     <Grid Margin="0,4">
                                         <Grid.ColumnDefinitions>
@@ -152,7 +221,7 @@
                                         </ComboBox>
                                     </Grid>
 
-                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,10" />
+                                    <Separator Background="{DynamicResource Brush.ControlFill}" Margin="0,10" />
 
                                     <Grid Margin="0,4">
                                         <Grid.ColumnDefinitions>
@@ -176,12 +245,12 @@
                                         <TextBlock x:Name="CornerRadiusValueText" Grid.Column="2" Text="1.00x" HorizontalAlignment="Right" Style="{StaticResource Type.Caption}" VerticalAlignment="Center" />
                                     </Grid>
 
-                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,10" />
+                                    <Separator Background="{DynamicResource Brush.ControlFill}" Margin="0,10" />
 
                                     <Grid Margin="0,4">
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Reduced Motion" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Replaces spring bounce with gentle fades (also follows Windows)" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Replaces spring bounce with gentle fades (also follows Windows)" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="AppearanceReducedMotionCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAppearanceReducedMotionChanged" Unchecked="OnAppearanceReducedMotionChanged" />
                                     </Grid>
@@ -241,7 +310,7 @@
                                         </StackPanel>
                                         <Button Style="{StaticResource SecondaryGlassButtonStyle}" HorizontalAlignment="Right" Padding="14,7" Content="Open Gallery" Click="OnWallpapersClicked" />
                                     </Grid>
-                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,10" />
+                                    <Separator Background="{DynamicResource Brush.ControlFill}" Margin="0,10" />
                                     <Grid Margin="0,2">
                                         <StackPanel>
                                             <TextBlock Text="Restore Appearance Defaults" Style="{StaticResource Type.Body}" />
@@ -280,9 +349,9 @@
                                     <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,9" />
 
                                     <Grid Margin="0,4">
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Pin Above Normal Windows" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Temporarily float above standard windows (except fullscreen)" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Temporarily float above standard windows (except fullscreen)" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="PinIslandCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -290,9 +359,9 @@
                                     <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,9" />
 
                                     <Grid Margin="0,4">
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Remember Pin Across Restarts" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Keep manual pin state after launching again" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Keep manual pin state after launching again" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="PersistPinCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -305,9 +374,9 @@
                                     <TextBlock Text="HOVER ACTIVATION" Style="{StaticResource Type.MicroSection}" Margin="0,0,0,8" />
 
                                     <Grid Margin="0,4">
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Enable Hover Activation" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Reveal ISLAND when pointer dwells in top activation zone" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Reveal ISLAND when pointer dwells in top activation zone" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="HoverActivationCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -369,9 +438,9 @@
                                     <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,9" />
 
                                     <Grid Margin="0,4">
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Hover Border Highlight" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Subtle rim highlight when pointer rests on capsule" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Subtle rim highlight when pointer rests on capsule" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="HoverHighlightCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -441,45 +510,45 @@
                                     <TextBlock Text="BEHAVIOUR &amp; FULLSCREEN" Style="{StaticResource Type.MicroSection}" Margin="0,0,0,8" />
 
                                     <Grid Margin="0,4">
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Hide in Fullscreen Apps / Video" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Automatically conceal during fullscreen browsers &amp; players" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Automatically conceal during fullscreen browsers &amp; players" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="HideFullscreenCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
                                     <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,9" />
 
                                     <Grid Margin="0,4">
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Hide in Games" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Suspend overlay and hover checks during fullscreen games" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Suspend overlay and hover checks during fullscreen games" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="HideGamesCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
                                     <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,9" />
 
                                     <Grid Margin="0,4">
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Restore After Fullscreen" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Resume normal visibility when fullscreen exits" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Resume normal visibility when fullscreen exits" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="RestoreFullscreenCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
                                     <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,9" />
 
                                     <Grid Margin="0,4">
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Click Capsule to Expand" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Allow manual interactive opening when clicked" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Allow manual interactive opening when clicked" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="ClickToExpandCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
                                     <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,9" />
 
                                     <Grid Margin="0,4">
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Auto-Collapse on Outside Click" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Close expanded views when clicking another window" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Close expanded views when clicking another window" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="AutoCollapseCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -497,9 +566,9 @@
                                     <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,9" />
 
                                     <Grid Margin="0,4">
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Start with Windows" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Launch quietly in the system tray at sign-in" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Launch quietly in the system tray at sign-in" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="StartWithWindowsCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -512,9 +581,9 @@
                             <Border Style="{StaticResource AuroraSurfaceCardStyle}" Padding="16,12">
                                 <StackPanel>
                                     <Grid Margin="0,4">
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Spring Animations" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Fluid physics-based morphing anchored cleanly at the top edge" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Fluid physics-based morphing anchored cleanly at the top edge" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="AnimationsCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -522,9 +591,9 @@
                                     <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,11" />
 
                                     <Grid Margin="0,4">
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Reduced-Motion Mode" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Critically damped settle with gentle opacity transitions" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Critically damped settle with gentle opacity transitions" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="ReducedMotionCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -550,45 +619,45 @@
                             <Border Style="{StaticResource AuroraSurfaceCardStyle}" Padding="16,12">
                                 <StackPanel>
                                     <Grid Margin="0,4">
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Media controls" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Control Spotify, Chrome, Edge and other players" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Control Spotify, Chrome, Edge and other players" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="MediaCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
-                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,10" />
+                                    <Separator Background="{DynamicResource Brush.ControlFill}" Margin="0,10" />
 
                                     <Grid Margin="0,4">
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Calendar &amp; Events" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Month view, your events, reminders and Windows Calendar" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Month view, your events, reminders and Windows Calendar" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="CalendarCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
-                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,10" />
+                                    <Separator Background="{DynamicResource Brush.ControlFill}" Margin="0,10" />
 
                                     <Grid Margin="0,4">
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="System" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="CPU, memory, battery, disk, graphics and network" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="CPU, memory, battery, disk, graphics and network" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="SystemCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
-                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,10" />
+                                    <Separator Background="{DynamicResource Brush.ControlFill}" Margin="0,10" />
 
                                     <Grid Margin="0,4">
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Agents" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="See what Claude Code and Codex are doing" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="See what Claude Code and Codex are doing" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="AgentIntelCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
-                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,10" />
+                                    <Separator Background="{DynamicResource Brush.ControlFill}" Margin="0,10" />
 
                                     <Grid Margin="0,4">
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Notifications" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Track change, event reminder, battery, and agent banners" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Track change, event reminder, battery, and agent banners" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="NotificationsCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -604,7 +673,7 @@
                                         <TextBlock x:Name="NotifDurationValueText" Grid.Column="2" Text="4s" HorizontalAlignment="Right" Style="{StaticResource Type.Caption}" VerticalAlignment="Center" />
                                     </Grid>
 
-                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,10" />
+                                    <Separator Background="{DynamicResource Brush.ControlFill}" Margin="0,10" />
 
                                     <Grid Margin="0,4">
                                         <StackPanel>
@@ -635,12 +704,12 @@
                                             <ComboBoxItem Content="Personal" Tag="personal" />
                                         </ComboBox>
                                     </Grid>
-                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,10" />
+                                    <Separator Background="{DynamicResource Brush.ControlFill}" Margin="0,10" />
 
                                     <Grid Margin="0,4">
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Weather &amp; Daily Briefing" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Manual city forecast via Open-Meteo" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Manual city forecast via Open-Meteo" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="WeatherCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -655,7 +724,7 @@
                                                  Background="{DynamicResource Brush.ControlFill}" Foreground="{DynamicResource Brush.TextPrimary}"
                                                  BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="1" TextChanged="OnTextSettingChanged" />
                                     </Grid>
-                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,10" />
+                                    <Separator Background="{DynamicResource Brush.ControlFill}" Margin="0,10" />
 
                                     <Grid Margin="0,4">
                                         <StackPanel>
@@ -701,17 +770,17 @@
                                     <TextBlock Text="DATA &amp; PERMISSIONS" Style="{StaticResource Type.MicroSection}" Margin="0,0,0,8" />
 
                                     <Grid Margin="0,4">
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Windows Notification Listener" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Mirror Windows OS toast notifications (requires user approval)" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Mirror Windows OS toast notifications (requires user approval)" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="WinNotifBridgeCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
 
-                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,10" />
+                                    <Separator Background="{DynamicResource Brush.ControlFill}" Margin="0,10" />
 
                                     <Grid Margin="0,2">
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Opt-in Smart Clipboard Preview" Style="{StaticResource Type.Body}" />
                                             <TextBlock Text="Local classification only (OFF by default; tokens &amp; passwords blocked; zero uploads)" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
@@ -725,27 +794,27 @@
                                     <TextBlock Text="WINDOWS INTELLIGENCE LAYER" Style="{StaticResource Type.MicroSection}" Margin="0,0,0,8" />
 
                                     <Grid Margin="0,4">
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Desktop Activity Radar" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Track builds, tests, git pushes/pulls &amp; Downloads locally" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Track builds, tests, git pushes/pulls &amp; Downloads locally" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="ActivityRadarCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
                                     <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,8" />
 
                                     <Grid Margin="0,4">
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Adaptive Context Engine" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Show subtle Coding, Media, Gaming, or Study mode cues" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Show subtle Coding, Media, Gaming, or Study mode cues" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="AdaptiveContextCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
                                     <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,8" />
 
                                     <Grid Margin="0,4">
-                                        <StackPanel>
+                                        <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Desktop Memory Journal" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Index local builds, downloads &amp; agent milestones for search" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Index local builds, downloads &amp; agent milestones for search" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="DesktopMemoryCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -822,7 +891,7 @@
                                         <TextBlock x:Name="AgentRetentionText" Grid.Column="2" Text="14d" HorizontalAlignment="Right" Style="{StaticResource Type.Caption}" VerticalAlignment="Center" />
                                     </Grid>
 
-                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,10" />
+                                    <Separator Background="{DynamicResource Brush.ControlFill}" Margin="0,10" />
 
                                     <Grid Margin="0,4">
                                         <StackPanel>
@@ -832,7 +901,7 @@
                                         <Button Style="{StaticResource SecondaryGlassButtonStyle}" HorizontalAlignment="Right" Padding="12,6" Content="Clear History" Click="OnClearAgentHistoryClicked" />
                                     </Grid>
 
-                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,10" />
+                                    <Separator Background="{DynamicResource Brush.ControlFill}" Margin="0,10" />
 
                                     <Grid Margin="0,4">
                                         <StackPanel>
@@ -842,7 +911,7 @@
                                         <Button Style="{StaticResource SecondaryGlassButtonStyle}" HorizontalAlignment="Right" Padding="14,7" Content="Export JSON" Click="OnExportDataClicked" />
                                     </Grid>
 
-                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,10" />
+                                    <Separator Background="{DynamicResource Brush.ControlFill}" Margin="0,10" />
 
                                     <Grid Margin="0,4">
                                         <StackPanel>

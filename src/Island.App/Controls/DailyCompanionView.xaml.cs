@@ -376,8 +376,8 @@ public partial class DailyCompanionView : UserControl
         }
     }
 
-    private static bool ConfirmDelete(string what)
-        => MessageBox.Show($"Delete this {what}? This can't be undone.", "ISLAND",
+    private bool ConfirmDelete(string what)
+        => Island.App.Services.Dialogs.Show(this, $"Delete this {what}? This can't be undone.", "ISLAND",
             MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
 
     private string? _lastWeatherQuery;

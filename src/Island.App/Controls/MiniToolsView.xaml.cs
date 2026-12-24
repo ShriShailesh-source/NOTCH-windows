@@ -22,7 +22,23 @@ public partial class MiniToolsView : UserControl
 
     public event EventHandler? BackRequested;
     public event EventHandler? CollapseRequested;
-    public event Action<string>? StatusToastRequested;
+    public event EventHandler? ColorPickFinished;
+
+    public bool IsPickingColor { get; private set; }
+
+    private System.Windows.Threading.DispatcherTimer? _toastTimer;
+
+    private void Toast(string message)
+    {
+        ToastText.Text = message;
+        if (_toastTimer is null)
+        {
+            _toastTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
+            _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); ToastText.Text = string.Empty; };
+        }
+        _toastTimer.Stop();
+        _toastTimer.Start();
+    }
 
     public bool HasOpenDropdownPopup =>
         (UnitCategoryCombo?.IsDropDownOpen == true) ||
@@ -339,7 +355,7 @@ public partial class MiniToolsView : UserControl
         if (!string.IsNullOrWhiteSpace(text) && !text.Contains("syntax", StringComparison.OrdinalIgnoreCase))
         {
             Clipboard.SetText(text);
-            StatusToastRequested?.Invoke($"Copied: {text}");
+            Toast($"Copied: {text}");
         }
     }
 
@@ -429,7 +445,7 @@ public partial class MiniToolsView : UserControl
         if (!string.IsNullOrWhiteSpace(text) && !text.Contains("Enter ", StringComparison.OrdinalIgnoreCase))
         {
             Clipboard.SetText(text);
-            StatusToastRequested?.Invoke($"Copied: {text}");
+            Toast($"Copied: {text}");
         }
     }
 
@@ -609,7 +625,7 @@ public partial class MiniToolsView : UserControl
             !text.Contains("unavailable", StringComparison.OrdinalIgnoreCase))
         {
             Clipboard.SetText(text);
-            StatusToastRequested?.Invoke($"Copied: {text}");
+            Toast($"Copied: {text}");
         }
     }
 
@@ -682,14 +698,29 @@ public partial class MiniToolsView : UserControl
         if (!string.IsNullOrEmpty(_lastQrSvg))
         {
             Clipboard.SetText(_lastQrSvg);
-            StatusToastRequested?.Invoke("Copied ISO QR SVG");
+            Toast("Copied ISO QR SVG");
         }
     }
 
     private async void OnPickScreenColorClicked(object sender, RoutedEventArgs e)
     {
-        StatusToastRequested?.Invoke("Point cursor at any color (2s)...");
-        await Task.Delay(2000);
+        if (IsPickingColor) return;
+        IsPickingColor = true;
+        try
+        {
+            Toast("Point at any colour, picking in 2s");
+            await Task.Delay(2000);
+            PickColorUnderCursor();
+        }
+        finally
+        {
+            IsPickingColor = false;
+            ColorPickFinished?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private void PickColorUnderCursor()
+    {
         if (GetCursorPos(out var pt))
         {
             IntPtr hdc = GetDC(IntPtr.Zero);
@@ -703,7 +734,7 @@ public partial class MiniToolsView : UserControl
                 byte b = (byte)((pixel >> 16) & 0xFF);
                 ApplyHexDisplay($"#{r:X2}{g:X2}{b:X2}");
                 _engine?.MiniToolsState.Update(s => s.LastColorHex = _lastHex);
-                StatusToastRequested?.Invoke($"Picked {_lastHex}");
+                Toast($"Picked {_lastHex}");
             }
             finally
             {
@@ -761,7 +792,7 @@ public partial class MiniToolsView : UserControl
     private void OnCopyHexClicked(object sender, RoutedEventArgs e)
     {
         Clipboard.SetText(_lastHex);
-        StatusToastRequested?.Invoke($"Copied {_lastHex}");
+        Toast($"Copied {_lastHex}");
     }
 
     #endregion

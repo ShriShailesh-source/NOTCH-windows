@@ -227,6 +227,12 @@ public partial class IslandWindow : Window
 
     internal void QaHideDateCardForTest() => CancelPeek();
 
+    public void CollapseForWindow()
+    {
+        if (_stateMachine.CurrentState is not (IslandState.Compact or IslandState.Notification))
+            _stateMachine.TransitionTo(IslandState.Compact);
+    }
+
     internal void QaCollapseToCompactForTest()
     {
         _stateMachine.TransitionTo(IslandState.Compact);
@@ -373,6 +379,8 @@ public partial class IslandWindow : Window
         ControlCentrePanel.CollapseRequested += (_, _) => _stateMachine.TransitionTo(IslandState.Compact);
 
         MiniToolsPanel.Initialize(_intelligence);
+        MiniToolsPanel.ColorPickFinished += (_, _) => ResumeHoverAfterWait();
+        Island.App.Services.Dialogs.Closed += (_, _) => ResumeHoverAfterWait();
         MiniToolsPanel.PreferredHeightChanged += (_, _) =>
         {
             if (_stateMachine.CurrentState == IslandState.MiniTools)
@@ -969,9 +977,23 @@ public partial class IslandWindow : Window
     // closes from its own buttons.
     private bool IsFileDropOpen => _stateMachine.CurrentState == IslandState.FileDrop;
 
+    // A confirm box or the screen colour pick both take the pointer away from the island.
+    private bool IsWaitingOnUser => Island.App.Services.Dialogs.IsOpen || MiniToolsPanel.IsPickingColor;
+
+    // Dragging a slider past the edge must not close the panel under the drag.
+    private bool IsDraggingControl => Mouse.LeftButton == MouseButtonState.Pressed && Mouse.Captured is not null;
+
+    // After the island waited for something, don't close until the pointer has come back once.
+    private void ResumeHoverAfterWait()
+    {
+        if (!_suppressEnvironmentHooks && _stateMachine.CurrentState is not (IslandState.Compact or IslandState.Notification))
+            _pointerMonitor.SetExpandedHoverTracking(true, waitForEntryFirst: true);
+    }
+
     private void OnHoverGraceExpired()
     {
-        if (_suppressOutsideCollapse || IsFileDropOpen || IsAnyDropdownOrPopupOpen() || IsActivelyTypingInInput())
+        if (_suppressOutsideCollapse || IsFileDropOpen || IsWaitingOnUser || IsDraggingControl ||
+            IsAnyDropdownOrPopupOpen() || IsActivelyTypingInInput())
         {
             if (_stateMachine.CurrentState is not (IslandState.Compact or IslandState.Notification))
                 _pointerMonitor.SetExpandedHoverTracking(true, waitForEntryFirst: false);
@@ -1801,7 +1823,7 @@ public partial class IslandWindow : Window
             {
                 Dispatcher.BeginInvoke(() =>
                 {
-                    if (!_suppressOutsideCollapse && !IsFileDropOpen &&
+                    if (!_suppressOutsideCollapse && !IsFileDropOpen && !IsWaitingOnUser &&
                         _stateMachine.CurrentState is not (IslandState.Compact or IslandState.Notification))
                     {
                         _isHoverRevealed = false;
@@ -2038,6 +2060,9 @@ public partial class IslandWindow : Window
     {
         if (Keyboard.FocusedElement is not (System.Windows.Controls.Primitives.TextBoxBase or PasswordBox))
             return false;
+        // Half-written text keeps the panel open however long you pause
+        if (Keyboard.FocusedElement is TextBox { Text.Length: > 0 })
+            return true;
         return (DateTimeOffset.UtcNow - _lastTextInputUtc) < TimeSpan.FromSeconds(4);
     }
 
@@ -5350,7 +5375,7 @@ public partial class IslandWindow : Window
 
     private void OnIntelClearMemoryClicked(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show("Clear all desktop memory? This can't be undone.", "ISLAND",
+        if (Island.App.Services.Dialogs.Show(this, "Clear all desktop memory? This can't be undone.", "ISLAND",
                 MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             return;
         _intelligence.Memory.Clear();

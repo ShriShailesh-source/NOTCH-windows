@@ -204,7 +204,7 @@ public partial class ControlCentreView : UserControl
             string pid = p.PersonaId;
             btn.Click += (_, _) =>
             {
-                if (MessageBox.Show("Switching workspace changes the theme and turns some features on or off. Switch?",
+                if (Island.App.Services.Dialogs.Show(this, "Switching workspace changes the theme and turns some features on or off. Switch?",
                         "ISLAND", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                     return;
                 var copy = _settingsService.Current.Clone();
