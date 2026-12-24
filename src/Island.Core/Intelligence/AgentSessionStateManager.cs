@@ -19,6 +19,11 @@ public sealed class AgentSessionStateManager
         if (session.State is AgentActivityState.WaitingForApproval or AgentActivityState.WaitingForUserInput)
             return TimeSpan.FromMinutes(20);
 
+        // Stopping a reply part-way sends no hook, so quiet reading or thinking is dropped early.
+        // The next event brings the session straight back.
+        if (session.State is AgentActivityState.ReadingFiles or AgentActivityState.Working)
+            return TimeSpan.FromMinutes(2);
+
         // Long builds, deep code analysis, and large test runs can execute for minutes without emitting hooks.
         if (session.IsProcessAlive)
             return TimeSpan.FromMinutes(10);
