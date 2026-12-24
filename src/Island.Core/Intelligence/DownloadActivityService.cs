@@ -219,8 +219,9 @@ public sealed class DownloadActivityService : IDisposable
         {
             jobs = _bitsProvider();
         }
-        catch
+        catch (Exception ex)
         {
+            AppLogger.Warn($"BITS download query failed: {ex.Message}");
             return false;
         }
 
@@ -314,28 +315,32 @@ public sealed class DownloadActivityService : IDisposable
             if (_byPath.TryGetValue(lookupKey, out var existing))
             {
                 var dt = Math.Max(0.1, (now - existing.LastSampleUtc).TotalSeconds);
-                long delta = Math.Max(0, bytesDownloaded - existing.LastSampleBytes);
-                double? speed = status == DownloadStatus.Paused ? null : existing.Item.SpeedBytesPerSecond;
+                long? effectiveTotal = totalBytes is > 0 ? totalBytes : existing.Item.TotalBytes;
+                bool isBitsFeed = string.Equals(sourceApplication, "Windows BITS", StringComparison.OrdinalIgnoreCase);
+                bool resettingBaseline = !existing.IsExplicitExternalFeed || (!existing.Item.TotalBytes.HasValue && totalBytes is > 0);
+                long effectiveBytes = (resettingBaseline || isBitsFeed)
+                    ? bytesDownloaded
+                    : (existing.IsExplicitExternalFeed && effectiveTotal.HasValue
+                        ? (status == DownloadStatus.Downloading ? Math.Max(bytesDownloaded, existing.Item.BytesDownloaded) : bytesDownloaded)
+                        : Math.Max(bytesDownloaded, status == DownloadStatus.Downloading ? existing.Item.BytesDownloaded : bytesDownloaded));
+                if (!isBitsFeed && !effectiveTotal.HasValue && lookupKey != keyOrPath && status == DownloadStatus.Downloading && File.Exists(lookupKey))
+                    effectiveBytes = Math.Max(effectiveBytes, TryReadFileLength(lookupKey) ?? 0);
+
+                long delta = resettingBaseline ? 0 : Math.Max(0, effectiveBytes - existing.LastSampleBytes);
+                double? speed = status == DownloadStatus.Paused || resettingBaseline ? null : existing.Item.SpeedBytesPerSecond;
                 if (delta > 0 && status == DownloadStatus.Downloading)
                 {
                     double instant = delta / dt;
                     speed = speed.HasValue ? (0.35 * instant + 0.65 * speed.Value) : instant;
                     existing.LastGrowthUtc = now;
                 }
-                else if (status == DownloadStatus.Downloading && existing.Item.Status == DownloadStatus.Paused)
+                else if (status == DownloadStatus.Downloading && (existing.Item.Status == DownloadStatus.Paused || resettingBaseline))
                 {
-                    // Resumed from Pause -> reset growth baseline cleanly so it doesn't stall out
+                    // Resumed from Pause or transitioned from disk preallocation -> reset baseline cleanly
                     existing.LastGrowthUtc = now;
                     existing.LastSampleUtc = now;
-                    existing.LastSampleBytes = bytesDownloaded;
+                    existing.LastSampleBytes = effectiveBytes;
                 }
-
-                long? effectiveTotal = totalBytes is > 0 ? totalBytes : existing.Item.TotalBytes;
-                long effectiveBytes = existing.IsExplicitExternalFeed && effectiveTotal.HasValue
-                    ? (status == DownloadStatus.Downloading ? Math.Max(bytesDownloaded, existing.Item.BytesDownloaded) : bytesDownloaded)
-                    : Math.Max(bytesDownloaded, status == DownloadStatus.Downloading ? existing.Item.BytesDownloaded : bytesDownloaded);
-                if (!effectiveTotal.HasValue && lookupKey != keyOrPath && status == DownloadStatus.Downloading && File.Exists(lookupKey))
-                    effectiveBytes = Math.Max(effectiveBytes, TryReadFileLength(lookupKey) ?? 0);
 
                 TimeSpan? eta = ComputeEta(effectiveBytes, effectiveTotal, speed, status);
 
@@ -385,6 +390,24 @@ public sealed class DownloadActivityService : IDisposable
                     _byPath.Remove(lookupKey);
                     _byPath[keyOrPath] = existing;
                     lookupKey = keyOrPath;
+                }
+
+                // Purge any extra unattached BIT*.tmp placeholders in the same directory owned by Windows BITS
+                if (string.Equals(sourceApplication, "Windows BITS", StringComparison.OrdinalIgnoreCase))
+                {
+                    string? targetDir = Path.GetDirectoryName(resolvedDestPath);
+                    foreach (var extraKey in _byPath.Where(kv =>
+                        !string.Equals(kv.Key, lookupKey, StringComparison.OrdinalIgnoreCase) &&
+                        !kv.Value.IsExplicitExternalFeed &&
+                        kv.Value.IsOpaqueTempName &&
+                        string.Equals(kv.Value.Item.SourceApplication, "Windows BITS", StringComparison.OrdinalIgnoreCase) &&
+                        (string.IsNullOrWhiteSpace(targetDir) ||
+                         string.Equals(Path.GetDirectoryName(kv.Value.Item.DestinationPath), targetDir, StringComparison.OrdinalIgnoreCase)))
+                        .Select(kv => kv.Key)
+                        .ToList())
+                    {
+                        _byPath.Remove(extraKey);
+                    }
                 }
 
                 result = updated;
@@ -663,24 +686,27 @@ public sealed class DownloadActivityService : IDisposable
                         goto DoneLock;
                     }
 
-                    // Bidirectional dedup: if explicit extension/BITS tracker is already tracking this folder (e.g., before GUID.tmp appeared), link it!
+                    // Bidirectional dedup: if explicit extension/BITS tracker is already tracking this folder (e.g., before GUID.tmp / BIT*.tmp appeared), link it without spawning a second card!
                     if (isOpaqueTemp)
                     {
                         string? dir = Path.GetDirectoryName(fullPath);
                         var linkedExplicit = _byPath.Values.FirstOrDefault(v =>
                             v.IsExplicitExternalFeed &&
-                            (string.IsNullOrEmpty(v.CompanionTempPath) ||
-                             string.Equals(v.CompanionTempPath, fullPath, StringComparison.OrdinalIgnoreCase) ||
-                             !File.Exists(v.CompanionTempPath)) &&
+                            v.Item.IsActive &&
                             (string.IsNullOrWhiteSpace(v.Item.DestinationPath) ||
                              !Path.IsPathRooted(v.Item.DestinationPath) ||
                              string.Equals(Path.GetDirectoryName(v.Item.DestinationPath), dir, StringComparison.OrdinalIgnoreCase)) &&
-                            (!hasDirectDownloaderOwner ||
-                             string.Equals(v.Item.SourceApplication, sourceApp, StringComparison.OrdinalIgnoreCase)));
+                            (isBitsTemp && string.Equals(v.Item.SourceApplication, "Windows BITS", StringComparison.OrdinalIgnoreCase) ||
+                             ((string.IsNullOrEmpty(v.CompanionTempPath) ||
+                               string.Equals(v.CompanionTempPath, fullPath, StringComparison.OrdinalIgnoreCase) ||
+                               !File.Exists(v.CompanionTempPath)) &&
+                              (!hasDirectDownloaderOwner ||
+                               string.Equals(v.Item.SourceApplication, sourceApp, StringComparison.OrdinalIgnoreCase)))));
 
                         if (linkedExplicit is not null)
                         {
-                            linkedExplicit.CompanionTempPath = fullPath;
+                            if (string.IsNullOrEmpty(linkedExplicit.CompanionTempPath))
+                                linkedExplicit.CompanionTempPath = fullPath;
                             var updatedLinked = linkedExplicit.Item with
                             {
                                 SafeDomain = string.IsNullOrEmpty(domain) ? linkedExplicit.Item.SafeDomain : domain,

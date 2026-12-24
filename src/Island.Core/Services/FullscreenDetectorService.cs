@@ -37,7 +37,10 @@ public sealed class FullscreenDetectorService
         "WorkerW",
         "Shell_TrayWnd",
         "Shell_SecondaryTrayWnd",
-        "Windows.UI.Core.CoreWindow"
+        "Windows.UI.Core.CoreWindow",
+        "XamlExplorerHostIslandWindow",
+        "Shell_InputSwitchTopLevelWindow",
+        "TaskListThumbnailWnd"
     };
 
     public FullscreenDetectionResult Detect(IntPtr ownWindowHandle)
@@ -50,8 +53,9 @@ public sealed class FullscreenDetectorService
             if (SHQueryUserNotificationState(out var qState) == 0)
             {
                 d3dExclusive = qState == QUERY_USER_NOTIFICATION_STATE.QUNS_RUNNING_D3D_FULL_SCREEN;
-                busyOrPresentation = qState is QUERY_USER_NOTIFICATION_STATE.QUNS_BUSY
-                    or QUERY_USER_NOTIFICATION_STATE.QUNS_PRESENTATION_MODE;
+                // QUNS_BUSY (2) fires transiently on desktop UI transitions and is NOT fullscreen;
+                // treat only QUNS_PRESENTATION_MODE (4) and exclusive D3D (3) as shell fullscreen signals.
+                busyOrPresentation = qState == QUERY_USER_NOTIFICATION_STATE.QUNS_PRESENTATION_MODE;
             }
         }
         catch

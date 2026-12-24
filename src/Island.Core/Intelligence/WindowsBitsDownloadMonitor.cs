@@ -233,8 +233,9 @@ public static class WindowsNativeDownloadHelper
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Services.AppLogger.Warn($"BITS COM enumeration failed: {ex.Message}");
         }
         finally
         {
@@ -356,7 +357,7 @@ public static class WindowsNativeDownloadHelper
         int GetCount(out uint puCount);
     }
 
-    [ComImport, Guid("01B7BD23-FB88-4A77-8490-5891D3E4672C"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    [ComImport, Guid("01B7BD23-FB88-4A77-8490-5891D3E4653A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IBackgroundCopyFile
     {
         int GetRemoteName([MarshalAs(UnmanagedType.LPWStr)] out string pVal);

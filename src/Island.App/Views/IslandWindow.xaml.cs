@@ -830,7 +830,7 @@ public partial class IslandWindow : Window
             _motionPhase = IslandMotionPhase.CollapsingToCompact;
             _stateMachine.TransitionTo(IslandState.Compact);
         }
-        else if (_motionPhase == IslandMotionPhase.EmergingToCompact)
+        else if (_motionPhase == IslandMotionPhase.EmergingToCompact && !HasAutoRevealActivity())
         {
             StartRetreatToBackground(IslandWindowLayer.Background);
         }
@@ -880,9 +880,11 @@ public partial class IslandWindow : Window
 
         bool hideAny = _settings.HideInFullscreen || _settings.HideInGames || _settings.GamingModeEnabled;
         bool shouldHide = false;
+        string fsReason = "None";
         if (hideAny)
         {
             var res = _fullscreenDetector.Detect(_ownHwnd);
+            fsReason = res.Reason;
             shouldHide = res.ShouldHide(
                 hideInGames: _settings.HideInGames || _settings.GamingModeEnabled,
                 hideInFullscreen: _settings.HideInFullscreen || _settings.GamingModeEnabled);
@@ -896,6 +898,7 @@ public partial class IslandWindow : Window
             return;
 
         _isFullscreenBlocked = shouldHide;
+        AppLogger.Info($"Fullscreen block state changed: blocked={shouldHide} reason={fsReason}");
         if (shouldHide)
         {
             _hoverEmergencePendingExpand = false;
@@ -923,12 +926,15 @@ public partial class IslandWindow : Window
 
     private void EmergeCleanlyFromFullscreen()
     {
-        if (IsPinnedEffective)
+        if (IsPinnedEffective || HasAutoRevealActivity())
         {
-            SetZOrderAndClickThrough(IslandWindowLayer.InteractiveOverlay);
+            EvaluateAndApplyWindowLayer(allowBackgroundTransition: true);
             var geom = GetTargetGeometry(_stateMachine.CurrentState);
-            _motionPhase = IslandMotionPhase.EmergingToCompact;
-            _animator.AnimateTo(new SpringStateSnapshot(geom.Width, geom.Height, geom.CornerRadius, 1.0, 1.0, 0.55), MotionProfile.Emergence);
+            _motionPhase = _stateMachine.CurrentState == IslandState.Compact
+                ? IslandMotionPhase.EmergingToCompact
+                : IslandMotionPhase.ExpandedInteractive;
+            double shadow = _stateMachine.CurrentState == IslandState.Compact ? 0.45 : 1.0;
+            _animator.AnimateTo(new SpringStateSnapshot(geom.Width, geom.Height, geom.CornerRadius, 1.0, 1.0, shadow), MotionProfile.Emergence);
         }
         else
         {
@@ -1222,6 +1228,8 @@ public partial class IslandWindow : Window
     private void ApplyWindowLayer(IslandWindowLayer layer)
     {
         var previousLayer = _currentLayer;
+        if (previousLayer != layer)
+            AppLogger.Info($"Island layer change: {previousLayer} -> {layer} (state={_stateMachine.CurrentState}, phase={_motionPhase}, dl={_intelligence.Downloads.GetActiveDownloads().Count})");
 
         if (layer == IslandWindowLayer.InteractiveOverlay)
         {

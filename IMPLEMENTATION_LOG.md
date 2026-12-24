@@ -56,3 +56,9 @@
 - [x] **Dedicated Downloader View (`IslandWindow.xaml` / `IslandWindow.xaml.cs`)**: Added `_downloaderOnlyViewActive`, `AgentPanelTitleText`, `AgentHeaderTabsGroup`, and `AgentProviderFilterBar` controls so hovering/opening during active downloads renders ONLY the `"Downloads"` panel until completion & collapse.
 - [x] **Compact Pill Stability**: Prioritized downloads during active & 4s `"Done"` windows in `UpdateCompactDisplay()`, limited `+N` badge to concurrent downloads, and stopped `RefreshAgentElapsedTick()` from overwriting download text.
 - [x] **Verification & Install**: Passed `144 / 144` xUnit tests (`DownloadMonitoringV8Tests`), `--qa-verify-ui` (`ExitCode 0`), live installed `ISLAND.exe` (`PID 10756`) `WS_EX_TOPMOST`/`WS_EX_TRANSPARENT` & UIA/screenshot verification (`WindowsSDK-Setup.zip | 45%` → `Done` → Background). Local `main` only (not pushed).
+
+
+## Live Download Verification & BITS / Fullscreen Fixes (2026-12-24, local main)
+- [x] **BITS COM & Disk Preallocation Fixes**: Fixed `IBackgroundCopyFile` IID to `{01B7BD23-FB88-4A77-8490-5891D3E4653A}` (`WindowsBitsDownloadMonitor.cs`), updated `DownloadActivityService.cs` to trust authoritative BITS byte progress over preallocated `BIT*.tmp` disk stubs and deduplicate multiple BITS temp files into one card.
+- [x] **Fullscreen & Retreat Stability**: Excluded transient `QUNS_BUSY` and `XamlExplorerHostIslandWindow` / `Shell_InputSwitchTopLevelWindow` from `FullscreenDetectorService.cs`; preserved `InteractiveOverlay` during active downloads across `EmergeCleanlyFromFullscreen()` and `OnHoverGraceExpired()` (`IslandWindow.xaml.cs`).
+- [x] **End-to-End Verification**: Passed `144 / 144` xUnit tests, `--qa-verify-ui` (`ExitCode 0`, `CenterDrift=0.000px`), and live `ISLAND.exe` (`PID 44452`) real BITS download (`ISLAND-LiveVerify-30MB.bin`: `0%` → `98%` → `Done` → retreat). Local `main` only.
