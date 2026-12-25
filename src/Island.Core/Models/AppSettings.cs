@@ -46,6 +46,7 @@ public sealed class AppSettings
     public double AnimationSpeed { get; set; } = 1.0; // 0.5x .. 2.0x
     public double Opacity { get; set; } = 0.96;       // 0.72 .. 1.0
     public CompactAppearanceStyle CompactStyle { get; set; } = CompactAppearanceStyle.Ambient;
+    public HomeScreenStyle HomeStyle { get; set; } = HomeScreenStyle.Classic;
 
     public IslandThemeId Theme { get; set; } = IslandThemeId.ObsidianGlass;
     public IslandAccentId Accent { get; set; } = IslandAccentId.IceBlue;
@@ -166,6 +167,8 @@ public sealed class AppSettings
         FontScale = Math.Clamp(FontScale, 0.9, 1.15);
         if (!Enum.IsDefined(AnimationIntensity))
             AnimationIntensity = AnimationIntensity.Balanced;
+        if (!Enum.IsDefined(HomeStyle))
+            HomeStyle = HomeScreenStyle.Classic;
         if (!Enum.IsDefined(CompactStyle))
             CompactStyle = CompactAppearanceStyle.Ambient;
         ChatGptBrowserBridgePort = Math.Clamp(ChatGptBrowserBridgePort, 1024, 65535);
@@ -228,6 +231,7 @@ public sealed class AppSettings
         AnimationSpeed = AnimationSpeed,
         Opacity = Opacity,
         CompactStyle = CompactStyle,
+        HomeStyle = HomeStyle,
         Theme = Theme,
         Accent = Accent,
         MediaIntegrationEnabled = MediaIntegrationEnabled,

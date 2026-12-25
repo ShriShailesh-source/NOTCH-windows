@@ -79,6 +79,15 @@ public enum AnimationIntensity
     Expressive = 2
 }
 
+public enum HomeScreenStyle
+{
+    Classic = 0,
+    ColourWash = 1,
+    CoverGlow = 2,
+    RecordDeck = 3,
+    DotMatrix = 4
+}
+
 public enum CompactAppearanceStyle
 {
     Ambient = 0,

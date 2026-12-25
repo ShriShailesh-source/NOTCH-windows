@@ -100,6 +100,7 @@ public partial class SettingsWindow : Window
             SelectComboByTag(AccentCombo, s.Accent.ToString());
             SelectComboByTag(AnimIntensityCombo, s.AnimationIntensity.ToString());
             SelectComboByTag(CompactStyleCombo, s.CompactStyle.ToString());
+            SelectComboByTag(HomeStyleCombo, s.HomeStyle.ToString());
             SelectComboByTag(AnchorCombo, s.PositionAnchor.ToString());
             SelectComboByTag(PositionPresetCombo, s.PositionPreset.ToString());
 
@@ -301,6 +302,8 @@ public partial class SettingsWindow : Window
         updated.Accent = selectedAccent;
         updated.AnimationIntensity = selectedIntensity;
         updated.CompactStyle = selectedCompactStyle;
+        if (Enum.TryParse<HomeScreenStyle>((HomeStyleCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString(), out var homeStyle))
+            updated.HomeStyle = homeStyle;
         updated.PositionAnchor = selectedAnchor;
         updated.PositionPreset = posPreset;
         updated.CompactWidth = WidthSlider.Value;
@@ -361,6 +364,7 @@ public partial class SettingsWindow : Window
         updated.ReducedMotion = def.ReducedMotion;
         updated.AnimationSpeed = def.AnimationSpeed;
         updated.CompactStyle = def.CompactStyle;
+        updated.HomeStyle = def.HomeStyle;
         updated.CompactWidth = def.CompactWidth;
         updated.CompactHeight = def.CompactHeight;
         updated.ShowDateInCompact = def.ShowDateInCompact;

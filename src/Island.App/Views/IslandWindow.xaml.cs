@@ -1170,6 +1170,8 @@ public partial class IslandWindow : Window
         _animator.ReducedMotion = effectiveReducedMotion;
         _animator.Intensity = settings.AnimationIntensity;
         _animator.SpeedMultiplier = settings.AnimationSpeed;
+        if (_stateMachine.CurrentState == IslandState.ExpandedHub)
+            UpdateExpandedHubSummaries();
 
         var align = settings.PositionAnchor switch
         {
@@ -2964,6 +2966,24 @@ public partial class IslandWindow : Window
         if (ReferenceEquals(_glowArtBytes, _cachedArtBytes)) return;
         _glowArtBytes = _cachedArtBytes;
 
+        if (CoverColour() is not { } colour) return;
+        MediaGlow.Colour = colour;
+
+        // The play button and bars on this screen take a paler shade of the song, so the dark icon stays readable
+        byte Pale(byte channel) => (byte)(channel + (255 - channel) * 0.4);
+        MediaPanel.Resources["Brush.AccentPrimary"] = new SolidColorBrush(Color.FromRgb(Pale(colour.R), Pale(colour.G), Pale(colour.B)));
+    }
+
+    private byte[]? _coverColourBytes;
+    private Color? _coverColour;
+
+    // The cover's average colour, leaning on its vivid pixels; worked out once per cover
+    private Color? CoverColour()
+    {
+        if (_cachedArtImage is null || !_latestMedia.HasActiveSession) return null;
+        if (ReferenceEquals(_coverColourBytes, _cachedArtBytes)) return _coverColour;
+        _coverColourBytes = _cachedArtBytes;
+
         var pixels = new FormatConvertedBitmap(_cachedArtImage, PixelFormats.Bgra32, null, 0);
         int stride = pixels.PixelWidth * 4;
         var data = new byte[stride * pixels.PixelHeight];
@@ -2980,14 +3000,9 @@ public partial class IslandWindow : Window
             r += data[i + 2] * weight;
             total += weight;
         }
-        if (total <= 0) return;
+        if (total <= 0) return _coverColour = null;
 
-        var colour = Vivid(r / total / 255, g / total / 255, b / total / 255);
-        MediaGlow.Colour = colour;
-
-        // The play button and bars on this screen take a paler shade of the song, so the dark icon stays readable
-        byte Pale(byte channel) => (byte)(channel + (255 - channel) * 0.4);
-        MediaPanel.Resources["Brush.AccentPrimary"] = new SolidColorBrush(Color.FromRgb(Pale(colour.R), Pale(colour.G), Pale(colour.B)));
+        return _coverColour = Vivid(r / total / 255, g / total / 255, b / total / 255);
     }
 
     // Averaged cover colours come out muddy (orange turns brown), so keep the hue and make it rich and bright
@@ -3097,13 +3112,15 @@ public partial class IslandWindow : Window
             return;
         }
 
-        _compactSlide.BeginAnimation(TranslateTransform.XProperty, new System.Windows.Media.Animation.DoubleAnimation(
-            0, distance, TimeSpan.FromMilliseconds(1100))
+        var slide = new System.Windows.Media.Animation.DoubleAnimation(0, distance, TimeSpan.FromMilliseconds(1100))
         {
             AutoReverse = true,
             RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever,
             EasingFunction = new System.Windows.Media.Animation.SineEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseInOut }
-        });
+        };
+        if (Animation.AmbientFrames.OnBattery)
+            System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(slide, 30);
+        _compactSlide.BeginAnimation(TranslateTransform.XProperty, slide);
     }
 
     private void StopCompactSlide()
@@ -3864,7 +3881,329 @@ public partial class IslandWindow : Window
         HubMediaBtn.IsEnabled = _settings.MediaIntegrationEnabled;
         HubCalendarBtn.IsEnabled = _settings.CalendarEnabled;
         HubSystemBtn.IsEnabled = _settings.SystemMonitorEnabled;
+
+        ApplyHomeStyle();
     }
+
+    private DispatcherTimer? _styleNameTimer;
+    private HomeScreenStyle? _pendingStyle;
+
+    // The palette button steps through the looks and names the new one for a moment
+    private void OnCycleHomeStyleClicked(object sender, RoutedEventArgs e)
+    {
+        var styles = Enum.GetValues<HomeScreenStyle>();
+        var current = _pendingStyle ?? _settings.HomeStyle;
+        var next = styles[(Array.IndexOf(styles, current) + 1) % styles.Length];
+        _pendingStyle = next;
+
+        var updated = _settings.Clone();
+        updated.HomeStyle = next;
+        _settingsService.Update(updated);
+
+        HomeStyleName.Text = next switch
+        {
+            HomeScreenStyle.ColourWash => "Colour wash",
+            HomeScreenStyle.CoverGlow => "Cover glow",
+            HomeScreenStyle.RecordDeck => "Record deck",
+            HomeScreenStyle.DotMatrix => "Dot matrix",
+            _ => "Default"
+        };
+        HomeStyleName.Visibility = Visibility.Visible;
+
+        if (_styleNameTimer is null)
+        {
+            _styleNameTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            _styleNameTimer.Tick += (_, _) =>
+            {
+                _styleNameTimer.Stop();
+                HomeStyleName.Visibility = Visibility.Collapsed;
+                _pendingStyle = null;
+            };
+        }
+        _styleNameTimer.Stop();
+        _styleNameTimer.Start();
+    }
+
+    // The look picked in Settings. The first three share the same tiles; the last two swap them out.
+    private void ApplyHomeStyle()
+    {
+        var style = _settings.HomeStyle;
+        bool deck = style == HomeScreenStyle.RecordDeck;
+        bool dots = style == HomeScreenStyle.DotMatrix;
+        var plain = deck || dots ? Visibility.Collapsed : Visibility.Visible;
+        HomeTiles.Visibility = plain;
+        HomeFocus.Visibility = plain;
+        HomeShortcuts.Visibility = plain;
+        DeckRoot.Visibility = deck ? Visibility.Visible : Visibility.Collapsed;
+        DotRoot.Visibility = dots ? Visibility.Visible : Visibility.Collapsed;
+
+        (Button Tile, string Accent)[] tiles =
+        {
+            (HubAgentsBtn, "Brush.ActivityAgent"), (HubMediaBtn, "Brush.ActivityMedia"),
+            (HubCalendarBtn, "Brush.ActivityDownload"), (HubSystemBtn, "Brush.ActivitySystem")
+        };
+        foreach (var (tile, accent) in tiles)
+        {
+            tile.ClearValue(Control.BackgroundProperty);
+            tile.ClearValue(Control.BorderBrushProperty);
+            if (style == HomeScreenStyle.ColourWash)
+            {
+                tile.Background = WashBrush(accent, 0x34);
+                tile.BorderBrush = Faded(accent, 0x38);
+            }
+        }
+        HomeFocus.ClearValue(Border.BackgroundProperty);
+        HomeFocus.ClearValue(Border.BorderBrushProperty);
+        foreach (Button shortcut in HomeShortcuts.Children)
+        {
+            shortcut.ClearValue(Control.BackgroundProperty);
+            shortcut.ClearValue(Control.BorderBrushProperty);
+        }
+        HomeGlow.Visibility = Visibility.Collapsed;
+
+        if (style == HomeScreenStyle.ColourWash)
+        {
+            HomeFocus.Background = WashBrush("Brush.AccentPrimary", 0x26);
+            HomeFocus.BorderBrush = Faded("Brush.AccentPrimary", 0x28);
+        }
+        else if (style == HomeScreenStyle.CoverGlow)
+        {
+            // Frosted tiles, so the light behind shows through them
+            var frost = new SolidColorBrush(Color.FromArgb(0x12, 0xFF, 0xFF, 0xFF));
+            var edge = new SolidColorBrush(Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF));
+            foreach (var (tile, _) in tiles)
+            {
+                tile.Background = frost;
+                tile.BorderBrush = edge;
+            }
+            foreach (Button shortcut in HomeShortcuts.Children)
+            {
+                shortcut.Background = frost;
+                shortcut.BorderBrush = edge;
+            }
+            HomeFocus.Background = frost;
+            HomeFocus.BorderBrush = edge;
+
+            var colour = CoverColour() ?? Color.FromRgb(0x8C, 0x6C, 0xE0);
+            var light = new RadialGradientBrush();
+            light.GradientStops.Add(new GradientStop(Color.FromArgb(0x70, colour.R, colour.G, colour.B), 0));
+            light.GradientStops.Add(new GradientStop(Color.FromArgb(0x34, colour.R, colour.G, colour.B), 0.55));
+            light.GradientStops.Add(new GradientStop(Color.FromArgb(0, colour.R, colour.G, colour.B), 1));
+            HomeGlow.Fill = light;
+            HomeGlow.Visibility = Visibility.Visible;
+        }
+
+        if (deck)
+            UpdateRecordDeck();
+        if (dots)
+            UpdateDotMatrix();
+    }
+
+    private Color ResourceColour(string key)
+        => (TryFindResource(key) as SolidColorBrush)?.Color ?? Color.FromRgb(0x7C, 0xC4, 0xFF);
+
+    private Brush Faded(string key, byte alpha)
+    {
+        var colour = ResourceColour(key);
+        return new SolidColorBrush(Color.FromArgb(alpha, colour.R, colour.G, colour.B));
+    }
+
+    // A tint from the left that settles into the normal card colour
+    private Brush WashBrush(string key, byte strength)
+    {
+        var card = ResourceColour("Brush.SurfaceCard");
+        var accent = ResourceColour(key);
+        byte Mix(byte from, byte to) => (byte)(from + (to - from) * strength / 255);
+        var tint = Color.FromRgb(Mix(card.R, accent.R), Mix(card.G, accent.G), Mix(card.B, accent.B));
+        var brush = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0.35) };
+        brush.GradientStops.Add(new GradientStop(tint, 0));
+        brush.GradientStops.Add(new GradientStop(card, 0.65));
+        return brush;
+    }
+
+    private bool _deckSpinning;
+    private bool _deckHooked;
+
+    private void UpdateRecordDeck()
+    {
+        bool hasSong = _settings.MediaIntegrationEnabled && _latestMedia.HasActiveSession;
+        bool playing = hasSong && _latestMedia.IsActivelyPlaying;
+        DeckStateText.Text = playing ? "ON THE DECK" : hasSong ? "PAUSED" : "DECK IS EMPTY";
+        DeckTitleText.Text = hasSong ? _latestMedia.Title : "Nothing playing";
+        DeckArtistText.Text = hasSong ? _latestMedia.Artist : "Play something and it spins here";
+        DeckPlayIcon.Data = Geometry.Parse(playing ? "M6,5H10V19H6V5M14,5H18V19H14V5Z" : "M8,5.14V19.14L19,12.14L8,5.14Z");
+        DeckLabel.Fill = hasSong && _cachedArtImage is not null
+            ? new ImageBrush(_cachedArtImage) { Stretch = Stretch.UniformToFill }
+            : new SolidColorBrush(Color.FromRgb(0xF0, 0x80, 0x6A));
+
+        DeckAgentText.Text = HubAgentSubtext.Text;
+        DeckCalendarText.Text = HubCalendarSubtext.Text;
+        DeckSystemText.Text = HubSystemSubtext.Text;
+        DeckFocusText.Text = _latestLiveActivity.IsActive ? $"{_latestLiveActivity.FormattedRemaining} left" : "Tap for 25 minutes";
+
+        DeckAgentsBtn.IsEnabled = HubAgentsBtn.IsEnabled;
+        DeckDiscBtn.IsEnabled = HubMediaBtn.IsEnabled;
+        DeckPlayBtn.IsEnabled = HubMediaBtn.IsEnabled;
+        DeckCalendarBtn.IsEnabled = HubCalendarBtn.IsEnabled;
+        DeckSystemBtn.IsEnabled = HubSystemBtn.IsEnabled;
+
+        if (!_deckHooked)
+        {
+            _deckHooked = true;
+            DeckDisc.IsVisibleChanged += (_, _) => SpinRecord();
+        }
+        SpinRecord();
+    }
+
+    // Turns only while a song plays and the home screen is on show; pausing leaves it where it stopped
+    private void SpinRecord()
+    {
+        bool spin = _settings.MediaIntegrationEnabled && _latestMedia.HasActiveSession && _latestMedia.IsActivelyPlaying
+            && DeckDisc.IsVisible && _settings.AnimationsEnabled && !_settings.ReducedMotion
+            && !ThemePalette.IsSystemReducedMotionEnabled();
+        if (spin == _deckSpinning)
+            return;
+        _deckSpinning = spin;
+
+        double angle = DeckDiscRotate.Angle % 360;
+        DeckDiscRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+        DeckDiscRotate.Angle = angle;
+        if (!spin)
+            return;
+
+        var turn = new System.Windows.Media.Animation.DoubleAnimation(angle, angle + 360, TimeSpan.FromSeconds(9))
+        {
+            RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever
+        };
+        // Thirty frames a second looks smooth for a slow turn and is easy on the battery
+        System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(turn, 30);
+        DeckDiscRotate.BeginAnimation(RotateTransform.AngleProperty, turn);
+    }
+
+    private void OnDeckFocusClicked(object sender, RoutedEventArgs e)
+    {
+        if (_latestLiveActivity.IsActive)
+            SwitchToState(IslandState.LiveActivity);
+        else
+            StartFocusMinutes(25);
+        if (_stateMachine.CurrentState == IslandState.ExpandedHub)
+            UpdateExpandedHubSummaries();
+    }
+
+    private DispatcherTimer? _dotTimer;
+    private string _dotClockShown = string.Empty;
+
+    private void UpdateDotMatrix()
+    {
+        // Ticks once a second, and only while the home screen is on show
+        if (_dotTimer is null)
+        {
+            _dotTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
+            _dotTimer.Tick += (_, _) => UpdateDotMatrix();
+            DotRoot.IsVisibleChanged += (_, _) =>
+            {
+                if (DotRoot.IsVisible) _dotTimer.Start();
+                else _dotTimer.Stop();
+            };
+            if (DotRoot.IsVisible) _dotTimer.Start();
+        }
+
+        var now = DateTime.Now;
+        DrawDotClock(now.ToString(_settings.Use24HourClock ? "HH:mm" : "hh:mm"));
+
+        DrawMeter(DotCpuBar, DotCpuValue, _latestMetrics.CpuPercent, Colors.White);
+        DrawMeter(DotMemBar, DotMemValue, _latestMetrics.RamPercent, Colors.White);
+
+        bool hasSong = _settings.MediaIntegrationEnabled && _latestMedia.HasActiveSession;
+        double played = 0;
+        if (hasSong && _latestMedia.Duration.TotalSeconds > 0)
+        {
+            var since = _latestMedia.IsActivelyPlaying ? DateTimeOffset.UtcNow - _latestMedia.LastUpdatedUtc : TimeSpan.Zero;
+            var position = _latestMedia.Position + (since > TimeSpan.Zero ? since : TimeSpan.Zero);
+            played = position.TotalSeconds / _latestMedia.Duration.TotalSeconds * 100;
+        }
+        var red = Color.FromRgb(0xFF, 0x4D, 0x4D);
+        DrawMeter(DotSongBar, DotSongValue, played, red);
+
+        DotAgentText.Text = HubAgentSubtext.Text;
+        DotPlayText.Text = hasSong ? _latestMedia.Title : "nothing playing";
+        DotDateText.Text = now.ToString("ddd d MMM");
+        DotFocusText.Text = _latestLiveActivity.IsActive ? $"{_latestLiveActivity.FormattedRemaining} left" : "25:00 ready";
+
+        // A red light marks what is happening right now
+        DotAgentDot.Fill = _primaryAgentSession?.IsActive == true ? new SolidColorBrush(red) : Brushes.White;
+        DotPlayDot.Fill = hasSong && _latestMedia.IsActivelyPlaying ? new SolidColorBrush(red) : Brushes.White;
+        DotFocusDot.Fill = _latestLiveActivity.IsActive ? new SolidColorBrush(red) : Brushes.White;
+
+        DotAgentBtn.IsEnabled = HubAgentsBtn.IsEnabled;
+        DotPlayBtn.IsEnabled = HubMediaBtn.IsEnabled;
+        DotDateBtn.IsEnabled = HubCalendarBtn.IsEnabled;
+    }
+
+    private static readonly string[] DotDigits =
+    {
+        "111101101101111", "010110010010111", "111001111100111", "111001111001111", "101101111001001",
+        "111100111001111", "111100111101111", "111001001001001", "111101111101111", "111101111001111"
+    };
+
+    // Each digit is a 3 by 5 grid of dots; unlit dots stay faintly visible, like a real display
+    private void DrawDotClock(string text)
+    {
+        if (text == _dotClockShown)
+            return;
+        _dotClockShown = text;
+        DotClock.Children.Clear();
+
+        const double pitch = 9.5;
+        var lit = Brushes.White;
+        var unlit = new SolidColorBrush(Color.FromArgb(10, 255, 255, 255));
+        void Dot(double x, double y, bool on)
+        {
+            var dot = new System.Windows.Shapes.Ellipse { Width = 7.4, Height = 7.4, Fill = on ? lit : unlit };
+            Canvas.SetLeft(dot, x);
+            Canvas.SetTop(dot, y);
+            DotClock.Children.Add(dot);
+        }
+
+        double left = 0;
+        foreach (char ch in text)
+        {
+            if (ch == ':')
+            {
+                Dot(left, pitch, true);
+                Dot(left, pitch * 3, true);
+                left += pitch * 1.7;
+                continue;
+            }
+            if (ch < '0' || ch > '9')
+                continue;
+            string glyph = DotDigits[ch - '0'];
+            for (int i = 0; i < 15; i++)
+                Dot(left + (i % 3) * pitch, (i / 3) * pitch, glyph[i] == '1');
+            left += pitch * 3.7;
+        }
+    }
+
+    private static void DrawMeter(StackPanel bar, TextBlock value, double percent, Color colour)
+    {
+        const int blocks = 16;
+        percent = Math.Clamp(percent, 0, 100);
+        if (bar.Children.Count == 0)
+        {
+            for (int i = 0; i < blocks; i++)
+                bar.Children.Add(new System.Windows.Shapes.Rectangle { Width = 5.5, Height = 11, Margin = new Thickness(0, 0, 2.5, 0) });
+        }
+
+        var lit = new SolidColorBrush(colour);
+        var unlit = new SolidColorBrush(Color.FromArgb(24, 255, 255, 255));
+        int on = (int)Math.Round(percent / 100 * blocks);
+        for (int i = 0; i < blocks; i++)
+            ((System.Windows.Shapes.Rectangle)bar.Children[i]).Fill = i < on ? lit : unlit;
+        value.Text = $"{percent:0}%";
+    }
+
+    private void OnDotFocusClicked(object sender, RoutedEventArgs e)
+        => OnDeckFocusClicked(sender, e);
 
     #endregion
 

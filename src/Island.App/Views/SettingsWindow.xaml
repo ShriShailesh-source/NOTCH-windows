@@ -186,6 +186,31 @@
                         <StackPanel x:Name="PageAppearance" Visibility="Visible">
                             <Border Style="{StaticResource AuroraSurfaceCardStyle}" Padding="20,14" Margin="0,0,0,14">
                                 <StackPanel>
+                                    <TextBlock Text="HOME SCREEN" Style="{StaticResource Type.MicroSection}" Margin="0,0,0,8" />
+
+                                    <Grid Margin="0,4,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="14" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Home style" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="Also changes from the palette button on the island" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <ComboBox x:Name="HomeStyleCombo" Grid.Column="2" Width="188" VerticalAlignment="Center" SelectionChanged="OnComboSelectionChanged">
+                                            <ComboBoxItem Content="Default" Tag="Classic" />
+                                            <ComboBoxItem Content="Colour wash" Tag="ColourWash" />
+                                            <ComboBoxItem Content="Cover glow" Tag="CoverGlow" />
+                                            <ComboBoxItem Content="Record deck" Tag="RecordDeck" />
+                                            <ComboBoxItem Content="Dot matrix" Tag="DotMatrix" />
+                                        </ComboBox>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource AuroraSurfaceCardStyle}" Padding="20,14" Margin="0,0,0,14">
+                                <StackPanel>
                                     <Grid Margin="0,4">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />

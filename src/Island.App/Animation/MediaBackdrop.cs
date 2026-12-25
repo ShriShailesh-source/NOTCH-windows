@@ -206,14 +206,13 @@ public sealed class MediaBackdrop : FrameworkElement
         _running = run;
         _lastFrame = TimeSpan.Zero;
         if (run)
-            CompositionTarget.Rendering += OnFrame;
+            AmbientFrames.Add(OnFrame);
         else
-            CompositionTarget.Rendering -= OnFrame;
+            AmbientFrames.Remove(OnFrame);
     }
 
-    private void OnFrame(object? sender, EventArgs e)
+    private void OnFrame(TimeSpan now)
     {
-        var now = ((RenderingEventArgs)e).RenderingTime;
         if (now == _lastFrame)
             return;
         if (_lastFrame != TimeSpan.Zero)

@@ -311,7 +311,55 @@
                     <Grid.Resources>
                         <CornerRadius x:Key="Radius.Card">18</CornerRadius>
                         <CornerRadius x:Key="Radius.Pill">18</CornerRadius>
+                        <Style x:Key="DeckButton" TargetType="Button">
+                            <Setter Property="Background" Value="Transparent" />
+                            <Setter Property="Cursor" Value="Hand" />
+                            <Setter Property="Focusable" Value="False" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="Back" CornerRadius="9" Background="{TemplateBinding Background}">
+                                            <ContentPresenter />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Back" Property="Background" Value="{DynamicResource Brush.ControlFill}" />
+                                            </Trigger>
+                                            <Trigger Property="IsEnabled" Value="False">
+                                                <Setter Property="Opacity" Value="0.4" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                        <FontFamily x:Key="DotFont">Cascadia Mono, Consolas</FontFamily>
+                        <Style x:Key="DotButton" TargetType="Button">
+                            <Setter Property="Background" Value="#FF0A0B0F" />
+                            <Setter Property="Foreground" Value="White" />
+                            <Setter Property="Cursor" Value="Hand" />
+                            <Setter Property="Focusable" Value="False" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="Back" CornerRadius="12" Background="{TemplateBinding Background}" BorderBrush="#38FFFFFF" BorderThickness="1">
+                                            <ContentPresenter />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Back" Property="BorderBrush" Value="#B0FFFFFF" />
+                                            </Trigger>
+                                            <Trigger Property="IsEnabled" Value="False">
+                                                <Setter Property="Opacity" Value="0.4" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
                     </Grid.Resources>
+                    <Ellipse x:Name="HomeGlow" Width="380" Height="250" Margin="0,-30,0,0" VerticalAlignment="Top" HorizontalAlignment="Center"
+                             IsHitTestVisible="False" Visibility="Collapsed" />
                     <Grid Margin="14,12,14,12">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="28" />
@@ -332,6 +380,8 @@
                             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
                                 <Ellipse Width="6" Height="6" Fill="{DynamicResource Brush.AccentPrimary}" Margin="0,0,8,0" />
                                 <TextBlock Text="ISLAND" Style="{StaticResource Type.Headline}" FontSize="13" />
+                                <TextBlock x:Name="HomeStyleName" Visibility="Collapsed" Margin="8,0,0,0" VerticalAlignment="Center"
+                                           Style="{StaticResource Type.Caption}" FontSize="11.5" Foreground="{DynamicResource Brush.AccentPrimary}" />
                                 <Border x:Name="HubContextBadge"
                                         Visibility="Collapsed"
                                         Background="{DynamicResource Brush.ControlFill}"
@@ -344,6 +394,11 @@
                             </StackPanel>
 
                             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button Style="{StaticResource IslandIconButtonStyle}" Width="28" Height="28" Margin="0,0,4,0"
+                                        Click="OnCycleHomeStyleClicked" ToolTip="Change home style">
+                                    <Path Width="13" Height="13" Stretch="Uniform" Fill="{DynamicResource Brush.AccentPrimary}"
+                                          Data="M12,22A10,10 0 0,1 2,12A10,10 0 0,1 12,2C17.5,2 22,6 22,11A6,6 0 0,1 16,17H14.2C13.9,17 13.7,17.2 13.7,17.5C13.7,17.6 13.8,17.7 13.8,17.8C14.2,18.3 14.4,18.9 14.4,19.5C14.5,20.9 13.4,22 12,22M6.5,10A1.5,1.5 0 0,0 5,11.5A1.5,1.5 0 0,0 6.5,13A1.5,1.5 0 0,0 8,11.5A1.5,1.5 0 0,0 6.5,10M9.5,6A1.5,1.5 0 0,0 8,7.5A1.5,1.5 0 0,0 9.5,9A1.5,1.5 0 0,0 11,7.5A1.5,1.5 0 0,0 9.5,6M14.5,6A1.5,1.5 0 0,0 13,7.5A1.5,1.5 0 0,0 14.5,9A1.5,1.5 0 0,0 16,7.5A1.5,1.5 0 0,0 14.5,6M17.5,10A1.5,1.5 0 0,0 16,11.5A1.5,1.5 0 0,0 17.5,13A1.5,1.5 0 0,0 19,11.5A1.5,1.5 0 0,0 17.5,10Z" />
+                                </Button>
                                 <Button Style="{StaticResource IslandIconButtonStyle}" Width="28" Height="28" Margin="0,0,4,0"
                                         Click="OnOpenCommandCentreClicked" ToolTip="Universal Launcher (Ctrl+Alt+Space)">
                                     <Path Width="12.5" Height="12.5" Stretch="Uniform"
@@ -378,7 +433,7 @@
                             </StackPanel>
                         </Grid>
 
-                        <Grid Grid.Row="2">
+                        <Grid x:Name="HomeTiles" Grid.Row="2">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="*" />
                                 <RowDefinition Height="8" />
@@ -486,7 +541,7 @@
                             </Button>
                         </Grid>
 
-                        <Border Grid.Row="4" Style="{StaticResource AuroraSurfaceCardStyle}" CornerRadius="18" Padding="12,4,6,4">
+                        <Border x:Name="HomeFocus" Grid.Row="4" Style="{StaticResource AuroraSurfaceCardStyle}" CornerRadius="18" Padding="12,4,6,4">
                             <Grid>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,8,0"
@@ -503,7 +558,7 @@
                             </Grid>
                         </Border>
 
-                        <UniformGrid Grid.Row="6" Columns="4">
+                        <UniformGrid x:Name="HomeShortcuts" Grid.Row="6" Columns="4">
                             <Button Style="{StaticResource SecondaryGlassButtonStyle}" Margin="0,0,8,0" Padding="2"
                                     Click="OnSwitchToCompanionClicked" ToolTip="Daily Companion (Briefing, Weather, Tasks, Notes)">
                                 <StackPanel HorizontalAlignment="Center">
@@ -541,6 +596,164 @@
                                 </StackPanel>
                             </Button>
                         </UniformGrid>
+
+                        <!-- Record deck: the song is a spinning record, everything else reads like sleeve notes -->
+                        <Canvas x:Name="DeckRoot" Visibility="Collapsed" Grid.Row="2" Grid.RowSpan="5" Width="388" Height="232">
+                            <Button x:Name="DeckDiscBtn" Style="{StaticResource DeckButton}" Canvas.Left="-84" Canvas.Top="8" Width="212" Height="212"
+                                    Click="OnSwitchToMediaClicked" ToolTip="Now playing">
+                                <Grid x:Name="DeckDisc" Width="212" Height="212" RenderTransformOrigin="0.5,0.5">
+                                    <Grid.RenderTransform>
+                                        <RotateTransform x:Name="DeckDiscRotate" />
+                                    </Grid.RenderTransform>
+                                    <Ellipse Fill="#FF131419" Stroke="#24FFFFFF" StrokeThickness="1" />
+                                    <Ellipse Width="100" Height="100" Stroke="#20FFFFFF" StrokeThickness="1" />
+                                    <Ellipse Width="109" Height="109" Stroke="#0DFFFFFF" StrokeThickness="1" />
+                                    <Ellipse Width="118" Height="118" Stroke="#0DFFFFFF" StrokeThickness="1" />
+                                    <Ellipse Width="127" Height="127" Stroke="#20FFFFFF" StrokeThickness="1" />
+                                    <Ellipse Width="136" Height="136" Stroke="#0DFFFFFF" StrokeThickness="1" />
+                                    <Ellipse Width="145" Height="145" Stroke="#0DFFFFFF" StrokeThickness="1" />
+                                    <Ellipse Width="154" Height="154" Stroke="#20FFFFFF" StrokeThickness="1" />
+                                    <Ellipse Width="163" Height="163" Stroke="#0DFFFFFF" StrokeThickness="1" />
+                                    <Ellipse Width="172" Height="172" Stroke="#0DFFFFFF" StrokeThickness="1" />
+                                    <Ellipse Width="181" Height="181" Stroke="#20FFFFFF" StrokeThickness="1" />
+                                    <Ellipse Width="190" Height="190" Stroke="#0DFFFFFF" StrokeThickness="1" />
+                                    <Ellipse Width="199" Height="199" Stroke="#0DFFFFFF" StrokeThickness="1" />
+                                    <Path Data="M106,9 A97,97 0 0 1 190,57" Stroke="#30FFFFFF" StrokeThickness="7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                    <Path Data="M106,203 A97,97 0 0 1 22,155" Stroke="#18FFFFFF" StrokeThickness="7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                    <Ellipse x:Name="DeckLabel" Width="86" Height="86" Fill="#FFF0806A" />
+                                    <Ellipse Width="9" Height="9" Fill="#FF0A0B0F" />
+                                </Grid>
+                            </Button>
+
+                            <TextBlock x:Name="DeckStateText" Canvas.Left="146" Canvas.Top="2" Text="ON THE DECK" Style="{StaticResource Type.MicroSection}" FontSize="9.5" Foreground="{DynamicResource Brush.ActivityMedia}" />
+                            <TextBlock x:Name="DeckTitleText" Canvas.Left="146" Canvas.Top="18" Width="194" Text="Nothing playing" Style="{StaticResource Type.DisplayTitle}" FontSize="19" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="DeckArtistText" Canvas.Left="146" Canvas.Top="46" Width="194" Text="" Style="{StaticResource Type.Caption}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                            <Button x:Name="DeckPlayBtn" Style="{StaticResource IslandIconButtonStyle}" Canvas.Left="346" Canvas.Top="18" Width="40" Height="40" Click="OnMediaPlayPauseClicked" ToolTip="Play or pause">
+                                <Path x:Name="DeckPlayIcon" Width="13" Height="13" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M8,5.14V19.14L19,12.14L8,5.14Z" />
+                            </Button>
+
+                            <Button x:Name="DeckAgentsBtn" Style="{StaticResource DeckButton}" Canvas.Left="140" Canvas.Top="74" Width="248" Height="28" Click="OnSwitchToAgentActivityClicked">
+                                <Grid Width="248" Height="28">
+                                    <TextBlock Text="Agents" Margin="6,0,0,0" VerticalAlignment="Center" Style="{StaticResource Type.Headline}" FontSize="11.5" Foreground="{DynamicResource Brush.ActivityAgent}" />
+                                    <TextBlock x:Name="DeckAgentText" Text="No agents working" Margin="76,0,4,0" VerticalAlignment="Center" Style="{StaticResource Type.Caption}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                                    <Border Height="1" VerticalAlignment="Bottom" Margin="6,0,4,0" Background="#12FFFFFF" />
+                                </Grid>
+                            </Button>
+                            <Button x:Name="DeckCalendarBtn" Style="{StaticResource DeckButton}" Canvas.Left="140" Canvas.Top="102" Width="248" Height="28" Click="OnSwitchToCalendarClicked">
+                                <Grid Width="248" Height="28">
+                                    <TextBlock Text="Calendar" Margin="6,0,0,0" VerticalAlignment="Center" Style="{StaticResource Type.Headline}" FontSize="11.5" Foreground="{DynamicResource Brush.ActivityDownload}" />
+                                    <TextBlock x:Name="DeckCalendarText" Text="Today" Margin="76,0,4,0" VerticalAlignment="Center" Style="{StaticResource Type.Caption}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                                    <Border Height="1" VerticalAlignment="Bottom" Margin="6,0,4,0" Background="#12FFFFFF" />
+                                </Grid>
+                            </Button>
+                            <Button x:Name="DeckSystemBtn" Style="{StaticResource DeckButton}" Canvas.Left="140" Canvas.Top="130" Width="248" Height="28" Click="OnSwitchToSystemClicked">
+                                <Grid Width="248" Height="28">
+                                    <TextBlock Text="System" Margin="6,0,0,0" VerticalAlignment="Center" Style="{StaticResource Type.Headline}" FontSize="11.5" Foreground="{DynamicResource Brush.ActivitySystem}" />
+                                    <TextBlock x:Name="DeckSystemText" Text="CPU" Margin="76,0,4,0" VerticalAlignment="Center" Style="{StaticResource Type.Caption}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                                    <Border Height="1" VerticalAlignment="Bottom" Margin="6,0,4,0" Background="#12FFFFFF" />
+                                </Grid>
+                            </Button>
+                            <Button x:Name="DeckFocusBtn" Style="{StaticResource DeckButton}" Canvas.Left="140" Canvas.Top="158" Width="248" Height="28" Click="OnDeckFocusClicked">
+                                <Grid Width="248" Height="28">
+                                    <TextBlock Text="Focus" Margin="6,0,0,0" VerticalAlignment="Center" Style="{StaticResource Type.Headline}" FontSize="11.5" Foreground="{DynamicResource Brush.AccentPrimary}" />
+                                    <TextBlock x:Name="DeckFocusText" Text="Tap for 25 minutes" Margin="76,0,4,0" VerticalAlignment="Center" Style="{StaticResource Type.Caption}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                                    <Border Height="1" VerticalAlignment="Bottom" Margin="6,0,4,0" Background="#12FFFFFF" />
+                                </Grid>
+                            </Button>
+
+                            <Button Style="{StaticResource IslandIconButtonStyle}" Canvas.Left="170" Canvas.Top="196" Width="34" Height="34" Click="OnSwitchToCompanionClicked" ToolTip="Companion">
+                                <Path Width="14" Height="14" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      Data="M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M3.36,17L5.12,13.23C5.26,14 5.53,14.78 5.95,15.5C6.37,16.24 6.91,16.86 7.5,17.37L3.36,17M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M20.64,17L16.5,17.36C17.09,16.85 17.62,16.22 18.04,15.5C18.46,14.77 18.73,14 18.87,13.21L20.64,17M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z" />
+                            </Button>
+                            <Button Style="{StaticResource IslandIconButtonStyle}" Canvas.Left="226" Canvas.Top="196" Width="34" Height="34" Click="OnSwitchToControlCentreClicked" ToolTip="Controls">
+                                <Path Width="14" Height="14" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      Data="M3,17V19H9V17H3M3,5V7H13V5H3M13,21V19H21V17H13V15H11V21H13M7,9V11H3V13H7V15H9V9H7M21,13V11H11V13H21M15,9H17V7H21V5H17V3H15V9Z" />
+                            </Button>
+                            <Button Style="{StaticResource IslandIconButtonStyle}" Canvas.Left="282" Canvas.Top="196" Width="34" Height="34" Click="OnSwitchToFileDropClicked" ToolTip="File Drop">
+                                <Path Width="14" Height="14" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      Data="M10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6H12L10,4M12,11L16,15H13V18H11V15H8L12,11Z" />
+                            </Button>
+                            <Button Style="{StaticResource IslandIconButtonStyle}" Canvas.Left="338" Canvas.Top="196" Width="34" Height="34" Click="OnSwitchToMiniToolsClicked" ToolTip="Mini Tools">
+                                <Path Width="14" Height="14" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      Data="M7,2H17A2,2 0 0,1 19,4V20A2,2 0 0,1 17,22H7A2,2 0 0,1 5,20V4A2,2 0 0,1 7,2M7,4V8H17V4H7M7,10V12H9V10H7M11,10V12H13V10H11M15,10V12H17V10H15M7,14V16H9V14H7M11,14V16H13V14H11M15,14V16H17V14H15M7,18V20H9V18H7M11,18V20H13V18H11M15,18V20H17V18H15Z" />
+                            </Button>
+                        </Canvas>
+
+                        <!-- Dot matrix: a little retro gadget, with a dot clock and block meters -->
+                        <Canvas x:Name="DotRoot" Visibility="Collapsed" Grid.Row="2" Grid.RowSpan="5" Width="388" Height="232">
+                            <Rectangle Width="388" Height="232" IsHitTestVisible="False">
+                                <Rectangle.Fill>
+                                    <DrawingBrush TileMode="Tile" Viewport="0,0,10,10" ViewportUnits="Absolute" Viewbox="0,0,10,10" ViewboxUnits="Absolute">
+                                        <DrawingBrush.Drawing>
+                                            <GeometryDrawing Brush="#14FFFFFF">
+                                                <GeometryDrawing.Geometry>
+                                                    <EllipseGeometry Center="5,5" RadiusX="1" RadiusY="1" />
+                                                </GeometryDrawing.Geometry>
+                                            </GeometryDrawing>
+                                        </DrawingBrush.Drawing>
+                                    </DrawingBrush>
+                                </Rectangle.Fill>
+                            </Rectangle>
+                            <Canvas x:Name="DotClock" Canvas.Left="6" Canvas.Top="6" />
+                            <TextBlock Canvas.Left="178" Canvas.Top="4" Text="CPU" FontFamily="{StaticResource DotFont}" FontSize="10" FontWeight="Bold" Foreground="#FF8D95A5" />
+                            <StackPanel x:Name="DotCpuBar" Canvas.Left="214" Canvas.Top="5" Orientation="Horizontal" />
+                            <TextBlock x:Name="DotCpuValue" Canvas.Left="346" Canvas.Top="4" Width="42" TextAlignment="Right" Text="0%" FontFamily="{StaticResource DotFont}" FontSize="10" Foreground="#FFF6F7F9" />
+                            <TextBlock Canvas.Left="178" Canvas.Top="24" Text="MEM" FontFamily="{StaticResource DotFont}" FontSize="10" FontWeight="Bold" Foreground="#FF8D95A5" />
+                            <StackPanel x:Name="DotMemBar" Canvas.Left="214" Canvas.Top="25" Orientation="Horizontal" />
+                            <TextBlock x:Name="DotMemValue" Canvas.Left="346" Canvas.Top="24" Width="42" TextAlignment="Right" Text="0%" FontFamily="{StaticResource DotFont}" FontSize="10" Foreground="#FFF6F7F9" />
+                            <TextBlock Canvas.Left="178" Canvas.Top="44" Text="SONG" FontFamily="{StaticResource DotFont}" FontSize="10" FontWeight="Bold" Foreground="#FF8D95A5" />
+                            <StackPanel x:Name="DotSongBar" Canvas.Left="214" Canvas.Top="45" Orientation="Horizontal" />
+                            <TextBlock x:Name="DotSongValue" Canvas.Left="346" Canvas.Top="44" Width="42" TextAlignment="Right" Text="0%" FontFamily="{StaticResource DotFont}" FontSize="10" Foreground="#FFF6F7F9" />
+                            <Line X1="0" X2="388" Y1="66" Y2="66" Stroke="#40FFFFFF" StrokeThickness="2" StrokeDashArray="1 2" />
+                            <Button x:Name="DotAgentBtn" Style="{StaticResource DotButton}" Canvas.Left="0" Canvas.Top="76" Width="190" Height="46" Click="OnSwitchToAgentActivityClicked">
+                                <Grid Width="188" Height="44">
+                                    <Ellipse x:Name="DotAgentDot" Width="7" Height="7" Fill="White" HorizontalAlignment="Left" Margin="12,0,0,0" />
+                                    <StackPanel Margin="29,0,8,0" VerticalAlignment="Center">
+                                        <TextBlock Text="AGENT" FontFamily="{StaticResource DotFont}" FontSize="9.5" FontWeight="Bold" Foreground="#FF8D95A5" />
+                                        <TextBlock x:Name="DotAgentText" Text="" FontFamily="{StaticResource DotFont}" FontSize="11.5" Foreground="#FFF6F7F9" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+                            <Button x:Name="DotPlayBtn" Style="{StaticResource DotButton}" Canvas.Left="198" Canvas.Top="76" Width="190" Height="46" Click="OnSwitchToMediaClicked">
+                                <Grid Width="188" Height="44">
+                                    <Ellipse x:Name="DotPlayDot" Width="7" Height="7" Fill="White" HorizontalAlignment="Left" Margin="12,0,0,0" />
+                                    <StackPanel Margin="29,0,8,0" VerticalAlignment="Center">
+                                        <TextBlock Text="PLAY" FontFamily="{StaticResource DotFont}" FontSize="9.5" FontWeight="Bold" Foreground="#FF8D95A5" />
+                                        <TextBlock x:Name="DotPlayText" Text="" FontFamily="{StaticResource DotFont}" FontSize="11.5" Foreground="#FFF6F7F9" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+                            <Button x:Name="DotDateBtn" Style="{StaticResource DotButton}" Canvas.Left="0" Canvas.Top="130" Width="190" Height="46" Click="OnSwitchToCalendarClicked">
+                                <Grid Width="188" Height="44">
+                                    <Ellipse x:Name="DotDateDot" Width="7" Height="7" Fill="White" HorizontalAlignment="Left" Margin="12,0,0,0" />
+                                    <StackPanel Margin="29,0,8,0" VerticalAlignment="Center">
+                                        <TextBlock Text="DATE" FontFamily="{StaticResource DotFont}" FontSize="9.5" FontWeight="Bold" Foreground="#FF8D95A5" />
+                                        <TextBlock x:Name="DotDateText" Text="" FontFamily="{StaticResource DotFont}" FontSize="11.5" Foreground="#FFF6F7F9" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+                            <Button x:Name="DotFocusBtn" Style="{StaticResource DotButton}" Canvas.Left="198" Canvas.Top="130" Width="190" Height="46" Click="OnDotFocusClicked">
+                                <Grid Width="188" Height="44">
+                                    <Ellipse x:Name="DotFocusDot" Width="7" Height="7" Fill="White" HorizontalAlignment="Left" Margin="12,0,0,0" />
+                                    <StackPanel Margin="29,0,8,0" VerticalAlignment="Center">
+                                        <TextBlock Text="FOCUS" FontFamily="{StaticResource DotFont}" FontSize="9.5" FontWeight="Bold" Foreground="#FF8D95A5" />
+                                        <TextBlock x:Name="DotFocusText" Text="" FontFamily="{StaticResource DotFont}" FontSize="11.5" Foreground="#FFF6F7F9" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+                            <Button Style="{StaticResource DotButton}" Canvas.Left="0" Canvas.Top="184" Width="91" Height="34" Click="OnSwitchToCompanionClicked" ToolTip="Companion">
+                                <Path Width="15" Height="15" Stretch="Uniform" Fill="White" Data="M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M3.36,17L5.12,13.23C5.26,14 5.53,14.78 5.95,15.5C6.37,16.24 6.91,16.86 7.5,17.37L3.36,17M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M20.64,17L16.5,17.36C17.09,16.85 17.62,16.22 18.04,15.5C18.46,14.77 18.73,14 18.87,13.21L20.64,17M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z" />
+                            </Button>
+                            <Button Style="{StaticResource DotButton}" Canvas.Left="99" Canvas.Top="184" Width="91" Height="34" Click="OnSwitchToControlCentreClicked" ToolTip="Controls">
+                                <Path Width="15" Height="15" Stretch="Uniform" Fill="White" Data="M3,17V19H9V17H3M3,5V7H13V5H3M13,21V19H21V17H13V15H11V21H13M7,9V11H3V13H7V15H9V9H7M21,13V11H11V13H21M15,9H17V7H21V5H17V3H15V9Z" />
+                            </Button>
+                            <Button Style="{StaticResource DotButton}" Canvas.Left="198" Canvas.Top="184" Width="91" Height="34" Click="OnSwitchToFileDropClicked" ToolTip="File Drop">
+                                <Path Width="15" Height="15" Stretch="Uniform" Fill="White" Data="M10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6H12L10,4M12,11L16,15H13V18H11V15H8L12,11Z" />
+                            </Button>
+                            <Button Style="{StaticResource DotButton}" Canvas.Left="297" Canvas.Top="184" Width="91" Height="34" Click="OnSwitchToMiniToolsClicked" ToolTip="Mini Tools">
+                                <Path Width="15" Height="15" Stretch="Uniform" Fill="White" Data="M7,2H17A2,2 0 0,1 19,4V20A2,2 0 0,1 17,22H7A2,2 0 0,1 5,20V4A2,2 0 0,1 7,2M7,4V8H17V4H7M7,10V12H9V10H7M11,10V12H13V10H11M15,10V12H17V10H15M7,14V16H9V14H7M11,14V16H13V14H11M15,14V16H17V14H15M7,18V20H9V18H7M11,18V20H13V18H11M15,18V20H17V18H15Z" />
+                            </Button>
+                        </Canvas>
                     </Grid>
                 </Grid>
 

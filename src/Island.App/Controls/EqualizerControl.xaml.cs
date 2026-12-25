@@ -1,3 +1,4 @@
+using Island.App.Animation;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
@@ -58,17 +59,17 @@ public partial class EqualizerControl : UserControl
         if (_animating) return;
         _animating = true;
         _clock.Restart();
-        CompositionTarget.Rendering += OnFrame;
+        AmbientFrames.Add(OnFrame);
     }
 
     private void StopAnimation()
     {
         if (!_animating) return;
         _animating = false;
-        CompositionTarget.Rendering -= OnFrame;
+        AmbientFrames.Remove(OnFrame);
     }
 
-    private void OnFrame(object? sender, EventArgs e)
+    private void OnFrame(TimeSpan now)
     {
         double t = _clock.Elapsed.TotalSeconds;
         SetHeights(
