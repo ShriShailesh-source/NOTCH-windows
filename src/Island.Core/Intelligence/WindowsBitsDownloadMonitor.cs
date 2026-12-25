@@ -124,6 +124,17 @@ public static class WindowsNativeDownloadHelper
         return string.Empty;
     }
 
+    // Windows, Edge and Chrome fetch their own updates through BITS; nobody asked to watch those
+    private static readonly string[] UpdateHosts =
+    {
+        "delivery.mp.microsoft.com", "windowsupdate.com", "update.microsoft.com",
+        "gvt1.com", "update.googleapis.com"
+    };
+
+    public static bool IsBackgroundUpdateHost(string host) =>
+        UpdateHosts.Any(h => host.Equals(h, StringComparison.OrdinalIgnoreCase) ||
+                             host.EndsWith("." + h, StringComparison.OrdinalIgnoreCase));
+
     public static IReadOnlyList<BitsDownloadSnapshot> QueryCurrentUserBitsDownloads()
     {
         var results = new List<BitsDownloadSnapshot>();
@@ -199,6 +210,9 @@ public static class WindowsNativeDownloadHelper
                             Marshal.ReleaseComObject(fileEnum);
                         }
                     }
+
+                    if (IsBackgroundUpdateHost(safeDomain))
+                        continue;
 
                     string fileName = !string.IsNullOrWhiteSpace(targetPath)
                         ? Path.GetFileName(targetPath)
