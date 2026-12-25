@@ -26,6 +26,7 @@
 
   <ItemGroup>
     <Resource Include="Assets\island.ico" />
+    <Resource Include="Fonts\*.ttf" />
     <Content Include="..\..\assets\wallpapers\*.png">
       <Link>assets\wallpapers\%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
