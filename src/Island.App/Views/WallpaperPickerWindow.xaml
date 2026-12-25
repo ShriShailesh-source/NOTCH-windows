@@ -15,14 +15,17 @@
         Background="Transparent"
         ResizeMode="NoResize">
 
-    <Border Margin="18"
-            Background="{DynamicResource Brush.DialogBg}"
-            BorderBrush="{DynamicResource Brush.GlassBorder}"
-            BorderThickness="1"
-            CornerRadius="20">
+    <Grid Margin="18">
+    <Border Background="{DynamicResource Brush.DialogBg}" CornerRadius="20">
         <Border.Effect>
             <DropShadowEffect BlurRadius="28" ShadowDepth="8" Opacity="0.52" Color="#000000" />
         </Border.Effect>
+    </Border>
+    <Border
+            Background="Transparent"
+            BorderBrush="{DynamicResource Brush.GlassBorder}"
+            BorderThickness="1"
+            CornerRadius="20">
 
         <Grid>
             <Grid.RowDefinitions>
@@ -102,4 +105,5 @@
             </Border>
         </Grid>
     </Border>
+    </Grid>
 </Window>
