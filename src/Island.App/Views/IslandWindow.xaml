@@ -99,7 +99,7 @@
                 <!-- 0. HOVER PEEK (time and date shown briefly before the hub opens) -->
                 <Grid x:Name="PeekPanel"
                       Visibility="Collapsed"
-                      Width="380"
+                      Width="224"
                       Height="96"
                       HorizontalAlignment="Center"
                       VerticalAlignment="Top"
@@ -695,22 +695,22 @@
                                 </Rectangle.Fill>
                             </Rectangle>
                             <Canvas x:Name="DotClock" Canvas.Left="6" Canvas.Top="6" />
-                            <TextBlock Canvas.Left="178" Canvas.Top="4" Text="CPU" FontFamily="{StaticResource DotFont}" FontSize="10" FontWeight="Bold" Foreground="#FF8D95A5" />
+                            <TextBlock Canvas.Left="178" Canvas.Top="4" Text="CPU" FontFamily="{StaticResource DotFont}" FontSize="11.5" FontWeight="Bold" Foreground="#FFB4BCCB" />
                             <StackPanel x:Name="DotCpuBar" Canvas.Left="214" Canvas.Top="5" Orientation="Horizontal" />
-                            <TextBlock x:Name="DotCpuValue" Canvas.Left="346" Canvas.Top="4" Width="42" TextAlignment="Right" Text="0%" FontFamily="{StaticResource DotFont}" FontSize="10" Foreground="#FFF6F7F9" />
-                            <TextBlock Canvas.Left="178" Canvas.Top="24" Text="MEM" FontFamily="{StaticResource DotFont}" FontSize="10" FontWeight="Bold" Foreground="#FF8D95A5" />
+                            <TextBlock x:Name="DotCpuValue" Canvas.Left="346" Canvas.Top="4" Width="42" TextAlignment="Right" Text="0%" FontFamily="{StaticResource DotFont}" FontSize="11.5" Foreground="#FFF6F7F9" />
+                            <TextBlock Canvas.Left="178" Canvas.Top="24" Text="MEM" FontFamily="{StaticResource DotFont}" FontSize="11.5" FontWeight="Bold" Foreground="#FFB4BCCB" />
                             <StackPanel x:Name="DotMemBar" Canvas.Left="214" Canvas.Top="25" Orientation="Horizontal" />
-                            <TextBlock x:Name="DotMemValue" Canvas.Left="346" Canvas.Top="24" Width="42" TextAlignment="Right" Text="0%" FontFamily="{StaticResource DotFont}" FontSize="10" Foreground="#FFF6F7F9" />
-                            <TextBlock Canvas.Left="178" Canvas.Top="44" Text="SONG" FontFamily="{StaticResource DotFont}" FontSize="10" FontWeight="Bold" Foreground="#FF8D95A5" />
+                            <TextBlock x:Name="DotMemValue" Canvas.Left="346" Canvas.Top="24" Width="42" TextAlignment="Right" Text="0%" FontFamily="{StaticResource DotFont}" FontSize="11.5" Foreground="#FFF6F7F9" />
+                            <TextBlock Canvas.Left="178" Canvas.Top="44" Text="SONG" FontFamily="{StaticResource DotFont}" FontSize="11.5" FontWeight="Bold" Foreground="#FFB4BCCB" />
                             <StackPanel x:Name="DotSongBar" Canvas.Left="214" Canvas.Top="45" Orientation="Horizontal" />
-                            <TextBlock x:Name="DotSongValue" Canvas.Left="346" Canvas.Top="44" Width="42" TextAlignment="Right" Text="0%" FontFamily="{StaticResource DotFont}" FontSize="10" Foreground="#FFF6F7F9" />
+                            <TextBlock x:Name="DotSongValue" Canvas.Left="346" Canvas.Top="44" Width="42" TextAlignment="Right" Text="0%" FontFamily="{StaticResource DotFont}" FontSize="11.5" Foreground="#FFF6F7F9" />
                             <Line X1="0" X2="388" Y1="66" Y2="66" Stroke="#40FFFFFF" StrokeThickness="2" StrokeDashArray="1 2" />
                             <Button x:Name="DotAgentBtn" Style="{StaticResource DotButton}" Canvas.Left="0" Canvas.Top="76" Width="190" Height="46" Click="OnSwitchToAgentActivityClicked">
                                 <Grid Width="188" Height="44">
                                     <Ellipse x:Name="DotAgentDot" Width="7" Height="7" Fill="White" HorizontalAlignment="Left" Margin="12,0,0,0" />
                                     <StackPanel Margin="29,0,8,0" VerticalAlignment="Center">
-                                        <TextBlock Text="AGENT" FontFamily="{StaticResource DotFont}" FontSize="9.5" FontWeight="Bold" Foreground="#FF8D95A5" />
-                                        <TextBlock x:Name="DotAgentText" Text="" FontFamily="{StaticResource DotFont}" FontSize="11.5" Foreground="#FFF6F7F9" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="AGENT" FontFamily="{StaticResource DotFont}" FontSize="11" FontWeight="Bold" Foreground="#FFB4BCCB" />
+                                        <TextBlock x:Name="DotAgentText" Text="" FontFamily="{StaticResource DotFont}" FontSize="13" Foreground="#FFF6F7F9" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
                                 </Grid>
                             </Button>
@@ -718,8 +718,8 @@
                                 <Grid Width="188" Height="44">
                                     <Ellipse x:Name="DotPlayDot" Width="7" Height="7" Fill="White" HorizontalAlignment="Left" Margin="12,0,0,0" />
                                     <StackPanel Margin="29,0,8,0" VerticalAlignment="Center">
-                                        <TextBlock Text="PLAY" FontFamily="{StaticResource DotFont}" FontSize="9.5" FontWeight="Bold" Foreground="#FF8D95A5" />
-                                        <TextBlock x:Name="DotPlayText" Text="" FontFamily="{StaticResource DotFont}" FontSize="11.5" Foreground="#FFF6F7F9" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="PLAY" FontFamily="{StaticResource DotFont}" FontSize="11" FontWeight="Bold" Foreground="#FFB4BCCB" />
+                                        <TextBlock x:Name="DotPlayText" Text="" FontFamily="{StaticResource DotFont}" FontSize="13" Foreground="#FFF6F7F9" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
                                 </Grid>
                             </Button>
@@ -727,8 +727,8 @@
                                 <Grid Width="188" Height="44">
                                     <Ellipse x:Name="DotDateDot" Width="7" Height="7" Fill="White" HorizontalAlignment="Left" Margin="12,0,0,0" />
                                     <StackPanel Margin="29,0,8,0" VerticalAlignment="Center">
-                                        <TextBlock Text="DATE" FontFamily="{StaticResource DotFont}" FontSize="9.5" FontWeight="Bold" Foreground="#FF8D95A5" />
-                                        <TextBlock x:Name="DotDateText" Text="" FontFamily="{StaticResource DotFont}" FontSize="11.5" Foreground="#FFF6F7F9" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="DATE" FontFamily="{StaticResource DotFont}" FontSize="11" FontWeight="Bold" Foreground="#FFB4BCCB" />
+                                        <TextBlock x:Name="DotDateText" Text="" FontFamily="{StaticResource DotFont}" FontSize="13" Foreground="#FFF6F7F9" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
                                 </Grid>
                             </Button>
@@ -736,8 +736,8 @@
                                 <Grid Width="188" Height="44">
                                     <Ellipse x:Name="DotFocusDot" Width="7" Height="7" Fill="White" HorizontalAlignment="Left" Margin="12,0,0,0" />
                                     <StackPanel Margin="29,0,8,0" VerticalAlignment="Center">
-                                        <TextBlock Text="FOCUS" FontFamily="{StaticResource DotFont}" FontSize="9.5" FontWeight="Bold" Foreground="#FF8D95A5" />
-                                        <TextBlock x:Name="DotFocusText" Text="" FontFamily="{StaticResource DotFont}" FontSize="11.5" Foreground="#FFF6F7F9" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="FOCUS" FontFamily="{StaticResource DotFont}" FontSize="11" FontWeight="Bold" Foreground="#FFB4BCCB" />
+                                        <TextBlock x:Name="DotFocusText" Text="" FontFamily="{StaticResource DotFont}" FontSize="13" Foreground="#FFF6F7F9" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
                                 </Grid>
                             </Button>

@@ -98,7 +98,7 @@ public sealed class AppSettings
     public string CommandCentreHotkey { get; set; } = "Ctrl+Alt+Space";
 
     // v9.0 Visual Evolution & Universal Companion Settings
-    public int SettingsSchemaVersion { get; set; } = 9;
+    public int SettingsSchemaVersion { get; set; } = 10;
     public bool OnboardingCompleted { get; set; } = true; // True on upgraded installs; first-run helper sets false on fresh file
     public string ActivePersonaId { get; set; } = "developer";
     public Intelligence.DesktopContextMode? ContextManualOverride { get; set; }
@@ -162,7 +162,9 @@ public sealed class AppSettings
         NotificationDurationSeconds = Math.Clamp(NotificationDurationSeconds, 2, 12);
         AgentHistoryRetentionDays = Math.Clamp(AgentHistoryRetentionDays, 1, 90);
         DesktopMemoryRetentionDays = Math.Clamp(DesktopMemoryRetentionDays, 1, 90);
-        SettingsSchemaVersion = Math.Max(9, SettingsSchemaVersion);
+        // Once only: move off the brownish champagne accent. It can still be picked again in Settings.
+        if (SettingsSchemaVersion < 10 && Accent == IslandAccentId.Champagne) Accent = IslandAccentId.IceBlue;
+        SettingsSchemaVersion = Math.Max(10, SettingsSchemaVersion);
         CornerRadiusScale = Math.Clamp(CornerRadiusScale, 0.8, 1.25);
         FontScale = Math.Clamp(FontScale, 0.9, 1.15);
         if (!Enum.IsDefined(AnimationIntensity))

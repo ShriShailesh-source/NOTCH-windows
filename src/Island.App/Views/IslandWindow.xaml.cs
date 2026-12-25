@@ -905,7 +905,7 @@ public partial class IslandWindow : Window
         }
     }
 
-    private static readonly IslandGeometry PeekGeometry = new(380, 96, 34);
+    private static readonly IslandGeometry PeekGeometry = new(224, 96, 34);
 
     private void StartPeek(MotionProfile profile)
     {
@@ -1297,6 +1297,7 @@ public partial class IslandWindow : Window
             IslandState.AgentActivity => _agentPanelHeight,
             IslandState.Media when !_latestMedia.HasActiveSession => MediaIdleHeight,
             IslandState.MiniTools => MiniToolsPanel.PreferredHeight,
+            IslandState.Calendar => _calendarPanelHeight,
             _ => null
         };
         return fitted is double h
@@ -3499,9 +3500,26 @@ public partial class IslandWindow : Window
         RenderSelectedDayEvents(snap.SelectedDateEvents);
     }
 
+    private const double CalendarPanelMaxHeight = 460.0;
+    private double _calendarPanelHeight = CalendarPanelMaxHeight;
+
+    // The panel is only as tall as the chosen day needs, so an empty day has no big blank box
+    private void FitCalendarPanel(int eventCount)
+    {
+        double height = eventCount switch { 0 => 370.0, 1 => 414.0, _ => CalendarPanelMaxHeight };
+        if (Math.Abs(height - _calendarPanelHeight) < 1.0)
+            return;
+
+        _calendarPanelHeight = height;
+        CalendarPanel.Height = height;
+        if (_stateMachine.CurrentState == IslandState.Calendar)
+            AnimateToState(IslandState.Calendar);
+    }
+
     private void RenderSelectedDayEvents(IReadOnlyList<CalendarEventItem> events)
     {
         CalendarEventsListPanel.Children.Clear();
+        FitCalendarPanel(events.Count);
 
         if (events.Count == 0)
         {
@@ -3961,8 +3979,8 @@ public partial class IslandWindow : Window
             tile.ClearValue(Control.BorderBrushProperty);
             if (style == HomeScreenStyle.ColourWash)
             {
-                tile.Background = WashBrush(accent, 0x34);
-                tile.BorderBrush = Faded(accent, 0x38);
+                tile.Background = WashBrush(accent, 0x66);
+                tile.BorderBrush = Faded(accent, 0x80);
             }
         }
         HomeFocus.ClearValue(Border.BackgroundProperty);
@@ -3976,8 +3994,8 @@ public partial class IslandWindow : Window
 
         if (style == HomeScreenStyle.ColourWash)
         {
-            HomeFocus.Background = WashBrush("Brush.AccentPrimary", 0x26);
-            HomeFocus.BorderBrush = Faded("Brush.AccentPrimary", 0x28);
+            HomeFocus.Background = WashBrush("Brush.AccentPrimary", 0x48);
+            HomeFocus.BorderBrush = Faded("Brush.AccentPrimary", 0x55);
         }
         else if (style == HomeScreenStyle.CoverGlow)
         {
@@ -4030,7 +4048,7 @@ public partial class IslandWindow : Window
         var tint = Color.FromRgb(Mix(card.R, accent.R), Mix(card.G, accent.G), Mix(card.B, accent.B));
         var brush = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0.35) };
         brush.GradientStops.Add(new GradientStop(tint, 0));
-        brush.GradientStops.Add(new GradientStop(card, 0.65));
+        brush.GradientStops.Add(new GradientStop(card, 0.85));
         return brush;
     }
 

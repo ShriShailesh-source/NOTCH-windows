@@ -108,28 +108,36 @@ public partial class ControlCentreView : UserControl
             nameCounts.TryGetValue(app.DisplayName, out int seen);
             nameCounts[app.DisplayName] = ++seen;
             string label = seen > 1 ? $"{app.DisplayName} ({seen})" : app.DisplayName;
-            var card = new Border
-            {
-                Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
-                Padding = new Thickness(11, 7, 11, 7),
-                Margin = new Thickness(0, 0, 0, 5)
-            };
-            var g = new Grid();
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            g.Children.Add(new TextBlock
+            var g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(38) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
+
+            // The app's first letter in a circle
+            var badge = new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(9), HorizontalAlignment = HorizontalAlignment.Left };
+            badge.SetResourceReference(Border.BackgroundProperty, "Brush.ControlFill");
+            badge.Child = new TextBlock
+            {
+                Text = label[..1].ToUpperInvariant(),
+                Style = (Style)Application.Current.Resources["Type.Headline"],
+                FontSize = 12.5,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            g.Children.Add(badge);
+
+            var middle = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+            middle.Children.Add(new TextBlock
             {
                 Text = label,
                 ToolTip = label,
                 Style = (Style)Application.Current.Resources["Type.Body"],
-                FontSize = 12,
-                VerticalAlignment = VerticalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis
+                FontSize = 11.5,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Opacity = app.IsMuted ? 0.5 : 1.0
             });
-
-            var s = new Slider { Minimum = 0, Maximum = 100, Value = app.VolumePercent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 8, 0) };
+            var s = new Slider { Minimum = 0, Maximum = 100, Value = app.VolumePercent, Height = 20, Opacity = app.IsMuted ? 0.4 : 1.0 };
             string sid = app.SessionIdentifier;
             s.ValueChanged += (_, e) =>
             {
@@ -142,17 +150,42 @@ public partial class ControlCentreView : UserControl
                 }
             };
             s.PreviewMouseLeftButtonUp += (_, _) => _engine.Audio.SetAppVolume(sid, (int)Math.Round(s.Value));
-            Grid.SetColumn(s, 1);
-            g.Children.Add(s);
+            middle.Children.Add(s);
+            Grid.SetColumn(middle, 1);
+            g.Children.Add(middle);
 
-            var mb = new Button { Style = (Style)Application.Current.Resources["PillTabButtonStyle"], Padding = new Thickness(8, 2, 8, 2), Content = app.IsMuted ? "Unmute" : "Mute" };
+            var icon = new System.Windows.Shapes.Path
+            {
+                Width = 13,
+                Height = 13,
+                Stretch = Stretch.Uniform,
+                Data = Geometry.Parse(app.IsMuted
+                    ? "M3,9V15H7L12,20V4L7,9H3M16.5,9L15,10.5L16.5,12L15,13.5L16.5,15L18,13.5L19.5,15L21,13.5L19.5,12L21,10.5L19.5,9L18,10.5L16.5,9Z"
+                    : "M3,9V15H7L12,20V4L7,9H3M16.5,12C16.5,10.23 15.5,8.71 14,7.97V16C15.5,15.29 16.5,13.76 16.5,12Z")
+            };
+            icon.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, app.IsMuted ? "Brush.TextMuted" : "Brush.TextPrimary");
+            var mb = new Button
+            {
+                Style = (Style)Application.Current.Resources["IslandIconButtonStyle"],
+                Width = 30,
+                Height = 30,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Content = icon,
+                ToolTip = app.IsMuted ? "Unmute" : "Mute"
+            };
+            System.Windows.Automation.AutomationProperties.SetName(mb, $"{(app.IsMuted ? "Unmute" : "Mute")} {label}");
             bool nextMute = !app.IsMuted;
             mb.Click += (_, _) => { _engine.Audio.SetAppMute(sid, nextMute); RenderAudio(); };
             Grid.SetColumn(mb, 2);
             g.Children.Add(mb);
 
-            card.Child = g;
-            AppSessionsListPanel.Children.Add(card);
+            var row = new Border { Padding = new Thickness(0, 5, 0, 5), Child = g };
+            if (AppSessionsListPanel.Children.Count > 0)
+            {
+                row.BorderThickness = new Thickness(0, 1, 0, 0);
+                row.SetResourceReference(Border.BorderBrushProperty, "Brush.ControlFill");
+            }
+            AppSessionsListPanel.Children.Add(row);
         }
     }
 
@@ -253,7 +286,9 @@ public partial class ControlCentreView : UserControl
             {
                 Style = (Style)Application.Current.Resources["SecondaryGlassButtonStyle"],
                 Content = label,
-                Padding = new Thickness(11, 6, 11, 6),
+                Height = 44,
+                Padding = new Thickness(2),
+                FontSize = 11.5,
                 Margin = new Thickness(0, 0, 6, 6)
             };
             string kCopy = key;
@@ -273,7 +308,7 @@ public partial class ControlCentreView : UserControl
         foreach (var (b, c) in map)
         {
             bool active = c.Visibility == Visibility.Visible;
-            b.Background = (Brush)Application.Current.Resources[active ? "Brush.ElevatedCard" : "Brush.ControlFill"];
+            b.Background = active ? (Brush)Application.Current.Resources["Brush.ControlHover"] : Brushes.Transparent;
             b.Foreground = (Brush)Application.Current.Resources[active ? "Brush.TextPrimary" : "Brush.TextSecondary"];
         }
     }

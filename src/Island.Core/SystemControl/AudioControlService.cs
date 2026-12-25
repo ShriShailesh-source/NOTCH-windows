@@ -388,10 +388,25 @@ internal sealed class WindowsCoreAudioBackend : IAudioBackend
         }
     }
 
+    // Some apps only give their internal name: "AacAmbientLighting", "Microsoft Edge WebView2"
+    internal static string FriendlyName(string name)
+    {
+        if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            name = name[..^4];
+        if (name.Contains("WebView2", StringComparison.OrdinalIgnoreCase))
+            return "Web content (Edge)";
+        if (name.Equals("AacAmbientLighting", StringComparison.OrdinalIgnoreCase))
+            return "Ambient Lighting";
+        // Three or more words run together get spaces; names like OneDrive or WhatsApp stay as they are
+        if (!name.Contains(' ') && System.Text.RegularExpressions.Regex.IsMatch(name, "^(?:[A-Z][a-z]+){3,}$"))
+            return System.Text.RegularExpressions.Regex.Replace(name, "(?<=[a-z])(?=[A-Z])", " ");
+        return name;
+    }
+
     private static string CleanSessionName(string? rawName, int pid)
     {
         if (!string.IsNullOrWhiteSpace(rawName) && !rawName.StartsWith("@", StringComparison.Ordinal))
-            return rawName.Trim();
+            return FriendlyName(rawName.Trim());
         if (pid <= 0) return "System Sounds";
         try
         {
@@ -399,13 +414,13 @@ internal sealed class WindowsCoreAudioBackend : IAudioBackend
             try
             {
                 var description = p.MainModule?.FileVersionInfo.FileDescription;
-                if (!string.IsNullOrWhiteSpace(description)) return description.Trim();
+                if (!string.IsNullOrWhiteSpace(description)) return FriendlyName(description.Trim());
             }
             catch
             {
                 // Protected processes don't expose their file details.
             }
-            return p.ProcessName;
+            return FriendlyName(p.ProcessName);
         }
         catch
         {
