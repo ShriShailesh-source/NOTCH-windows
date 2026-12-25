@@ -624,6 +624,8 @@ public partial class IslandWindow : Window
         {
             if (_stateMachine.CurrentState == IslandState.Calendar)
                 await RefreshCalendarAsync();
+            else if (_stateMachine.CurrentState == IslandState.ExpandedHub)
+                UpdateExpandedHubSummaries();
         });
         EventHandler<string> onLiveComp = (_, label) => Dispatcher.BeginInvoke(() =>
         {
@@ -3804,6 +3806,17 @@ public partial class IslandWindow : Window
             _latestMetrics);
     }
 
+    // With nothing left to come, say what was on earlier today rather than claim the day was empty
+    private string? DescribeEarlierEvent(DateTime now)
+    {
+        var today = DateOnly.FromDateTime(now);
+        var last = _calendarService.GetUpcomingEvents()
+            .Where(e => !e.IsAllDay && (e.EventDate ?? DateOnly.FromDateTime(e.StartTime.LocalDateTime)) == today)
+            .OrderByDescending(e => e.StartTime)
+            .FirstOrDefault();
+        return last is null ? null : $"Earlier · {last.Subject}";
+    }
+
     private string? DescribeNextEvent(DateTime now)
     {
         var today = DateOnly.FromDateTime(now);
@@ -3823,7 +3836,7 @@ public partial class IslandWindow : Window
     private void UpdateExpandedHubSummaries()
     {
         var now = DateTime.Now;
-        HubCalendarSubtext.Text = DescribeNextEvent(now) ?? now.ToString("dddd, MMMM");
+        HubCalendarSubtext.Text = DescribeNextEvent(now) ?? DescribeEarlierEvent(now) ?? "Nothing planned";
         HubDayText.Text = now.Day.ToString();
 
         // 44px ring with a 4px stroke: the circle is about 31.4 stroke widths round.
@@ -3851,10 +3864,10 @@ public partial class IslandWindow : Window
             : "No playback";
 
         HubSystemSubtext.Text = _latestMetrics.IsGpuAvailable && _latestMetrics.IsGpuTemperatureAvailable
-            ? $"CPU {_latestMetrics.CpuPercent:0}% · GPU {_latestMetrics.GpuTemperatureCelsius:0}°C"
+            ? $"RAM {_latestMetrics.RamPercent:0}% · GPU {_latestMetrics.GpuTemperatureCelsius:0}°C"
             : _latestMetrics.IsBatteryPresent
-                ? $"CPU {_latestMetrics.CpuPercent:0}% · {_latestMetrics.BatteryPercent}%"
-                : $"CPU {_latestMetrics.CpuPercent:0}% · RAM {_latestMetrics.RamPercent:0}%";
+                ? $"RAM {_latestMetrics.RamPercent:0}% · Batt {_latestMetrics.BatteryPercent}%"
+                : $"RAM {_latestMetrics.RamPercent:0}% used";
 
         HubLiveActivityText.Text = _latestLiveActivity.IsActive
             ? $"Focus · {_latestLiveActivity.FormattedRemaining}"
@@ -4038,7 +4051,7 @@ public partial class IslandWindow : Window
 
         DeckAgentText.Text = HubAgentSubtext.Text;
         DeckCalendarText.Text = HubCalendarSubtext.Text;
-        DeckSystemText.Text = HubSystemSubtext.Text;
+        DeckSystemText.Text = $"CPU {_latestMetrics.CpuPercent:0}% · {HubSystemSubtext.Text}";
         DeckFocusText.Text = _latestLiveActivity.IsActive ? $"{_latestLiveActivity.FormattedRemaining} left" : "Tap for 25 minutes";
 
         DeckAgentsBtn.IsEnabled = HubAgentsBtn.IsEnabled;
