@@ -453,11 +453,11 @@
                                     <Grid Grid.Column="0" Width="36" Height="36">
                                         <Ellipse Fill="{DynamicResource Brush.ControlFill}" />
                                         <TextBlock x:Name="HubDayText" Text="17" FontSize="16" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource Brush.AccentSecondary}"
+                                                   Foreground="{DynamicResource Brush.ActivityDownload}"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Grid>
                                     <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                                        <TextBlock Text="Calendar" Style="{StaticResource Type.Headline}" FontSize="13" Foreground="{DynamicResource Brush.AccentSecondary}" />
+                                        <TextBlock Text="Calendar" Style="{StaticResource Type.Headline}" FontSize="13" Foreground="{DynamicResource Brush.ActivityDownload}" />
                                         <TextBlock x:Name="HubCalendarSubtext" Text="Dec 17" Style="{StaticResource Type.Caption}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
                                 </Grid>
