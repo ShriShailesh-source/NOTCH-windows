@@ -13,7 +13,7 @@ public sealed class AdaptiveContextService
     private static readonly HashSet<string> CodingProcessNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "devenv", "code", "cursor", "windsurf", "rider64", "idea64", "pycharm64",
-        "antigravity", "windowsterminal", "wt", "pwsh", "powershell", "cmd", "codex", "claude"
+        "antigravity", "windowsterminal", "wt", "pwsh", "powershell", "cmd", "codex"
     };
 
     private static readonly HashSet<string> MeetingProcessNames = new(StringComparer.OrdinalIgnoreCase)
