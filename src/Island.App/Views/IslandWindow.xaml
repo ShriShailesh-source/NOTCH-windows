@@ -7,6 +7,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:Island.App.Controls"
+        xmlns:animation="clr-namespace:Island.App.Animation"
         Title="ISLAND"
         WindowStyle="None"
         AllowsTransparency="True"
@@ -1468,6 +1469,17 @@
                                        Visibility="Collapsed"
                                        HorizontalAlignment="Center" VerticalAlignment="Top" />
         </Grid>
+        <!-- Light that circles the edge while an agent works; follows the shell's size and scale -->
+        <animation:EdgeComet x:Name="AgentComet"
+                             Width="{Binding Width, ElementName=CapsuleRoot}"
+                             Height="{Binding Height, ElementName=CapsuleRoot}"
+                             CornerRadius="{Binding CornerRadius, ElementName=CapsuleRoot}"
+                             HorizontalAlignment="{Binding HorizontalAlignment, ElementName=CapsuleRoot}"
+                             VerticalAlignment="Top"
+                             Margin="{Binding Margin, ElementName=CapsuleRoot}"
+                             RenderTransform="{Binding RenderTransform, ElementName=CapsuleRoot}"
+                             RenderTransformOrigin="{Binding RenderTransformOrigin, ElementName=CapsuleRoot}" />
+
         <!-- Second activity, e.g. a timer while music holds the pill -->
         <Border x:Name="SplitBubble" Visibility="Collapsed"
                 Height="32" MinWidth="32" Padding="6,0" CornerRadius="16"

@@ -2541,6 +2541,8 @@ public partial class IslandWindow : Window
             radarActive);
 
         bool showAgent = _settings.AgentIntelligenceEnabled && (_primaryAgentSession?.HasCompactBannerActivity() == true);
+        AgentComet.Active = showAgent && _primaryAgentSession is { IsActivelyWorking: true }
+            && _settings.AnimationsEnabled && !effectiveReducedMotion;
         bool showMedia = IsActivelyPlayingMedia;
         bool showLive = _latestLiveActivity.IsActive;
         var activeDl = downloads.FirstOrDefault() ?? downloadsForSnapshot.FirstOrDefault();
@@ -2594,7 +2596,9 @@ public partial class IslandWindow : Window
             CompactDownloadIcon.Fill = accent;
             CompactProgressFill.Background = accent;
 
-            bool auroraActive = isLivePulse || kind != ActivityVisualKind.Neutral;
+            // The comet replaces the static agent rim, so only one thing moves on the edge
+            bool auroraActive = (isLivePulse || kind != ActivityVisualKind.Neutral)
+                && !(AgentComet.Active && kind == ActivityVisualKind.Agent);
             SignatureMotionEffects.ApplyAuroraEdge(
                 AuroraEdgeBorder,
                 kind,
@@ -2796,6 +2800,10 @@ public partial class IslandWindow : Window
                 StopCompactSlide();
                 SignatureMotionEffects.AnimateWidthSmooth(CompactProgressFill, _lastCompactProgressWidth, w, _settings.AnimationsEnabled, effectiveReducedMotion, _settings.AnimationIntensity);
                 _lastCompactProgressWidth = w;
+            }
+            else if (AgentComet.Active)
+            {
+                StopCompactSlide(); // the light round the edge already shows that it is working
             }
             else if (_primaryAgentSession.IsActivelyWorking)
             {
