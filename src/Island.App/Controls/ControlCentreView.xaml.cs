@@ -206,6 +206,14 @@ public partial class ControlCentreView : UserControl
         if (!_networkTimer.IsEnabled) _networkTimer.Start();
     }
 
+    // Big numbers read better in MB/s once the speed passes a thousand
+    private static void ShowSpeed(TextBlock value, TextBlock unit, double kbps)
+    {
+        bool big = kbps >= 1024;
+        value.Text = big ? $"{kbps / 1024:F1}" : $"{kbps:F0}";
+        unit.Text = big ? "MB/s" : "KB/s";
+    }
+
     private async void RenderNetwork()
     {
         WatchNetwork();
@@ -213,7 +221,9 @@ public partial class ControlCentreView : UserControl
         var net = await Task.Run(() => engine.Network.SamplePrimaryAdapter());
         NetAdapterText.Text = net.AdapterName;
         NetQualityText.Text = net.ConnectionQuality;
-        NetSpeedText.Text = $"Down {net.DownloadKBps:F1} KB/s · Up {net.UploadKBps:F1} KB/s · Link {net.LinkSpeedMbps} Mbps";
+        ShowSpeed(NetDownText, NetDownTextUnit, net.DownloadKBps);
+        ShowSpeed(NetUpText, NetUpTextUnit, net.UploadKBps);
+        NetSpeedText.Text = $"Link speed {net.LinkSpeedMbps} Mbps";
         NetWifiText.Text = !string.IsNullOrWhiteSpace(net.WifiSsid)
             ? $"Wi-Fi: {net.WifiSsid} · Signal {net.WifiSignalPercent}%"
             : $"{net.InterfaceType} interface";
@@ -267,29 +277,27 @@ public partial class ControlCentreView : UserControl
         }
 
         QuickControlsWrap.Children.Clear();
-        (string Key, string Label)[] actions =
+        (string Key, string Label, string Icon)[] actions =
         {
-            ("display", "Display"),
-            ("sound", "Sound"),
-            ("bluetooth", "Bluetooth"),
-            ("wifi", "Wi-Fi"),
-            ("nightlight", "Night Light"),
-            ("battery", "Power"),
-            ("focus_assist", "Focus Assist"),
-            ("screenshot", "Screenshot"),
-            ("downloads", "Downloads"),
-            ("explorer", "Explorer")
+            ("display", "Display", "M21,16H3V4H21M21,2H3C1.89,2 1,2.89 1,4V16A2,2 0 0,0 3,18H10V20H8V22H16V20H14V18H21A2,2 0 0,0 23,16V4C23,2.89 22.1,2 21,2Z"),
+            ("sound", "Sound", "M3,9V15H7L12,20V4L7,9H3M16.5,12C16.5,10.23 15.5,8.71 14,7.97V16C15.5,15.29 16.5,13.76 16.5,12M14,3.23V5.29C16.89,6.15 19,8.83 19,12C19,15.17 16.89,17.84 14,18.7V20.77C18,19.86 21,16.28 21,12C21,7.72 18,4.14 14,3.23Z"),
+            ("bluetooth", "Bluetooth", "M14.88,16.29L13,18.17V14.41M13,5.83L14.88,7.71L13,9.58M17.71,7.71L12,2H11V9.58L6.41,5L5,6.41L10.59,12L5,17.58L6.41,19L11,14.41V22H12L17.71,16.29L13.41,12L17.71,7.71Z"),
+            ("wifi", "Wi-Fi", "M12,21L15.6,16.2C14.6,15.45 13.35,15 12,15C10.65,15 9.4,15.45 8.4,16.2L12,21M12,3C7.95,3 4.21,4.34 1.2,6.6L3,9C5.5,7.12 8.62,6 12,6C15.38,6 18.5,7.12 21,9L22.8,6.6C19.79,4.34 16.05,3 12,3M12,9C9.3,9 6.81,9.89 4.8,11.4L6.6,13.8C8.1,12.67 9.97,12 12,12C14.03,12 15.9,12.67 17.4,13.8L19.2,11.4C17.19,9.89 14.7,9 12,9Z"),
+            ("nightlight", "Night light", "M17.75,4.09L15.22,6.03L16.13,9.09L13.5,7.28L10.87,9.09L11.78,6.03L9.25,4.09L12.44,4L13.5,1L14.56,4L17.75,4.09M18.97,15.95C19.8,15.87 20.69,17.05 20.16,17.8C19.84,18.25 19.5,18.67 19.08,19.07C15.17,23 8.84,23 4.94,19.07C1.03,15.17 1.03,8.83 4.94,4.93C5.34,4.53 5.76,4.17 6.21,3.85C6.96,3.32 8.14,4.21 8.06,5.04C7.79,7.9 8.75,10.87 10.95,13.06C13.14,15.26 16.1,16.22 18.97,15.95Z"),
+            ("battery", "Power", "M16.67,4H15V2H9V4H7.33A1.33,1.33 0 0,0 6,5.33V20.67C6,21.4 6.6,22 7.33,22H16.67A1.33,1.33 0 0,0 18,20.67V5.33C18,4.6 17.4,4 16.67,4Z"),
+            ("focus_assist", "Focus", "M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M17,13H7V11H17V13Z"),
+            ("screenshot", "Capture", "M4,4H7L9,2H15L17,4H20A2,2 0 0,1 22,6V18A2,2 0 0,1 20,20H4A2,2 0 0,1 2,18V6A2,2 0 0,1 4,4M12,7A5,5 0 0,0 7,12A5,5 0 0,0 12,17A5,5 0 0,0 17,12A5,5 0 0,0 12,7Z"),
+            ("downloads", "Downloads", "M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z"),
+            ("explorer", "Explorer", "M10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6H12L10,4Z")
         };
-        foreach (var (key, label) in actions)
+        foreach (var (key, label, icon) in actions)
         {
             var btn = new Button
             {
-                Style = (Style)Application.Current.Resources["SecondaryGlassButtonStyle"],
+                Style = (Style)Resources["QuickTile"],
                 Content = label,
-                Height = 44,
-                Padding = new Thickness(2),
-                FontSize = 11.5,
-                Margin = new Thickness(0, 0, 6, 6)
+                Tag = Geometry.Parse(icon),
+                Margin = new Thickness(0, 0, 0, 8)
             };
             string kCopy = key;
             btn.Click += (_, _) => _engine.QuickControls.OpenSystemShortcut(kCopy);
