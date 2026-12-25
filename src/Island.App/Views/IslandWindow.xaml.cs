@@ -1477,7 +1477,9 @@ public partial class IslandWindow : Window
                     : MotionProfile.Expansion;
                 _animator.AnimateTo(new SpringStateSnapshot(geom.Width, geom.Height, geom.CornerRadius, 1.0, 1.0, shadow), profile);
             }
-            else if (HostRootGrid.Opacity < 0.99)
+            // Never jump to full size while a spring is running: it is already on its way there, and
+            // snapping here made the island appear in one frame when opened by hovering.
+            else if (HostRootGrid.Opacity < 0.99 && !_animator.IsAnimating)
             {
                 var geom = GetTargetGeometry(_stateMachine.CurrentState);
                 double shadow = _stateMachine.CurrentState == IslandState.Compact ? 0.45 : 1.0;
@@ -1831,7 +1833,7 @@ public partial class IslandWindow : Window
             _motionPhase = IslandMotionPhase.ExpandedInteractive;
             _hoverEmergencePendingExpand = false;
             dismissMs = 45;
-            revealDelayMs = 30;
+            revealDelayMs = 90; // let the shape lead, so the contents don't pop in all at once
         }
         else
         {
@@ -2233,8 +2235,8 @@ public partial class IslandWindow : Window
 
         HostRootGrid.Opacity = clampedOpacity;
         CapsuleShadow.Opacity = _baseShadowOpacity * clampedShadow;
-        if (CapsuleShadow.BlurRadius != 36.0)
-            CapsuleShadow.BlurRadius = 36.0; // constant: changing it per frame is costly
+        if (CapsuleShadow.BlurRadius != 24.0)
+            CapsuleShadow.BlurRadius = 24.0; // constant: changing it per frame is costly
 
         if (_stateMachine.CurrentState == IslandState.Compact)
         {
@@ -2272,6 +2274,7 @@ public partial class IslandWindow : Window
 
     private void OnSpringSettled(MotionProfile settledProfile)
     {
+        UpdateHoverLights();
         if (_hoverEmergencePendingExpand && _motionPhase == IslandMotionPhase.EmergingToCompact)
         {
             _hoverEmergencePendingExpand = false;
@@ -2307,20 +2310,16 @@ public partial class IslandWindow : Window
 
     private void OnWindowMouseEnter(object sender, MouseEventArgs e)
     {
-        if (_settings.HoverHighlightEnabled && !ProgressEdge.IsShowing) // a bright outline would hide the progress
-        {
-            var accent = (SolidColorBrush)Application.Current.Resources["Brush.AccentPrimary"];
-            var c = accent.Color;
-            CapsuleRoot.BorderBrush = new LinearGradientBrush(
-                Color.FromArgb(160, c.R, c.G, c.B), Color.FromArgb(50, c.R, c.G, c.B), 90.0);
-            CapsuleShadow.BlurRadius = 36.0;
-        }
+        if (_settings.HoverHighlightEnabled)
+            CapsuleShadow.BlurRadius = 24.0;
+        UpdateHoverLights();
     }
 
     private void OnWindowMouseLeave(object sender, MouseEventArgs e)
     {
         CapsuleRoot.SetResourceReference(Border.BorderBrushProperty, "Brush.IslandEdge");
-        CapsuleShadow.BlurRadius = 36.0;
+        CapsuleShadow.BlurRadius = 24.0;
+        UpdateHoverLights();
     }
 
     private void OnClipLayerPreviewMouseDown(object sender, MouseButtonEventArgs e)
@@ -2548,6 +2547,7 @@ public partial class IslandWindow : Window
         AgentComet.Active = showAgent && _primaryAgentSession is { IsActivelyWorking: true }
             && _settings.AnimationsEnabled && !effectiveReducedMotion;
         bool progressOnEdge = UpdateEdgeProgress(downloadsForSnapshot, _settings.AnimationsEnabled && !effectiveReducedMotion);
+        UpdateHoverLights();
         bool showMedia = IsActivelyPlayingMedia;
         bool showLive = _latestLiveActivity.IsActive;
         var activeDl = downloads.FirstOrDefault() ?? downloadsForSnapshot.FirstOrDefault();
@@ -2952,11 +2952,15 @@ public partial class IslandWindow : Window
         if (_cachedArtImage is null || !_latestMedia.HasActiveSession)
         {
             MediaGlow.Visibility = Visibility.Collapsed;
+            MediaGlow.Playing = false;
+            MediaPanel.Resources.Remove("Brush.AccentPrimary");
             _glowArtBytes = null;
             return;
         }
 
         MediaGlow.Visibility = Visibility.Visible;
+        MediaGlow.Playing = _latestMedia.PlaybackState == MediaPlaybackState.Playing
+            && _settings.AnimationsEnabled && !_settings.ReducedMotion && !ThemePalette.IsSystemReducedMotionEnabled();
         if (ReferenceEquals(_glowArtBytes, _cachedArtBytes)) return;
         _glowArtBytes = _cachedArtBytes;
 
@@ -2978,24 +2982,30 @@ public partial class IslandWindow : Window
         }
         if (total <= 0) return;
 
-        // Lift dark covers so the glow still shows on black
-        double lift = 190 / Math.Max(1, Math.Max(r, Math.Max(g, b)) / total);
-        lift = Math.Clamp(lift, 1, 3);
-        byte Channel(double sum) => (byte)Math.Min(255, sum / total * lift);
-        var colour = Color.FromRgb(Channel(r), Channel(g), Channel(b));
+        var colour = Vivid(r / total / 255, g / total / 255, b / total / 255);
+        MediaGlow.Colour = colour;
 
-        MediaGlow.Fill = new RadialGradientBrush
-        {
-            Center = new Point(0.15, 0.3),
-            GradientOrigin = new Point(0.15, 0.3),
-            RadiusX = 0.8,
-            RadiusY = 0.9,
-            GradientStops =
-            {
-                new GradientStop(Color.FromArgb(84, colour.R, colour.G, colour.B), 0),
-                new GradientStop(Color.FromArgb(0, colour.R, colour.G, colour.B), 1)
-            }
-        };
+        // The play button and bars on this screen take a paler shade of the song, so the dark icon stays readable
+        byte Pale(byte channel) => (byte)(channel + (255 - channel) * 0.4);
+        MediaPanel.Resources["Brush.AccentPrimary"] = new SolidColorBrush(Color.FromRgb(Pale(colour.R), Pale(colour.G), Pale(colour.B)));
+    }
+
+    // Averaged cover colours come out muddy (orange turns brown), so keep the hue and make it rich and bright
+    private static Color Vivid(double r, double g, double b)
+    {
+        double max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b)), range = max - min;
+        double hue = range <= 0 ? 0
+            : max == r ? 60 * (((g - b) / range + 6) % 6)
+            : max == g ? 60 * ((b - r) / range + 2)
+            : 60 * ((r - g) / range + 4);
+        double saturation = max <= 0 ? 0 : range / max;
+        saturation = saturation < 0.12 ? saturation : Math.Max(saturation, 0.68); // grey covers stay grey
+        const double value = 0.96;
+
+        double chroma = value * saturation, x = chroma * (1 - Math.Abs(hue / 60 % 2 - 1)), m = value - chroma;
+        var (cr, cg, cb) = hue < 60 ? (chroma, x, 0.0) : hue < 120 ? (x, chroma, 0.0) : hue < 180 ? (0.0, chroma, x)
+            : hue < 240 ? (0.0, x, chroma) : hue < 300 ? (x, 0.0, chroma) : (chroma, 0.0, x);
+        return Color.FromRgb((byte)((cr + m) * 255), (byte)((cg + m) * 255), (byte)((cb + m) * 255));
     }
 
     private bool _syncingMediaVolume;
@@ -3022,6 +3032,16 @@ public partial class IslandWindow : Window
     private double _compactSlideDistance;
 
     // Started once and left running: moving it by hand on each refresh made it jump about
+    // Only while the island is in use, so nothing redraws while it sits idle
+    private void UpdateHoverLights()
+    {
+        bool on = (IsMouseOver || _stateMachine.CurrentState != IslandState.Compact)
+            && _settings.AnimationsEnabled && !_settings.ReducedMotion && !ThemePalette.IsSystemReducedMotionEnabled()
+            && !AgentComet.Active && !ProgressEdge.IsShowing
+            && _stateMachine.CurrentState != IslandState.Media; // the music screen has its own glow and lines
+        LiquidLight.Active = on;
+    }
+
     // One thing at a time owns the outline: a working agent, then a download, a running timer
     private bool UpdateEdgeProgress(IReadOnlyList<DownloadItem> downloads, bool enabled)
     {

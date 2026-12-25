@@ -67,7 +67,7 @@
             <Border.Effect>
                 <DropShadowEffect x:Name="CapsuleShadow"
                                   BlurRadius="22"
-                                  ShadowDepth="9"
+                                  ShadowDepth="5"
                                   Direction="270"
                                   Opacity="0.46"
                                   Color="#000000" />
@@ -549,7 +549,8 @@
                       Visibility="Collapsed"
                       Width="468" Height="292"
                       HorizontalAlignment="Center" VerticalAlignment="Top">
-                    <Rectangle x:Name="MediaGlow" IsHitTestVisible="False" Visibility="Collapsed" />
+                    <animation:MediaBackdrop x:Name="MediaGlow" Visibility="Collapsed"
+                                             CornerRadius="{Binding CornerRadius, ElementName=CapsuleRoot}" />
                     <Grid Margin="20,16,20,16">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="32" />
@@ -1473,6 +1474,17 @@
                                 Margin="{Binding Margin, ElementName=CapsuleRoot}"
                                 RenderTransform="{Binding RenderTransform, ElementName=CapsuleRoot}"
                                 RenderTransformOrigin="{Binding RenderTransformOrigin, ElementName=CapsuleRoot}" />
+
+        <!-- Light pooled along the bottom, sloshing while the pointer is on the island or it is open -->
+        <animation:EdgeLiquid x:Name="LiquidLight"
+                              Width="{Binding Width, ElementName=CapsuleRoot}"
+                              Height="{Binding Height, ElementName=CapsuleRoot}"
+                              CornerRadius="{Binding CornerRadius, ElementName=CapsuleRoot}"
+                              HorizontalAlignment="{Binding HorizontalAlignment, ElementName=CapsuleRoot}"
+                              VerticalAlignment="Top"
+                              Margin="{Binding Margin, ElementName=CapsuleRoot}"
+                              RenderTransform="{Binding RenderTransform, ElementName=CapsuleRoot}"
+                              RenderTransformOrigin="{Binding RenderTransformOrigin, ElementName=CapsuleRoot}" />
 
         <!-- Light that circles the edge while an agent works; follows the shell's size and scale -->
         <animation:EdgeComet x:Name="AgentComet"

@@ -1,0 +1,146 @@
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+
+namespace Island.App.Animation;
+
+/// <summary>
+/// A pool of light along the bottom of the island that sloshes from side to side while it is in use.
+/// The shapes are drawn once; each frame only moves the gradients, so it stays smooth and cheap.
+/// Renders nothing and holds no frame callback while inactive.
+/// </summary>
+public sealed class EdgeLiquid : FrameworkElement
+{
+    private const double Thickness = 2.2;
+
+    public static readonly DependencyProperty CornerRadiusProperty = DependencyProperty.Register(
+        nameof(CornerRadius), typeof(CornerRadius), typeof(EdgeLiquid),
+        new FrameworkPropertyMetadata(new CornerRadius(16), FrameworkPropertyMetadataOptions.AffectsRender));
+
+    // The main pool, a slower deeper one behind it, and the faint glow they throw up into the island
+    private readonly RadialGradientBrush _pool = Light((0x7F, 0xF0, 0xFF, 255, 0), (0x3C, 0x8C, 0xFF, 190, 0.55), (0x3C, 0x8C, 0xFF, 0, 1));
+    private readonly RadialGradientBrush _deep = Light((0x8D, 0x6B, 0xFF, 220, 0), (0x8D, 0x6B, 0xFF, 120, 0.5), (0x8D, 0x6B, 0xFF, 0, 1));
+    private readonly RadialGradientBrush _glow = Light((0x5A, 0xC8, 0xFF, 80, 0), (0x3C, 0x8C, 0xFF, 28, 0.55), (0x3C, 0x8C, 0xFF, 0, 1));
+
+    private bool _active;
+    private bool _running;
+    private double _time;
+    private TimeSpan _lastFrame;
+    private int _fadeVersion;
+
+    public EdgeLiquid()
+    {
+        IsHitTestVisible = false;
+        Opacity = 0;
+        SnapsToDevicePixels = false;
+        UseLayoutRounding = false;
+        IsVisibleChanged += (_, _) => UpdateRunning();
+    }
+
+    public CornerRadius CornerRadius
+    {
+        get => (CornerRadius)GetValue(CornerRadiusProperty);
+        set => SetValue(CornerRadiusProperty, value);
+    }
+
+    public bool Active
+    {
+        get => _active;
+        set
+        {
+            if (_active == value)
+                return;
+            _active = value;
+            int version = ++_fadeVersion;
+            var fade = new DoubleAnimation(value ? 1.0 : 0.0, TimeSpan.FromMilliseconds(400))
+            {
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+            };
+            if (!value)
+            {
+                fade.Completed += (_, _) =>
+                {
+                    if (version == _fadeVersion)
+                        UpdateRunning();
+                };
+            }
+            BeginAnimation(OpacityProperty, fade);
+            if (value)
+                UpdateRunning();
+        }
+    }
+
+    private static RadialGradientBrush Light(params (int R, int G, int B, int A, double At)[] stops)
+    {
+        var brush = new RadialGradientBrush { MappingMode = BrushMappingMode.Absolute };
+        foreach (var s in stops)
+            brush.GradientStops.Add(new GradientStop(Color.FromArgb((byte)s.A, (byte)s.R, (byte)s.G, (byte)s.B), s.At));
+        return brush;
+    }
+
+    private void UpdateRunning()
+    {
+        bool run = IsVisible && (_active || Opacity > 0.001);
+        if (run == _running)
+            return;
+        _running = run;
+        _lastFrame = TimeSpan.Zero;
+        if (run)
+            CompositionTarget.Rendering += OnFrame;
+        else
+            CompositionTarget.Rendering -= OnFrame;
+        InvalidateVisual();
+    }
+
+    private void OnFrame(object? sender, EventArgs e)
+    {
+        var now = ((RenderingEventArgs)e).RenderingTime;
+        if (now == _lastFrame)
+            return;
+        double seconds = _lastFrame == TimeSpan.Zero ? 0 : Math.Min(0.05, (now - _lastFrame).TotalSeconds);
+        _lastFrame = now;
+        _time += seconds;
+        Flow();
+    }
+
+    private void Flow()
+    {
+        double w = ActualWidth, h = ActualHeight;
+        if (w <= 0 || h <= 0)
+            return;
+
+        // Sine motion slows into each side and speeds up through the middle, the way water does
+        double main = Math.Sin(_time * Math.Tau / 4.2);
+        double slow = Math.Sin(_time * Math.Tau / 6.1 + 2.2);
+        double swell = 1.0 + 0.14 * Math.Sin(_time * Math.Tau / 2.3);
+        double depth = Math.Min(h * 0.75, 62);
+
+        Place(_pool, w * (0.5 + 0.34 * main), h, Math.Min(w * 0.36, 180) * swell, depth);
+        Place(_deep, w * (0.5 - 0.36 * slow), h, Math.Min(w * 0.3, 150), depth * 0.85);
+        Place(_glow, w * (0.5 + 0.28 * main), h + 3, Math.Min(w * 0.34, 170), Math.Min(h * 0.55, 40) * swell);
+    }
+
+    private static void Place(RadialGradientBrush brush, double x, double y, double radiusX, double radiusY)
+    {
+        var centre = new Point(x, y);
+        brush.Center = centre;
+        brush.GradientOrigin = centre;
+        brush.RadiusX = radiusX;
+        brush.RadiusY = radiusY;
+    }
+
+    // Runs only when the size, corner or running state changes
+    protected override void OnRender(DrawingContext dc)
+    {
+        double w = ActualWidth - Thickness, h = ActualHeight - Thickness;
+        if (!_running || w <= 0 || h <= 0)
+            return;
+
+        double r = Math.Max(0, Math.Min(CornerRadius.TopLeft - Thickness / 2, Math.Min(w, h) / 2));
+        var shape = new Rect(Thickness / 2, Thickness / 2, w, h);
+        Flow();
+        dc.DrawRoundedRectangle(_glow, null, shape, r, r);
+        dc.DrawRoundedRectangle(null, new Pen(_deep, Thickness), shape, r, r);
+        dc.DrawRoundedRectangle(null, new Pen(_pool, Thickness), shape, r, r);
+    }
+}

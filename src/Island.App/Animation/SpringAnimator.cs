@@ -223,8 +223,8 @@ public sealed class SpringAnimator : IDisposable
         {
             MotionProfile.Emergence => new SpringParameters(320.0, 37.0, 1.1, 360.0, 38.0),
             MotionProfile.Expansion => new SpringParameters(240.0, 31.0, 1.0, 360.0, 38.0),
-            MotionProfile.Collapse => new SpringParameters(250.0, 30.8, 0.95, 340.0, 36.8),
-            MotionProfile.StateMorph => new SpringParameters(255.0, 31.2, 1.0, 290.0, 34.5),
+            MotionProfile.Collapse => new SpringParameters(430.0, 40.4, 0.95, 340.0, 36.8),
+            MotionProfile.StateMorph => new SpringParameters(420.0, 40.0, 1.0, 290.0, 34.5),
             MotionProfile.Disappearance => new SpringParameters(280.0, 34.5, 0.95, 300.0, 35.0),
             _ => new SpringParameters(215.0, 28.2, 1.08, 250.0, 32.0)
         };

@@ -222,18 +222,20 @@ public sealed class SmtcMediaService : IDisposable
             string artist = props?.Artist?.Trim() ?? string.Empty;
             string album = props?.AlbumTitle?.Trim() ?? string.Empty;
 
-            byte[]? artBytes = _latest.IsSameTrack(new MediaSessionInfo
+            bool sameTrack = _latest.IsSameTrack(new MediaSessionInfo
             {
                 HasActiveSession = true,
                 Title = title,
                 Artist = artist,
                 SourceAppId = session.SourceAppUserModelId ?? string.Empty
-            }) ? _latest.AlbumArtBytes : null;
+            });
 
-            if (artBytes is null && props?.Thumbnail is not null)
-            {
-                artBytes = await ReadThumbnailBytesAsync(props.Thumbnail).ConfigureAwait(false);
-            }
+            // Reading the cover is the slow part, so the song is shown first and the cover follows.
+            // Until it arrives the old cover stays, which looks calmer than a blank square.
+            // It is read again on every song-details change: Spotify often sends the old cover first.
+            var thumbnail = props?.Thumbnail;
+            byte[]? artBytes = sameTrack || thumbnail is not null ? _latest.AlbumArtBytes : null;
+            bool readArt = thumbnail is not null && (emitTrackChange || !sameTrack || artBytes is null);
 
             TimeSpan position = timeline?.Position ?? TimeSpan.Zero;
             TimeSpan duration = timeline?.EndTime ?? TimeSpan.Zero;
@@ -268,6 +270,20 @@ public sealed class SmtcMediaService : IDisposable
             _latest = updated;
 
             MediaUpdated?.Invoke(this, updated);
+
+            if (readArt)
+            {
+                var fresh = await ReadThumbnailBytesAsync(thumbnail!).ConfigureAwait(false);
+                bool unchanged = fresh is not null && updated.AlbumArtBytes is not null
+                    && fresh.AsSpan().SequenceEqual(updated.AlbumArtBytes);
+                if (!unchanged && (fresh is not null || !sameTrack) && ReferenceEquals(session, _currentSession))
+                {
+                    updated = updated with { AlbumArtBytes = fresh };
+                    _latest = updated;
+                    MediaUpdated?.Invoke(this, updated);
+                }
+            }
+
             if (isTrackChange)
             {
                 TrackChanged?.Invoke(this, updated);

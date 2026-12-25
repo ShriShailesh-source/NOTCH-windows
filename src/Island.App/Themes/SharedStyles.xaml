@@ -11,13 +11,8 @@
     <SolidColorBrush x:Key="Brush.GlassBorder" Color="#24FFFFFF" />
     <SolidColorBrush x:Key="Brush.TopHairline" Color="#1CFFFFFF" />
     <SolidColorBrush x:Key="Brush.AuroraEdge" Color="#877CC4FF" />
-    <!-- Outline of the island itself: light catches the top and fades away below -->
-    <LinearGradientBrush x:Key="Brush.IslandEdge" StartPoint="0,0" EndPoint="0,1">
-        <GradientStop Color="#66FFFFFF" Offset="0" />
-        <GradientStop Color="#17FFFFFF" Offset="0.35" />
-        <GradientStop Color="#0AFFFFFF" Offset="0.75" />
-        <GradientStop Color="#24FFFFFF" Offset="1" />
-    </LinearGradientBrush>
+    <!-- Outline of the island itself: barely there, so the moving light is the only thing on the edge -->
+    <SolidColorBrush x:Key="Brush.IslandEdge" Color="#17FFFFFF" />
     <SolidColorBrush x:Key="Brush.TextPrimary" Color="#FFF5F7FA" />
     <SolidColorBrush x:Key="Brush.TextSecondary" Color="#FFC2C8D6" />
     <SolidColorBrush x:Key="Brush.TextMuted" Color="#FF969DAE" />

@@ -15,7 +15,7 @@ public sealed class AppSettings
     // Hover Activation & Graceful Collapse
     public bool HoverActivationEnabled { get; set; } = true;
     public HoverSensitivity HoverSensitivity { get; set; } = HoverSensitivity.Balanced;
-    public int HoverCollapseDelayMs { get; set; } = 450;
+    public int HoverCollapseDelayMs { get; set; } = 250;
     public int HoverZoneWidthPx { get; set; } = 180;
     public int HoverZoneHeightPx { get; set; } = 10;
     public bool HoverHighlightEnabled { get; set; } = true;
@@ -97,7 +97,7 @@ public sealed class AppSettings
     public string CommandCentreHotkey { get; set; } = "Ctrl+Alt+Space";
 
     // v9.0 Visual Evolution & Universal Companion Settings
-    public int SettingsSchemaVersion { get; set; } = 8;
+    public int SettingsSchemaVersion { get; set; } = 9;
     public bool OnboardingCompleted { get; set; } = true; // True on upgraded installs; first-run helper sets false on fresh file
     public string ActivePersonaId { get; set; } = "developer";
     public Intelligence.DesktopContextMode? ContextManualOverride { get; set; }
@@ -152,6 +152,7 @@ public sealed class AppSettings
         HorizontalOffsetPx = Math.Clamp(HorizontalOffsetPx, -1200, 1200);
         CompactWidth = Math.Clamp(CompactWidth, 140, 360);
         CompactHeight = Math.Clamp(CompactHeight, 28, 52);
+        if (SettingsSchemaVersion < 9 && HoverCollapseDelayMs == 450) HoverCollapseDelayMs = 250; // the old default felt slow to close
         HoverCollapseDelayMs = Math.Clamp(HoverCollapseDelayMs, 200, 1500);
         HoverZoneWidthPx = Math.Clamp(HoverZoneWidthPx, 100, 320);
         HoverZoneHeightPx = Math.Clamp(HoverZoneHeightPx, 4, 24);
@@ -160,7 +161,7 @@ public sealed class AppSettings
         NotificationDurationSeconds = Math.Clamp(NotificationDurationSeconds, 2, 12);
         AgentHistoryRetentionDays = Math.Clamp(AgentHistoryRetentionDays, 1, 90);
         DesktopMemoryRetentionDays = Math.Clamp(DesktopMemoryRetentionDays, 1, 90);
-        SettingsSchemaVersion = Math.Max(8, SettingsSchemaVersion);
+        SettingsSchemaVersion = Math.Max(9, SettingsSchemaVersion);
         CornerRadiusScale = Math.Clamp(CornerRadiusScale, 0.8, 1.25);
         FontScale = Math.Clamp(FontScale, 0.9, 1.15);
         if (!Enum.IsDefined(AnimationIntensity))
