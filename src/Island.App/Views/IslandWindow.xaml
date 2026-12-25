@@ -430,12 +430,12 @@
                                     <Grid Grid.Column="0" Width="36" Height="36">
                                         <Border CornerRadius="12" Background="{DynamicResource Brush.ControlFill}" />
                                         <Path Width="15" Height="15" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                          Fill="{DynamicResource Brush.AccentPrimary}"
+                                          Fill="{DynamicResource Brush.ActivityMedia}"
                                           Data="M12,3V13.55A4,4 0 1,0 14,17V7H18V3H12Z" />
                                         <Border x:Name="HubMediaArt" CornerRadius="12" Visibility="Collapsed" />
                                     </Grid>
                                     <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                                        <TextBlock Text="Media" Style="{StaticResource Type.Headline}" FontSize="13" Foreground="{DynamicResource Brush.AccentPrimary}" />
+                                        <TextBlock Text="Media" Style="{StaticResource Type.Headline}" FontSize="13" Foreground="{DynamicResource Brush.ActivityMedia}" />
                                         <TextBlock x:Name="HubMediaSubtext" Text="No playback" Style="{StaticResource Type.Caption}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
                                 </Grid>

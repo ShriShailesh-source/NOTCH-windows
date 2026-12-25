@@ -20,6 +20,7 @@
     <SolidColorBrush x:Key="Brush.ActivityDownload" Color="#FF7CC4FF" />
     <SolidColorBrush x:Key="Brush.ActivityAgent" Color="#FF9D84F6" />
     <SolidColorBrush x:Key="Brush.ActivitySystem" Color="#FF5CD69C" />
+    <SolidColorBrush x:Key="Brush.ActivityMedia" Color="#FFF2789F" />
     <SolidColorBrush x:Key="Brush.ActivityNotification" Color="#FFF0F3F9" />
     <SolidColorBrush x:Key="Brush.StatusSuccess" Color="#FF5CD69C" />
     <SolidColorBrush x:Key="Brush.StatusWarning" Color="#FFF2B45C" />
