@@ -83,6 +83,7 @@ public partial class IslandWindow : Window
     private MediaSessionInfo _latestMedia = MediaSessionInfo.Empty;
     private SystemMetricsSnapshot _latestMetrics = SystemMetricsSnapshot.Empty;
     private LiveActivitySnapshot _latestLiveActivity = LiveActivitySnapshot.Idle;
+    private DateTimeOffset _liveActivitySeenUtc = DateTimeOffset.UtcNow;
     private AgentSession? _primaryAgentSession;
     private string? _selectedAgentSessionKey;
     private AgentKind? _historyAgentFilter;
@@ -2232,8 +2233,8 @@ public partial class IslandWindow : Window
 
         HostRootGrid.Opacity = clampedOpacity;
         CapsuleShadow.Opacity = _baseShadowOpacity * clampedShadow;
-        if (CapsuleShadow.BlurRadius != 30.0)
-            CapsuleShadow.BlurRadius = 30.0; // constant: changing it per frame is costly
+        if (CapsuleShadow.BlurRadius != 36.0)
+            CapsuleShadow.BlurRadius = 36.0; // constant: changing it per frame is costly
 
         if (_stateMachine.CurrentState == IslandState.Compact)
         {
@@ -2306,19 +2307,20 @@ public partial class IslandWindow : Window
 
     private void OnWindowMouseEnter(object sender, MouseEventArgs e)
     {
-        if (_settings.HoverHighlightEnabled)
+        if (_settings.HoverHighlightEnabled && !ProgressEdge.IsShowing) // a bright outline would hide the progress
         {
             var accent = (SolidColorBrush)Application.Current.Resources["Brush.AccentPrimary"];
             var c = accent.Color;
-            CapsuleRoot.BorderBrush = new SolidColorBrush(Color.FromArgb(115, c.R, c.G, c.B));
-            CapsuleShadow.BlurRadius = 28.0;
+            CapsuleRoot.BorderBrush = new LinearGradientBrush(
+                Color.FromArgb(160, c.R, c.G, c.B), Color.FromArgb(50, c.R, c.G, c.B), 90.0);
+            CapsuleShadow.BlurRadius = 36.0;
         }
     }
 
     private void OnWindowMouseLeave(object sender, MouseEventArgs e)
     {
-        CapsuleRoot.SetResourceReference(Border.BorderBrushProperty, "Brush.GlassBorder");
-        CapsuleShadow.BlurRadius = 30.0;
+        CapsuleRoot.SetResourceReference(Border.BorderBrushProperty, "Brush.IslandEdge");
+        CapsuleShadow.BlurRadius = 36.0;
     }
 
     private void OnClipLayerPreviewMouseDown(object sender, MouseButtonEventArgs e)
@@ -2435,6 +2437,7 @@ public partial class IslandWindow : Window
     private void OnLiveActivityUpdated(LiveActivitySnapshot snap)
     {
         _latestLiveActivity = snap;
+        _liveActivitySeenUtc = DateTimeOffset.UtcNow;
         bool running = snap.IsActive && snap.IsRunning;
         if (running != _timerWasRunning)
         {
@@ -2459,6 +2462,7 @@ public partial class IslandWindow : Window
     {
         var snap = _liveActivityService.GetSnapshot();
         _latestLiveActivity = snap;
+        _liveActivitySeenUtc = DateTimeOffset.UtcNow;
         LiveActivityTimerDisplay.Text = snap.FormattedRemaining;
         // Time left as an arc: a 124px ring with an 8px stroke is about 45.5 stroke widths round.
         double left = snap.IsActive ? 1.0 - snap.ProgressFraction : 1.0;
@@ -2543,6 +2547,7 @@ public partial class IslandWindow : Window
         bool showAgent = _settings.AgentIntelligenceEnabled && (_primaryAgentSession?.HasCompactBannerActivity() == true);
         AgentComet.Active = showAgent && _primaryAgentSession is { IsActivelyWorking: true }
             && _settings.AnimationsEnabled && !effectiveReducedMotion;
+        bool progressOnEdge = UpdateEdgeProgress(downloadsForSnapshot, _settings.AnimationsEnabled && !effectiveReducedMotion);
         bool showMedia = IsActivelyPlayingMedia;
         bool showLive = _latestLiveActivity.IsActive;
         var activeDl = downloads.FirstOrDefault() ?? downloadsForSnapshot.FirstOrDefault();
@@ -2598,7 +2603,8 @@ public partial class IslandWindow : Window
 
             // The comet replaces the static agent rim, so only one thing moves on the edge
             bool auroraActive = (isLivePulse || kind != ActivityVisualKind.Neutral)
-                && !(AgentComet.Active && kind == ActivityVisualKind.Agent);
+                && !(AgentComet.Active && kind == ActivityVisualKind.Agent)
+                && !(progressOnEdge && kind is not (ActivityVisualKind.Warning or ActivityVisualKind.Error));
             SignatureMotionEffects.ApplyAuroraEdge(
                 AuroraEdgeBorder,
                 kind,
@@ -2713,6 +2719,10 @@ public partial class IslandWindow : Window
                 SlideCompactProgress(trackWidth);
             }
             CompactSecondaryText.Visibility = Visibility.Visible;
+
+            // The outline already shows a download with a known size, so the inner bar would repeat it
+            if (progressOnEdge && isDl && (pct.HasValue || activeDl?.Status == DownloadStatus.Completed))
+                CompactProgressTrack.Visibility = Visibility.Collapsed;
 
             int badgeExtraCount = isDl ? Math.Max(0, downloads.Count - 1) : Math.Max(0, liveCount - 1);
             if (badgeExtraCount > 0)
@@ -3012,6 +3022,40 @@ public partial class IslandWindow : Window
     private double _compactSlideDistance;
 
     // Started once and left running: moving it by hand on each refresh made it jump about
+    // One thing at a time owns the outline: a working agent, then a download, a running timer
+    private bool UpdateEdgeProgress(IReadOnlyList<DownloadItem> downloads, bool enabled)
+    {
+        Func<double>? source = null;
+        var kind = ActivityVisualKind.Download;
+
+        if (enabled && !AgentComet.Active)
+        {
+            var download = downloads.FirstOrDefault(d => d.ProgressPercent.HasValue
+                && d.Status is DownloadStatus.Downloading or DownloadStatus.Paused or DownloadStatus.Completed);
+            var timer = _latestLiveActivity;
+
+            if (download is not null)
+            {
+                double done = download.Status == DownloadStatus.Completed ? 1.0 : download.ProgressPercent!.Value / 100.0;
+                source = () => done;
+            }
+            else if (timer.IsActive && timer.TotalDuration.TotalSeconds > 0)
+            {
+                kind = ActivityVisualKind.System;
+                var seenAt = _liveActivitySeenUtc;
+                source = () => timer.ProgressFraction + (timer.IsRunning
+                    ? (DateTimeOffset.UtcNow - seenAt).TotalSeconds / timer.TotalDuration.TotalSeconds
+                    : 0);
+            }
+        }
+
+        var brush = SignatureMotionEffects.ResolveActivityBrush(kind) as SolidColorBrush;
+        ProgressEdge.Show(source, brush?.Color ?? Colors.White);
+        if (source is not null)
+            CapsuleRoot.SetResourceReference(Border.BorderBrushProperty, "Brush.IslandEdge");
+        return source is not null;
+    }
+
     private void SlideCompactProgress(double trackWidth)
     {
         const double barWidth = 54;
@@ -3149,6 +3193,42 @@ public partial class IslandWindow : Window
             ? Math.Clamp(pos.TotalSeconds / _latestMedia.Duration.TotalSeconds, 0, 1)
             : 0;
         ShowMediaProgress(trackWidth, frac);
+        StartMediaGlide();
+    }
+
+    // The one-second timer keeps the clock text; between its ticks the bar moves frame by frame
+    private bool _mediaGliding;
+
+    private bool ShouldGlideMediaBar()
+        => MediaPanel.IsVisible && _settings.AnimationsEnabled && !_settings.ReducedMotion
+           && _latestMedia.HasActiveSession && _latestMedia.HasTimeline
+           && _latestMedia.PlaybackState == MediaPlaybackState.Playing
+           && _latestMedia.Duration.TotalSeconds > 0.5;
+
+    private void StartMediaGlide()
+    {
+        if (_mediaGliding || !ShouldGlideMediaBar()) return;
+        _mediaGliding = true;
+        CompositionTarget.Rendering += OnMediaGlideFrame;
+    }
+
+    private void OnMediaGlideFrame(object? sender, EventArgs e)
+    {
+        if (!ShouldGlideMediaBar())
+        {
+            _mediaGliding = false;
+            CompositionTarget.Rendering -= OnMediaGlideFrame;
+            return;
+        }
+        if (_scrubbing) return;
+
+        var since = DateTimeOffset.UtcNow - _latestMedia.LastUpdatedUtc;
+        var pos = _latestMedia.Position + (since > TimeSpan.Zero ? since : TimeSpan.Zero);
+        double trackWidth = MediaProgressTrack.ActualWidth;
+        double frac = Math.Clamp(pos.TotalSeconds / _latestMedia.Duration.TotalSeconds, 0, 1);
+        // Skip changes too small to see, so most frames cost nothing
+        if (trackWidth > 10 && Math.Abs(trackWidth * frac - MediaProgressFill.Width) >= 0.1)
+            ShowMediaProgress(trackWidth, frac);
     }
 
     private void ShowMediaProgress(double trackWidth, double fraction)

@@ -13,9 +13,21 @@
             <ColumnDefinition Width="2" />
             <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <Border x:Name="Bar1" Grid.Column="0" Width="2.5" Height="6" CornerRadius="1.25" VerticalAlignment="Center" Background="{DynamicResource Brush.AccentPrimary}" />
-        <Border x:Name="Bar2" Grid.Column="2" Width="2.5" Height="11" CornerRadius="1.25" VerticalAlignment="Center" Background="{DynamicResource Brush.AccentPrimary}" />
-        <Border x:Name="Bar3" Grid.Column="4" Width="2.5" Height="8" CornerRadius="1.25" VerticalAlignment="Center" Background="{DynamicResource Brush.AccentSecondary}" />
-        <Border x:Name="Bar4" Grid.Column="6" Width="2.5" Height="5" CornerRadius="1.25" VerticalAlignment="Center" Background="{DynamicResource Brush.AccentPrimary}" />
+        <Border x:Name="Bar1" Grid.Column="0" Width="2.5" Height="11.5" CornerRadius="1.25" VerticalAlignment="Center" Background="{DynamicResource Brush.AccentPrimary}"
+                RenderTransformOrigin="0.5,0.5">
+            <Border.RenderTransform><ScaleTransform x:Name="Scale1" ScaleY="0.435" /></Border.RenderTransform>
+        </Border>
+        <Border x:Name="Bar2" Grid.Column="2" Width="2.5" Height="13" CornerRadius="1.25" VerticalAlignment="Center" Background="{DynamicResource Brush.AccentPrimary}"
+                RenderTransformOrigin="0.5,0.5">
+            <Border.RenderTransform><ScaleTransform x:Name="Scale2" ScaleY="0.692" /></Border.RenderTransform>
+        </Border>
+        <Border x:Name="Bar3" Grid.Column="4" Width="2.5" Height="12" CornerRadius="1.25" VerticalAlignment="Center" Background="{DynamicResource Brush.AccentSecondary}"
+                RenderTransformOrigin="0.5,0.5">
+            <Border.RenderTransform><ScaleTransform x:Name="Scale3" ScaleY="0.500" /></Border.RenderTransform>
+        </Border>
+        <Border x:Name="Bar4" Grid.Column="6" Width="2.5" Height="10" CornerRadius="1.25" VerticalAlignment="Center" Background="{DynamicResource Brush.AccentPrimary}"
+                RenderTransformOrigin="0.5,0.5">
+            <Border.RenderTransform><ScaleTransform x:Name="Scale4" ScaleY="0.400" /></Border.RenderTransform>
+        </Border>
     </Grid>
 </UserControl>

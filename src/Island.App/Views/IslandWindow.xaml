@@ -58,7 +58,7 @@
                 Height="32"
                 RenderTransformOrigin="0.5,0"
                 Background="{DynamicResource Brush.CapsuleBg}"
-                BorderBrush="{DynamicResource Brush.GlassBorder}"
+                BorderBrush="{DynamicResource Brush.IslandEdge}"
                 BorderThickness="1"
                 CornerRadius="16">
             <Border.RenderTransform>
@@ -67,20 +67,13 @@
             <Border.Effect>
                 <DropShadowEffect x:Name="CapsuleShadow"
                                   BlurRadius="22"
-                                  ShadowDepth="5"
+                                  ShadowDepth="9"
                                   Direction="270"
                                   Opacity="0.46"
                                   Color="#000000" />
             </Border.Effect>
 
             <Grid>
-                <!-- Subtle 1px top specular hairline -->
-                <Border VerticalAlignment="Top"
-                        Height="1"
-                        Margin="22,0"
-                        Background="{DynamicResource Brush.TopHairline}"
-                        IsHitTestVisible="False" />
-
                 <!-- Signature Aurora Edge rim glow (activity-aware, fades cleanly to 0 when idle) -->
                 <Border x:Name="AuroraEdgeBorder"
                         Margin="-1"
@@ -657,6 +650,7 @@
 
                             <Grid x:Name="MediaProgressTrack" Grid.Column="1" Margin="12,0" VerticalAlignment="Center" Height="16"
                                   Background="Transparent" Cursor="Hand" ToolTip="Click or drag to seek"
+                                  UseLayoutRounding="False" SnapsToDevicePixels="False"
                                   MouseLeftButtonDown="OnMediaSeekDown" MouseMove="OnMediaSeekMove"
                                   MouseLeftButtonUp="OnMediaSeekUp" LostMouseCapture="OnMediaSeekLost">
                                 <Border Height="5" CornerRadius="2.5" Background="{DynamicResource Brush.ProgressTrack}" VerticalAlignment="Center" />
@@ -1469,6 +1463,17 @@
                                        Visibility="Collapsed"
                                        HorizontalAlignment="Center" VerticalAlignment="Top" />
         </Grid>
+        <!-- The outline as a progress bar for downloads and timers -->
+        <animation:EdgeProgress x:Name="ProgressEdge"
+                                Width="{Binding Width, ElementName=CapsuleRoot}"
+                                Height="{Binding Height, ElementName=CapsuleRoot}"
+                                CornerRadius="{Binding CornerRadius, ElementName=CapsuleRoot}"
+                                HorizontalAlignment="{Binding HorizontalAlignment, ElementName=CapsuleRoot}"
+                                VerticalAlignment="Top"
+                                Margin="{Binding Margin, ElementName=CapsuleRoot}"
+                                RenderTransform="{Binding RenderTransform, ElementName=CapsuleRoot}"
+                                RenderTransformOrigin="{Binding RenderTransformOrigin, ElementName=CapsuleRoot}" />
+
         <!-- Light that circles the edge while an agent works; follows the shell's size and scale -->
         <animation:EdgeComet x:Name="AgentComet"
                              Width="{Binding Width, ElementName=CapsuleRoot}"
@@ -1485,7 +1490,7 @@
                 Height="32" MinWidth="32" Padding="6,0" CornerRadius="16"
                 VerticalAlignment="Top" Cursor="Hand" ToolTip="Open timer"
                 Background="{DynamicResource Brush.CapsuleBg}"
-                BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="1"
+                BorderBrush="{DynamicResource Brush.IslandEdge}" BorderThickness="1"
                 MouseLeftButtonUp="OnSplitBubbleClicked">
             <Border.RenderTransform>
                 <TranslateTransform x:Name="SplitBubbleShift" />
