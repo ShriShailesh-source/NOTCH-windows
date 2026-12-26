@@ -544,6 +544,7 @@ public sealed class AgentHookInstallerService
             if (!string.IsNullOrEmpty(dir))
                 Directory.CreateDirectory(dir);
 
+            KeepBackup(path);
             JsonObject root;
             if (File.Exists(path))
             {
@@ -712,6 +713,13 @@ public sealed class AgentHookInstallerService
             ? exe
             : $"& '{exe.Replace("'", "''")}'";
 
+    private static void KeepBackup(string path)
+    {
+        var backup = path + ".island-backup";
+        if (File.Exists(path) && !File.Exists(backup))
+            File.Copy(path, backup);
+    }
+
     private static bool MergeStandardHooksJson(
         string filePath,
         string sourceName,
@@ -726,6 +734,7 @@ public sealed class AgentHookInstallerService
             if (!string.IsNullOrEmpty(dir))
                 Directory.CreateDirectory(dir);
 
+            KeepBackup(filePath);
             JsonObject root;
             if (File.Exists(filePath))
             {

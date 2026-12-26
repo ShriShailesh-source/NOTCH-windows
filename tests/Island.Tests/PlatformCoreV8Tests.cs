@@ -130,6 +130,19 @@ public sealed class PlatformCoreV8Tests : IDisposable
     }
 
     [Fact]
+    public void SettingsService_FreshProfileStillNeedsTheWelcomeTour()
+    {
+        var path = Path.Combine(_tempDir, "fresh-settings.json");
+
+        var first = new SettingsService(path);
+        Assert.True(first.WasFirstRunCreated);
+        Assert.False(first.Current.OnboardingCompleted);
+
+        // Closed before finishing: the next start must still offer it
+        Assert.False(new SettingsService(path).Current.OnboardingCompleted);
+    }
+
+    [Fact]
     public void SettingsService_MigratesLegacyV7SettingsWithoutLosingUserPreferences()
     {
         var path = Path.Combine(_tempDir, "legacy-v7-settings.json");

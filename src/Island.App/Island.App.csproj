@@ -10,7 +10,7 @@
     <ApplicationIcon>Assets\island.ico</ApplicationIcon>
     <AssemblyName>ISLAND</AssemblyName>
     <RootNamespace>Island.App</RootNamespace>
-    <Version>8.0.0</Version>
+    <Version>9.0.0</Version>
     <Product>ISLAND</Product>
     <Description>Universal Desktop Companion &amp; Dynamic Island Experience for Windows 11</Description>
   </PropertyGroup>

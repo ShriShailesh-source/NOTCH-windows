@@ -93,6 +93,7 @@ public sealed class SettingsService
 
         WasFirstRunCreated = true;
         var defaults = AppSettings.Default;
+        defaults.OnboardingCompleted = false;
         defaults.Normalize();
         SaveInternal(defaults);
         return defaults;

@@ -31,7 +31,21 @@ Built with C#, .NET 8 and WPF. No Electron, WebView or background browser.
 
 It stays out of the way of other windows when idle, and can hide during fullscreen video and games.
 
-## Install
+## Install (testers)
+
+Windows 11, 64-bit. No developer tools needed.
+
+1. Download `ISLAND-beta.zip` from [Releases](https://github.com/ShriShailesh-source/NOTCH-windows/releases).
+2. Right-click it, choose **Extract All**, and open the folder.
+3. Double-click `Install.bat`.
+
+The app is not code-signed, so Windows may warn you. Choose **More info > Run anyway** only if you got the zip from the link above.
+
+**Remove it:** Windows Settings > Apps > Installed apps > ISLAND > Uninstall. Your settings and notes stay in `%LocalAppData%\ISLAND`; delete that folder to remove them too.
+
+**Report a problem:** open an [issue](https://github.com/ShriShailesh-source/NOTCH-windows/issues) and say what you did and what happened.
+
+## Build from source
 
 You need Windows 11 and the .NET 8 SDK. In PowerShell, from the repository folder:
 
@@ -42,7 +56,7 @@ Copy-Item installer\* dist\ISLAND-win-x64\
 powershell -ExecutionPolicy Bypass -File dist\ISLAND-win-x64\Install-ISLAND.ps1 -LaunchAfterInstall
 ```
 
-It installs to `%LocalAppData%\Programs\ISLAND`. `Uninstall-ISLAND.ps1` removes it.
+It installs to `%LocalAppData%\Programs\ISLAND`. `Uninstall-ISLAND.ps1` removes it. `tools\Make-Release.ps1` builds the zip for testers.
 
 ## Agent support
 
@@ -50,7 +64,7 @@ It installs to `%LocalAppData%\Programs\ISLAND`. `Uninstall-ISLAND.ps1` removes 
 
 ## Privacy
 
-Data such as calendar events is kept on your PC. Weather comes from Open-Meteo for the city you type in. Clipboard preview is off until you turn it on. Screenshot pop-ups can be turned off with notifications in Settings.
+Your data stays on your PC, including a local activity journal that you can turn off or clear in Settings. The app goes online for weather (Open-Meteo, for the city you type in) and currency rates (open.er-api.com). Clipboard preview is off until you turn it on. Screenshot pop-ups can be turned off with notifications in Settings.
 
 ## Testing
 

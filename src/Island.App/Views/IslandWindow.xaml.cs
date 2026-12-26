@@ -5937,6 +5937,14 @@ public partial class IslandWindow : Window
         }
     }
 
+    // Only documents and pictures open directly. Anything else is just shown in its folder,
+    // because opening a script or program would run it.
+    private static bool IsSafeToOpen(string path)
+        => Path.GetExtension(path).ToLowerInvariant() is
+            ".txt" or ".md" or ".json" or ".xml" or ".yml" or ".yaml" or ".toml" or ".csv" or ".log" or
+            ".cs" or ".xaml" or ".csproj" or ".c" or ".h" or ".cpp" or ".java" or ".rs" or ".go" or ".ts" or ".tsx" or ".css" or
+            ".png" or ".jpg" or ".jpeg" or ".gif" or ".pdf";
+
     private void ExecuteAgentAction(AgentAction action)
     {
         try
@@ -5949,7 +5957,12 @@ public partial class IslandWindow : Window
                     break;
                 case AgentActionKind.OpenActiveFile:
                     if (File.Exists(action.Target))
-                        Process.Start(new ProcessStartInfo(action.Target) { UseShellExecute = true });
+                    {
+                        if (IsSafeToOpen(action.Target))
+                            Process.Start(new ProcessStartInfo(action.Target) { UseShellExecute = true });
+                        else
+                            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{action.Target}\"") { UseShellExecute = true });
+                    }
                     break;
                 case AgentActionKind.OpenTerminal:
                     if (Directory.Exists(action.Target))

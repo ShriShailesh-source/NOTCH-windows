@@ -60,7 +60,7 @@ internal static class Program
             }
 
             // With ISLAND closed there is nothing to wait for, so don't slow the agent down.
-            if (!isDiagnosticPing && !Mutex.TryOpenExisting(@"Global\ISLAND_DynamicIsland_SingleInstance", out _))
+            if (!isDiagnosticPing && !Mutex.TryOpenExisting(@"Local\ISLAND_DynamicIsland_SingleInstance", out _))
                 return Finish(emitEmptyJson);
 
             if (!isDiagnosticPing && string.IsNullOrWhiteSpace(payloadJson) && Console.IsInputRedirected)

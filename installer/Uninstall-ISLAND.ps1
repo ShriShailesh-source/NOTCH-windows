@@ -15,6 +15,9 @@ if ((Test-Path -LiteralPath $InstallDir) -and -not (Test-Path -LiteralPath $exeP
     exit 1
 }
 
+# Windows cannot delete the folder a window is sitting in
+Set-Location $env:TEMP
+
 # Stop running process
 Get-Process -Name "ISLAND" | Stop-Process -Force
 Start-Sleep -Milliseconds 400
@@ -41,6 +44,9 @@ if (Test-Path -LiteralPath $InstallDir) {
     Remove-Item -LiteralPath $InstallDir -Recurse -Force
 }
 
+Remove-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ISLAND" -Recurse -Force
+Remove-Item -LiteralPath (Join-Path $env:TEMP "ISLAND-screenshots") -Recurse -Force
+
 if ($RemoveUserData) {
     $dataDir = Join-Path $env:LOCALAPPDATA "ISLAND"
     if (Test-Path $dataDir) {
@@ -48,4 +54,11 @@ if ($RemoveUserData) {
     }
 }
 
-Write-Host "ISLAND has been completely uninstalled." -ForegroundColor Green
+if (Test-Path -LiteralPath $InstallDir) {
+    Write-Host "Some files could not be removed. Close ISLAND and delete this folder: $InstallDir" -ForegroundColor Yellow
+    exit 1
+}
+Write-Host "ISLAND has been uninstalled." -ForegroundColor Green
+if (-not $RemoveUserData) {
+    Write-Host "Your settings and notes are still in $env:LOCALAPPDATA\ISLAND (delete it to remove them)."
+}

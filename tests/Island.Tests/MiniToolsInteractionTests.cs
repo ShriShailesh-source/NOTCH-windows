@@ -236,14 +236,14 @@ public sealed class MiniToolsInteractionTests
                 ClickButton(allButtons.First(b => Equals(b.Content, "×")));
                 ClickButton(allButtons.First(b => Equals(b.Content, "6")));
                 ClickButton(allButtons.First(b => Equals(b.Content, "=")));
-                Assert.Equal("9*6", view.CalcInputBox.Text);
+                Assert.Equal("54", view.CalcInputBox.Text); // = puts the answer in the box
                 Assert.Equal("54", view.CalcResultText.Text);
 
                 var backspaceBtn = allButtons.First(b => Equals(b.Content, "⌫"));
                 ClickButton(backspaceBtn);
-                Assert.Equal("9*", view.CalcInputBox.Text);
+                Assert.Equal("5", view.CalcInputBox.Text);
                 ClickButton(allButtons.First(b => Equals(b.Content, "7")));
-                Assert.Equal("63", view.CalcResultText.Text);
+                Assert.Equal("57", view.CalcResultText.Text);
 
                 // 3. Unit Converter: switch category & units, edit numbers repeatedly, swap
                 view.SelectTab("Units");
@@ -303,8 +303,8 @@ public sealed class MiniToolsInteractionTests
                 // 5. Reopen persistence preserves user state & keeps controls editable
                 var reopened = new MiniToolsView();
                 reopened.Initialize(engine);
-                Assert.Equal("9*7", reopened.CalcInputBox.Text);
-                Assert.Equal("63", reopened.CalcResultText.Text);
+                Assert.Equal("57", reopened.CalcInputBox.Text);
+                Assert.Equal("57", reopened.CalcResultText.Text);
                 Assert.Equal("42", reopened.UnitValueBox.Text);
                 Assert.Equal("1000", reopened.CurrAmountBox.Text);
                 Assert.False(reopened.CalcInputBox.IsReadOnly);

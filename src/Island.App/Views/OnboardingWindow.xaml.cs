@@ -52,7 +52,7 @@ public partial class OnboardingWindow : Window
             var btn = new Button
             {
                 Style = (Style)Application.Current.Resources["SecondaryGlassButtonStyle"],
-                Width = 166,
+                Width = 156, // three across
                 Padding = new Thickness(11, 8, 11, 8),
                 Margin = new Thickness(0, 0, 8, 8),
                 HorizontalContentAlignment = HorizontalAlignment.Left,
@@ -91,7 +91,7 @@ public partial class OnboardingWindow : Window
                 VerticalAlignment = VerticalAlignment.Center
             };
             System.Windows.Automation.AutomationProperties.SetName(cb, mod.DisplayName);
-            var row = new DockPanel { Width = 170, Margin = new Thickness(0, 0, 8, 10) };
+            var row = new DockPanel { Width = 156, Margin = new Thickness(0, 0, 8, 10) };
             DockPanel.SetDock(cb, Dock.Right);
             row.Children.Add(cb);
             row.Children.Add(new TextBlock

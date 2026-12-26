@@ -13,6 +13,9 @@ namespace Island.App;
 
 public partial class App : Application
 {
+    /// <summary>The one place the shown version comes from: Version in Island.App.csproj.</summary>
+    internal static string VersionLabel => $"v{typeof(App).Assembly.GetName().Version?.ToString(2)}";
+
     private Mutex? _singleInstanceMutex;
     private SettingsService? _settingsService;
     private StartupService? _startupService;
@@ -78,7 +81,7 @@ public partial class App : Application
             return;
         }
 
-        _singleInstanceMutex = new Mutex(true, @"Global\ISLAND_DynamicIsland_SingleInstance", out bool createdNew);
+        _singleInstanceMutex = new Mutex(true, @"Local\ISLAND_DynamicIsland_SingleInstance", out bool createdNew);
         if (!createdNew)
         {
             AppLogger.Info("Another instance of ISLAND is already running; exiting duplicate.");
@@ -198,10 +201,11 @@ public partial class App : Application
             MainWindow = _islandWindow;
             _islandWindow.Show();
 
-            if (_settingsService.WasFirstRunCreated && !_settingsService.Current.OnboardingCompleted)
+            // Not only on the very first run: a tour cut short by a restart should come back
+            if (!_settingsService.Current.OnboardingCompleted)
                 OpenOnboarding();
 
-            AppLogger.Info("ISLAND v8.0 Universal Desktop Companion started cleanly.");
+            AppLogger.Info($"ISLAND {VersionLabel} started cleanly.");
         }
         catch (Exception ex)
         {
@@ -797,6 +801,24 @@ public partial class App : Application
             PumpFrames(160);
             SaveVisualPng(swLight, System.IO.Path.Combine(outDir, "qa3_settings_light.png"));
             swLight.Close();
+
+            var tour = new OnboardingWindow(settingsSvc, startupSvc, intelEng.Personas, intelEng.Modules)
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = -5000,
+                Top = -5000,
+                ShowActivated = false,
+                ShowInTaskbar = false
+            };
+            tour.Show();
+            for (int step = 1; step <= 3; step++)
+            {
+                PumpFrames(150);
+                SaveVisualPng(tour, System.IO.Path.Combine(outDir, $"qa10_welcome_{step}.png"));
+                if (step < 3)
+                    Click(tour.NextBtn);
+            }
+            tour.Close();
 
             System.IO.File.WriteAllText(System.IO.Path.Combine(outDir, "_qa_stability.txt"), stabilityLog.ToString());
             SelfTest.Run(island, stateMachine, intelEng, outDir);

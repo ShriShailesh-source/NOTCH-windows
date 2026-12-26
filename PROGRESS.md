@@ -4,6 +4,13 @@
 Completed — **Live Download Verification & BITS/Fullscreen Reliability Fixes** Verified (`144 / 144` tests, `--qa-verify-ui` `ExitCode 0`, Live `PID 44452` Real BITS `0%→98%→Done` + Downloader-Only Screen + Auto-Retreat, Local Only)
 
 ## Completed Tasks
+- **Beta test fixes (26 Dec 2026)**: tested `dist/ISLAND-beta.zip` as a first-time user, fixed what was found, rebuilt and retested.
+  - Welcome tour now opens on a fresh profile (`SettingsService` set `OnboardingCompleted` to true) and returns if interrupted; its cards fit three across.
+  - Settings sidebar icons show; Tasks `Add` button no longer clipped; weather card without a city is one clear prompt.
+  - Version comes only from `Island.App.csproj` (`9.0.0`); Settings > Apps shows version and publisher.
+  - `--qa-render` also captures the tour (`qa10_welcome_1..3.png`).
+  - Verification: `171 / 171` xUnit tests with ISLAND stopped, `33 / 33` self-tests. `NamedPipeServer_HandlesConcurrentBurst...` can fail while ISLAND is running, because both use the same pipe name.
+  - Measured settled use: about 6% of one core and 205 MB private memory, higher than the older figures below. Not yet investigated.
 - **Focused Download-Only Auto-Reveal & Downloader Screen (`IslandWindow.xaml`, `IslandWindow.xaml.cs`)**:
   - **Strict Download-Only Auto-Reveal**: Scoped `HasAutoRevealActivity()` strictly to active downloads (`RadarMonitorDownloads`) plus the 4-second `"Done"` completion sweep, and suppressed Automatic background notification popups (`OnAgentNotificationReady`, `OnTrackChanged`) when not hovered/pinned so Agents, ChatGPT, and Media remain discreet behind other windows.
   - **Focused Downloader-Only Expanded View**: Added `AgentPanelTitleText`, `AgentHeaderTabsGroup`, and `AgentProviderFilterBar` visibility management in `RenderAgentActivityView()` (`_downloaderOnlyViewActive`) so opening/hovering during an active download displays a clean `"Downloads"` screen without `ACTIVE WORK`, provider filters, `SYSTEM ACTIVITY`, `RECENT ACTIVITY`, or `Applications` clutter until collapsed after completion.

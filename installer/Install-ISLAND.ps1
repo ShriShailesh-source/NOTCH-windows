@@ -33,7 +33,12 @@ if ((Test-Path $InstallDir) -and
 $stagingDir = "$InstallDir.new"
 $backupDir = "$InstallDir.old"
 foreach ($dir in @($stagingDir, $backupDir)) {
-    if (Test-Path $dir) { throw "Leftover folder found, check and remove it first: $dir" }
+    if (-not (Test-Path $dir)) { continue }
+    # An interrupted install leaves these behind; only clear one that is clearly ours
+    $safe = (Test-Path (Join-Path $dir "ISLAND.exe")) -and
+            (($dir -eq $stagingDir) -or (Test-Path (Join-Path $InstallDir "ISLAND.exe")))
+    if (-not $safe) { throw "Leftover folder found, check and remove it first: $dir" }
+    Remove-Item -LiteralPath $dir -Recurse -Force
 }
 New-Item -ItemType Directory -Force -Path $stagingDir | Out-Null
 Copy-Item -Path (Join-Path $payloadDir "*") -Destination $stagingDir -Recurse -Force
@@ -71,6 +76,24 @@ $shortcut.Save()
 
 Write-Host "ISLAND installed successfully!" -ForegroundColor Green
 Write-Host "Start Menu shortcut created: $shortcutPath"
+
+# Keep the uninstaller with the app and list ISLAND in Windows Settings > Apps
+$uninstaller = Join-Path $scriptDir "Uninstall-ISLAND.ps1"
+if (Test-Path -LiteralPath $uninstaller) {
+    Copy-Item -LiteralPath $uninstaller -Destination $InstallDir -Force
+    $installed = Join-Path $InstallDir "Uninstall-ISLAND.ps1"
+    $appKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ISLAND"
+    New-Item -Path $appKey -Force | Out-Null
+    Set-ItemProperty -Path $appKey -Name "DisplayName" -Value "ISLAND"
+    $version = (Get-Item -LiteralPath $exePath).VersionInfo
+    Set-ItemProperty -Path $appKey -Name "DisplayVersion" -Value $version.FileVersion
+    Set-ItemProperty -Path $appKey -Name "Publisher" -Value $version.CompanyName
+    Set-ItemProperty -Path $appKey -Name "DisplayIcon" -Value $exePath
+    Set-ItemProperty -Path $appKey -Name "InstallLocation" -Value $InstallDir
+    Set-ItemProperty -Path $appKey -Name "UninstallString" -Value "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$installed`" -InstallDir `"$InstallDir`""
+    Set-ItemProperty -Path $appKey -Name "NoModify" -Value 1 -Type DWord
+    Set-ItemProperty -Path $appKey -Name "NoRepair" -Value 1 -Type DWord
+}
 
 if ($LaunchAfterInstall) {
     Start-Process -FilePath $exePath -WorkingDirectory $InstallDir

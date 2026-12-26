@@ -167,13 +167,20 @@ public partial class DailyCompanionView : UserControl
         {
             bool noCity = wx.Status == WeatherStatus.Unconfigured;
             WeatherPrimaryText.Text = string.Empty;
-            WeatherConditionText.Text = wx.Status == WeatherStatus.Disabled ? "Weather is off" : noCity ? "No city set" : "No weather yet";
-            WeatherCityButton.Content = noCity ? "Set city" : s.WeatherLocationQuery;
-            WeatherDetailText.Text = noCity ? "Type a city and press Update to see the weather." : wx.StatusDetail;
+            WeatherConditionText.Text = wx.Status == WeatherStatus.Disabled ? "Weather is off" : noCity ? "Add your city to see the weather" : "No weather yet";
+            WeatherCityButton.Content = s.WeatherLocationQuery;
+            WeatherDetailText.Text = noCity ? string.Empty : wx.StatusDetail;
             WeatherMetaRightText.Text = string.Empty;
             if (noCity)
                 CityEditor.Visibility = Visibility.Visible;
         }
+
+        // Without a reading, drop the empty icon and number so the text starts at the card's edge
+        bool hasReading = wx.TemperatureC.HasValue;
+        WeatherIconHost.Visibility = WeatherPrimaryText.Visibility = hasReading ? Visibility.Visible : Visibility.Collapsed;
+        WeatherTextStack.Margin = new Thickness(hasReading ? 14 : -6, 0, 0, 0);
+        WeatherCityButton.Visibility = string.IsNullOrWhiteSpace(WeatherCityButton.Content as string) ? Visibility.Collapsed : Visibility.Visible;
+        WeatherDetailText.Visibility = string.IsNullOrEmpty(WeatherDetailText.Text) ? Visibility.Collapsed : Visibility.Visible;
 
         int code = wx.Daily.Count > 0 ? wx.Daily[0].WeatherCode : 3;
         if (wx.Hourly.Count > 0)

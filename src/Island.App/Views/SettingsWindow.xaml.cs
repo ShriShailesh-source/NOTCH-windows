@@ -39,6 +39,7 @@ public partial class SettingsWindow : Window
     {
         _isLoading = true;
         InitializeComponent();
+        VersionText.Text = $"ISLAND · {App.VersionLabel}";
         _settingsService = settingsService;
         _startupService = startupService;
         _monitorService = monitorService;
