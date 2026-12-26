@@ -14,6 +14,14 @@ public sealed class VisualEvolutionV9Tests
     private static void RunOnStaThread(Action action)
         => WpfTestHost.Run(action);
 
+    [Theory]
+    [InlineData(60, 70, 1)]
+    [InlineData(120, 70, 2)]
+    [InlineData(165, 70, 2)]
+    [InlineData(60, 35, 2)]
+    public void AmbientFrames_SkipsWholeScreenFramesOnFastScreens(double screenHz, double target, int expected)
+        => Assert.Equal(expected, Island.App.Animation.AmbientFrames.FramesPerDraw(1000.0 / screenHz, target));
+
     [Fact]
     public void ThemePalette_ResolvesSystemThemeSemanticTokensAndRadiusScale()
     {

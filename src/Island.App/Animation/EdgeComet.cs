@@ -5,14 +5,15 @@ using System.Windows.Media.Animation;
 namespace Island.App.Animation;
 
 /// <summary>
-/// A small light that travels round the island edge while an agent is working.
-/// Drawn outside the shadowed shell so each frame only redraws this thin stroke.
+/// A soft light that glides round the island edge while an agent is working: a glowing head and a
+/// tail that thins and fades away. Drawn outside the shadowed shell so each frame only redraws this.
 /// Renders nothing and holds no frame callback while inactive.
 /// </summary>
 public sealed class EdgeComet : FrameworkElement
 {
     private const double Thickness = 1.8;
-    private const int TailSteps = 22;
+    private const double GlowSize = 11;
+    private const int TailSteps = 20;
 
     public static readonly DependencyProperty CornerRadiusProperty = DependencyProperty.Register(
         nameof(CornerRadius), typeof(CornerRadius), typeof(EdgeComet),
@@ -24,8 +25,12 @@ public sealed class EdgeComet : FrameworkElement
     private TimeSpan _lastFrame;
     private int _fadeVersion;
     private double _total;
-    // Pens are kept between frames; only their dash offsets move, so nothing is re-laid out or redrawn by hand
-    private readonly List<(Pen Pen, double Length)> _strips = new();
+    private double _radius;
+    // Redrawn in place every frame, so moving the light never causes a layout pass
+    private readonly DrawingGroup _light = new();
+    private readonly (Pen Pen, double Reach)[] _tail = new (Pen, double)[TailSteps];
+    private Brush? _glow;
+    private Brush? _core;
 
     public EdgeComet()
     {
@@ -89,17 +94,100 @@ public sealed class EdgeComet : FrameworkElement
         double seconds = _lastFrame == TimeSpan.Zero ? 0 : Math.Min(0.1, (now - _lastFrame).TotalSeconds);
         _lastFrame = now;
 
-        // One lap takes 2.6s on the pill and up to 6s round a large panel
-        double lap = Math.Clamp(Perimeter() / 210.0, 2.6, 6.0);
+        // One lap takes 3.2s on the pill and up to 6.5s round a large panel
+        double lap = Math.Clamp(_total / 190.0, 3.2, 6.5);
         _phase = (_phase + seconds / lap) % 1.0;
-        MoveStrips();
+        DrawLight();
     }
 
-    private void MoveStrips()
+    private void DrawLight()
     {
+        using var dc = _light.Open();
+        if (!_running || _total <= 0 || _glow is null)
+            return;
+
         double head = _phase * _total;
-        foreach (var (pen, length) in _strips)
-            pen.DashStyle.Offset = (length - head) / Thickness; // measured in pen widths
+        double length = Math.Min(_total * 0.34, 190);
+        var tip = PointAt(head);
+        dc.DrawEllipse(_glow, null, tip, GlowSize, GlowSize);
+
+        // Lines that share a head: each shorter one is a little wider and brighter, which gives the taper
+        foreach (var (pen, reach) in _tail)
+            dc.DrawGeometry(null, pen, Stretch(head - length * reach, head));
+        dc.DrawEllipse(_core, null, tip, 3.2, 3.2);
+    }
+
+    // The part of the outline between two distances, following the corners
+    private StreamGeometry Stretch(double from, double to)
+    {
+        var line = new StreamGeometry();
+        using (var path = line.Open())
+        {
+            path.BeginFigure(PointAt(from), false, false);
+            // Small steps round the corners, one jump along each straight side
+            for (double at = from + StepAt(from); at < to; at += StepAt(at))
+                path.LineTo(PointAt(at), true, true);
+            path.LineTo(PointAt(to), true, true);
+        }
+        line.Freeze();
+        return line;
+    }
+
+    private double StepAt(double distance)
+    {
+        double d = distance % _total;
+        if (d < 0)
+            d += _total;
+
+        double across = ActualWidth - Thickness - 2 * _radius, down = ActualHeight - Thickness - 2 * _radius;
+        double corner = Math.PI * _radius / 2;
+        ReadOnlySpan<double> parts = [across / 2, corner, down, corner, across, corner, down, corner, across / 2];
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (d < parts[i])
+            {
+                double left = parts[i] - d + 0.01;
+                return i % 2 == 0 ? left : Math.Min(left, 2.5);
+            }
+            d -= parts[i];
+        }
+        return 2.5;
+    }
+
+    // Walks the outline clockwise from the top centre
+    private Point PointAt(double distance)
+    {
+        double d = distance % _total;
+        if (d < 0)
+            d += _total;
+
+        const double o = Thickness / 2;
+        double w = ActualWidth - Thickness, h = ActualHeight - Thickness, r = _radius;
+        double across = w - 2 * r, down = h - 2 * r, corner = Math.PI * r / 2;
+
+        if (d < across / 2) return new Point(o + w / 2 + d, o);
+        d -= across / 2;
+        if (d < corner) return Corner(o + w - r, o + r, -90, d);
+        d -= corner;
+        if (d < down) return new Point(o + w, o + r + d);
+        d -= down;
+        if (d < corner) return Corner(o + w - r, o + h - r, 0, d);
+        d -= corner;
+        if (d < across) return new Point(o + w - r - d, o + h);
+        d -= across;
+        if (d < corner) return Corner(o + r, o + h - r, 90, d);
+        d -= corner;
+        if (d < down) return new Point(o, o + h - r - d);
+        d -= down;
+        if (d < corner) return Corner(o + r, o + r, 180, d);
+        d -= corner;
+        return new Point(o + r + d, o);
+
+        Point Corner(double x, double y, double startDegrees, double along)
+        {
+            double angle = startDegrees * Math.PI / 180 + (r > 0 ? along / r : 0);
+            return new Point(x + r * Math.Cos(angle), y + r * Math.Sin(angle));
+        }
     }
 
     private double Radius()
@@ -115,40 +203,46 @@ public sealed class EdgeComet : FrameworkElement
     // Runs only when the size, corner or running state changes
     protected override void OnRender(DrawingContext dc)
     {
-        _strips.Clear();
         _total = Perimeter();
-        if (!_running || _total <= 0)
-            return;
-
-        var accent = TryFindResource("Brush.ActivityAgent") is SolidColorBrush brush
-            ? brush.Color
-            : Color.FromRgb(0x9D, 0x84, 0xF6);
-        double tail = Math.Min(_total * 0.3, 170);
-
-        // Many faint dashes that share a head: overlapping them gives a smooth fade along the tail
-        for (int i = 0; i < TailSteps; i++)
-            AddStrip(tail * (TailSteps - i) / TailSteps, Color.FromArgb(22, accent.R, accent.G, accent.B));
-
-        AddStrip(8, Color.FromArgb(225, Lighten(accent.R), Lighten(accent.G), Lighten(accent.B)));
-        MoveStrips();
-
-        var shape = new Rect(Thickness / 2, Thickness / 2, ActualWidth - Thickness, ActualHeight - Thickness);
-        double radius = Radius();
-        foreach (var (pen, _) in _strips)
-            dc.DrawRoundedRectangle(null, pen, shape, radius, radius);
-
-        void AddStrip(double length, Color color)
+        _radius = Radius();
+        if (_running && _total > 0)
         {
-            var paint = new SolidColorBrush(color);
-            paint.Freeze();
-            var pen = new Pen(paint, Thickness)
+            var accent = TryFindResource("Brush.ActivityAgent") is SolidColorBrush brush
+                ? brush.Color
+                : Color.FromRgb(0x9D, 0x84, 0xF6);
+            for (int i = 0; i < TailSteps; i++)
             {
-                DashCap = PenLineCap.Flat,
-                DashStyle = new DashStyle(new[] { length / Thickness, (_total - length) / Thickness }, 0)
-            };
-            _strips.Add((pen, length));
+                // 1 for the longest, faintest line and near 0 for the short bright one at the head
+                double reach = Math.Pow((TailSteps - i) / (double)TailSteps, 1.6);
+                double heat = 1 - reach;
+                var paint = new SolidColorBrush(Lighten(accent, heat * heat * 0.75, 25));
+                var pen = new Pen(paint, 0.9 + heat * (Thickness - 0.7))
+                {
+                    StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round
+                };
+                pen.Freeze();
+                _tail[i] = (pen, reach);
+            }
+            _glow = Fade(Lighten(accent, 0.25, 110), Lighten(accent, 0.1, 36));
+            _core = Fade(Lighten(accent, 0.95, 255), Lighten(accent, 0.7, 150));
         }
+        DrawLight();
+        dc.DrawDrawing(_light);
+    }
 
-        static byte Lighten(byte channel) => (byte)(channel + (255 - channel) * 0.55);
+    private static Color Lighten(Color c, double amount, byte alpha)
+    {
+        byte Up(byte channel) => (byte)(channel + (255 - channel) * amount);
+        return Color.FromArgb(alpha, Up(c.R), Up(c.G), Up(c.B));
+    }
+
+    private static Brush Fade(Color centre, Color middle)
+    {
+        var brush = new RadialGradientBrush();
+        brush.GradientStops.Add(new GradientStop(centre, 0));
+        brush.GradientStops.Add(new GradientStop(middle, 0.45));
+        brush.GradientStops.Add(new GradientStop(Color.FromArgb(0, middle.R, middle.G, middle.B), 1));
+        brush.Freeze();
+        return brush;
     }
 }

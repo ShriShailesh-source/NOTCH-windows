@@ -122,7 +122,7 @@ public sealed class AppSettings
 
     // Launcher, ChatGPT Bridge & Privacy Controls
     public string LauncherExcludedFolders { get; set; } = string.Empty;
-    public bool ChatGptBrowserBridgeEnabled { get; set; } = true; // Enabled by default for ChatGPT Web bridge on loopback
+    public bool ChatGptBrowserBridgeEnabled { get; set; } // Off until the user turns it on
     public int ChatGptBrowserBridgePort { get; set; } = 47629;
     public bool WeeklyRecapEnabled { get; set; } = true;
     public bool AmbientCompactShowNextActivity { get; set; } = true;

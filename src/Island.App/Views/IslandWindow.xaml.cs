@@ -3304,8 +3304,7 @@ public partial class IslandWindow : Window
             RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever,
             EasingFunction = new System.Windows.Media.Animation.SineEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseInOut }
         };
-        if (Animation.AmbientFrames.OnBattery)
-            System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(slide, 30);
+        Animation.AmbientFrames.Limit(slide);
         _compactSlide.BeginAnimation(TranslateTransform.XProperty, slide);
     }
 
@@ -5715,6 +5714,7 @@ public partial class IslandWindow : Window
                     RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever,
                     EasingFunction = new System.Windows.Media.Animation.SineEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseInOut }
                 };
+                Animation.AmbientFrames.Limit(anim);
                 tx.BeginAnimation(TranslateTransform.XProperty, anim);
             }
             else if (isActive)

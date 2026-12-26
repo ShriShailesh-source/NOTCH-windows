@@ -160,6 +160,7 @@ public static class SignatureMotionEffects
             RepeatBehavior = RepeatBehavior.Forever,
             EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
         };
+        AmbientFrames.Limit(pulse);
         indicator.BeginAnimation(UIElement.OpacityProperty, pulse);
     }
 

@@ -32,10 +32,10 @@ public sealed class ChatGptWebIntegrationTests : IDisposable
     }
 
     [Fact]
-    public void AppSettings_EnablesChatGptBrowserBridgeByDefault()
+    public void AppSettings_LeavesChatGptBrowserBridgeOffByDefault()
     {
         var defaults = AppSettings.Default;
-        Assert.True(defaults.ChatGptBrowserBridgeEnabled);
+        Assert.False(defaults.ChatGptBrowserBridgeEnabled);
         Assert.Equal(47629, defaults.ChatGptBrowserBridgePort);
     }
 

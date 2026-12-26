@@ -137,6 +137,7 @@ public sealed class PlatformCoreV8Tests : IDisposable
         var first = new SettingsService(path);
         Assert.True(first.WasFirstRunCreated);
         Assert.False(first.Current.OnboardingCompleted);
+        Assert.False(first.Current.ChatGptBrowserBridgeEnabled);
 
         // Closed before finishing: the next start must still offer it
         Assert.False(new SettingsService(path).Current.OnboardingCompleted);

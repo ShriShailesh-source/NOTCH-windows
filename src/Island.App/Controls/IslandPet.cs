@@ -109,7 +109,12 @@ public sealed class IslandPet : Canvas
                 Blink(_rightEye);
                 break;
             case PetMood.Hop:
-                _move.BeginAnimation(TranslateTransform.YProperty, Loop(-2, 3, 300));
+                // Hops to catch your eye, then waits leaning out: an agent can wait for hours, and
+                // hopping all that time kept the processor busy
+                var hop = Loop(-2, 3, 300);
+                hop.RepeatBehavior = new RepeatBehavior(TimeSpan.FromSeconds(10));
+                hop.FillBehavior = FillBehavior.Stop;
+                _move.BeginAnimation(TranslateTransform.YProperty, hop);
                 break;
             case PetMood.Celebrate:
                 _move.BeginAnimation(TranslateTransform.YProperty, Loop(-3, 2, 220));
