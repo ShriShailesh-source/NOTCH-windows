@@ -56,8 +56,8 @@ public partial class CalendarEventWindow : Window
             TitleBox.Text = existing.Title;
             DateBox.Text = existing.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             AllDayCheck.IsChecked = existing.IsAllDay;
-            StartTimeBox.Text = existing.StartTime.ToString("HH:mm", CultureInfo.InvariantCulture);
-            EndTimeBox.Text = existing.EndTime.ToString("HH:mm", CultureInfo.InvariantCulture);
+            StartTimeBox.Text = ClockFormat.Short(existing.StartTime);
+            EndTimeBox.Text = ClockFormat.Short(existing.EndTime);
             LocationBox.Text = existing.Location;
             DescriptionBox.Text = existing.Description;
             SelectReminderTag(existing.ReminderMinutesBefore?.ToString() ?? string.Empty);
@@ -73,8 +73,8 @@ public partial class CalendarEventWindow : Window
                 nextHour = new TimeOnly(9, 0);
                 endHour = new TimeOnly(10, 0);
             }
-            StartTimeBox.Text = nextHour.ToString("HH:mm", CultureInfo.InvariantCulture);
-            EndTimeBox.Text = endHour.ToString("HH:mm", CultureInfo.InvariantCulture);
+            StartTimeBox.Text = ClockFormat.Short(nextHour);
+            EndTimeBox.Text = ClockFormat.Short(endHour);
         }
 
         UpdateAllDayVisibility();
@@ -164,15 +164,15 @@ public partial class CalendarEventWindow : Window
         for (int minutes = 0; minutes < 24 * 60; minutes += 15)
         {
             var time = new TimeOnly(minutes / 60, minutes % 60);
-            var item = PickerButton(time.ToString("HH:mm", CultureInfo.InvariantCulture), HorizontalAlignment.Stretch, () =>
+            var item = PickerButton(ClockFormat.Short(time), HorizontalAlignment.Stretch, () =>
             {
                 // Moving the start keeps the event the same length
                 if (moveEnd && TryReadTime(StartTimeBox.Text, out var from) && TryReadTime(EndTimeBox.Text, out var to) && to > from)
                 {
                     var end = time.Add(to - from, out int wrapped);
-                    EndTimeBox.Text = (wrapped > 0 ? new TimeOnly(23, 59) : end).ToString("HH:mm", CultureInfo.InvariantCulture);
+                    EndTimeBox.Text = ClockFormat.Short(wrapped > 0 ? new TimeOnly(23, 59) : end);
                 }
-                box.Text = time.ToString("HH:mm", CultureInfo.InvariantCulture);
+                box.Text = ClockFormat.Short(time);
                 popup.IsOpen = false;
             });
             if (hasCurrent && time <= current)

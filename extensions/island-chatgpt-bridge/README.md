@@ -11,7 +11,7 @@ Lightweight Manifest V3 extension that observes high-level ChatGPT Web UI state 
 
 ## Installation — Google Chrome / Microsoft Edge / Brave
 
-1. Open ISLAND **Settings -> Integrations** and click **Enable Browser Bridge** under ChatGPT; it is off by default (listening on `http://127.0.0.1:47629`).
+1. Open ISLAND **Settings -> Integrations** and click **Turn on browser link** under ChatGPT; it is off by default (listening on `http://127.0.0.1:47629`).
 2. Open your browser extensions page:
    - **Chrome**: `chrome://extensions`
    - **Edge**: `edge://extensions`

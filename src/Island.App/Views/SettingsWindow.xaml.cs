@@ -544,14 +544,14 @@ public partial class SettingsWindow : Window
             });
 
             string pillLabel = realHookVerified
-                ? "Verified · Real Events"
+                ? "Connected"
                 : configBroken
-                    ? "Broken Hook Config"
+                    ? "Needs repair"
                     : status.Agent == AgentKind.ChatGPT
-                        ? (procRunning ? "Process Running · No Hook API" : "No Desktop Hook API")
+                        ? (currentSettings.ChatGptBrowserBridgeEnabled ? "Waiting for ChatGPT" : "Browser link off")
                         : (status.HooksConnected
-                            ? (procRunning ? "Running · 0 Hook Events" : "Configured · Awaiting Tasks")
-                            : (procRunning ? "Running · Hooks Missing" : (status.CliInstalled ? "Not Connected" : "Not Installed")));
+                            ? "Waiting for first task"
+                            : (status.CliInstalled || procRunning ? "Not connected" : "Not installed"));
 
             var statusPill = new Border
             {
@@ -579,17 +579,17 @@ public partial class SettingsWindow : Window
                 int technicalStart = stack.Children.Count;
                 stack.Children.Add(new TextBlock
                 {
-                    Text = $"Process: {diag.ProcessSummary}",
+                    Text = $"App: {diag.ProcessSummary}",
                     Style = (Style)Application.Current.Resources["Type.Caption"],
                     Margin = new Thickness(0, 6, 0, 0),
                     TextWrapping = TextWrapping.Wrap
                 });
 
-                string lastReal = diag.LastRealEventUtc.HasValue ? diag.LastRealEventUtc.Value.LocalDateTime.ToString("MMM d HH:mm:ss") : "Never";
-                string lastPing = diag.LastPingUtc.HasValue ? diag.LastPingUtc.Value.LocalDateTime.ToString("HH:mm:ss") : "None";
+                string lastReal = diag.LastRealEventUtc.HasValue ? $"{diag.LastRealEventUtc.Value.LocalDateTime:MMM d} {ClockFormat.Long(diag.LastRealEventUtc.Value.LocalDateTime)}" : "Never";
+                string lastPing = diag.LastPingUtc.HasValue ? ClockFormat.Long(diag.LastPingUtc.Value.LocalDateTime) : "None";
                 stack.Children.Add(new TextBlock
                 {
-                    Text = $"Real Events: {lastReal}   ·   Pipe Ping: {lastPing}   ·   Active Sessions: {status.ActiveSessionCount}",
+                    Text = $"Last activity: {lastReal}   ·   Last test: {lastPing}   ·   Active tasks: {status.ActiveSessionCount}" + (configBroken ? $"\nProblem: {diag.FailureReason}" : string.Empty),
                     Style = (Style)Application.Current.Resources["Type.Caption"],
                     Margin = new Thickness(0, 2, 0, 0)
                 });
@@ -656,9 +656,11 @@ public partial class SettingsWindow : Window
 
                 string failureLine = _lastTestMessages.TryGetValue(status.Agent, out var customTest)
                     ? customTest
-                    : (!string.IsNullOrWhiteSpace(diag.FailureReason)
-                        ? diag.FailureReason
-                        : status.SetupRequirement);
+                    : configBroken
+                        ? "The connection stopped working. Click Repair to fix it."
+                        : (!string.IsNullOrWhiteSpace(diag.FailureReason)
+                            ? diag.FailureReason
+                            : status.SetupRequirement);
 
                 stack.Children.Add(new TextBlock
                 {
@@ -675,7 +677,7 @@ public partial class SettingsWindow : Window
             {
                 stack.Children.Add(new TextBlock
                 {
-                    Text = $"Method: {status.IntegrationMethod}",
+                    Text = status.SetupRequirement,
                     Style = (Style)Application.Current.Resources["Type.Caption"],
                     Margin = new Thickness(0, 6, 0, 8),
                     TextWrapping = TextWrapping.Wrap
@@ -721,12 +723,12 @@ public partial class SettingsWindow : Window
                 bool bridgeOn = currentSettings.ChatGptBrowserBridgeEnabled;
                 bool listening = _intelligence?.ChatGptBridge.IsListening == true;
                 string bridgeStatus = bridgeOn
-                    ? (listening ? $"127.0.0.1:{currentSettings.ChatGptBrowserBridgePort} listening · Last: {_intelligence?.ChatGptBridge.LastStateText}" : "Port unavailable")
-                    : "Optional Browser UI Bridge: Off (Desktop/Window Presence only)";
+                    ? (listening ? "Browser link: on." : "Browser link: could not start. Another app may be in the way.")
+                    : "Browser link: off.";
 
                 stack.Children.Add(new TextBlock
                 {
-                    Text = $"Browser UI Bridge: {bridgeStatus}. Extension permissions: chatgpt.com + 127.0.0.1 only (zero cookies, zero prompt text).",
+                    Text = $"{bridgeStatus} It shows when chatgpt.com is replying and needs the browser extension. It never sends or saves your prompts.",
                     Style = (Style)Application.Current.Resources["Type.Caption"],
                     Foreground = (System.Windows.Media.Brush)Application.Current.Resources["Brush.TextSecondary"],
                     Margin = new Thickness(0, 2, 0, 6),
@@ -738,7 +740,7 @@ public partial class SettingsWindow : Window
                     Style = (Style)FindResource("SecondaryGlassButtonStyle"),
                     Padding = new Thickness(10, 5, 10, 5),
                     Margin = new Thickness(0, 0, 6, 6),
-                    Content = bridgeOn ? "Disconnect Browser Bridge" : "Enable Browser Bridge"
+                    Content = bridgeOn ? "Turn off browser link" : "Turn on browser link"
                 };
                 bridgeBtn.Click += (_, _) =>
                 {
@@ -746,8 +748,8 @@ public partial class SettingsWindow : Window
                     c.ChatGptBrowserBridgeEnabled = !c.ChatGptBrowserBridgeEnabled;
                     _settingsService.Update(c);
                     _lastTestMessages[AgentKind.ChatGPT] = c.ChatGptBrowserBridgeEnabled
-                        ? $"Browser loopback listener active on 127.0.0.1:{c.ChatGptBrowserBridgePort}."
-                        : "Browser UI bridge disconnected (Desktop presence remains passive).";
+                        ? "Browser link turned on. Add the extension from the folder below if you haven't yet."
+                        : "Browser link turned off.";
                     RefreshIntegrationsPage();
                 };
                 controlsWrap.Children.Add(bridgeBtn);
@@ -757,7 +759,7 @@ public partial class SettingsWindow : Window
                     Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
                     Padding = new Thickness(9, 5, 9, 5),
                     Margin = new Thickness(0, 0, 6, 6),
-                    Content = "Extension Folder"
+                    Content = "Extension folder"
                 };
                 extFolderBtn.Click += (_, _) =>
                 {
@@ -874,7 +876,7 @@ public partial class SettingsWindow : Window
                 case AgentKind.OpenAICodex: _hookInstaller.UninstallCodexHooks(); break;
                 case AgentKind.Antigravity: _hookInstaller.UninstallAntigravityHooks(); break;
             }
-            _lastTestMessages[kind] = "Disconnected hook configuration.";
+            _lastTestMessages[kind] = "Disconnected.";
         }
         else
         {

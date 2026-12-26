@@ -123,7 +123,7 @@ public partial class DailyCompanionView : UserControl
     {
         if (Visibility != Visibility.Visible || ClocksTab.Visibility != Visibility.Visible)
             return;
-        LocalClockText.Text = DateTime.Now.ToString("HH:mm:ss");
+        LocalClockText.Text = ClockFormat.Long(DateTime.Now);
         if (_stopwatch.IsRunning || _stopwatch.Elapsed > TimeSpan.Zero)
         {
             var e = _stopwatch.Elapsed;
@@ -161,7 +161,7 @@ public partial class DailyCompanionView : UserControl
             WeatherConditionText.Text = wx.ConditionLabel;
             WeatherCityButton.Content = wx.LocationDisplayName;
             WeatherDetailText.Text = $"Feels like {Degrees(wx.FeelsLikeC, unit)}  ·  Wind {wx.WindSpeedKmh:0} km/h  ·  Humidity {wx.HumidityPercent}%";
-            WeatherMetaRightText.Text = wx.Status == WeatherStatus.Live ? $"Updated {wx.LastUpdatedUtc?.LocalDateTime:HH:mm}" : wx.Status.ToString();
+            WeatherMetaRightText.Text = wx.Status == WeatherStatus.Live ? $"Updated {ClockFormat.Short(wx.LastUpdatedUtc?.LocalDateTime)}" : wx.Status.ToString();
         }
         else
         {
@@ -231,7 +231,7 @@ public partial class DailyCompanionView : UserControl
         foreach (var tk in briefing.TodayTasks)
             BriefingOverviewList.Children.Add(MakeTodayRow(Color.FromRgb(0xF2, 0xB8, 0x80), tk.Title, "Task"));
         foreach (var rem in briefing.UpcomingReminders)
-            BriefingOverviewList.Children.Add(MakeTodayRow(Color.FromRgb(0xB9, 0x9C, 0xFF), rem.Title, rem.EffectiveDueUtc.LocalDateTime.ToString("MMM d, HH:mm")));
+            BriefingOverviewList.Children.Add(MakeTodayRow(Color.FromRgb(0xB9, 0x9C, 0xFF), rem.Title, $"{rem.EffectiveDueUtc.LocalDateTime:MMM d}, {ClockFormat.Short(rem.EffectiveDueUtc.LocalDateTime)}"));
 
         if (BriefingOverviewList.Children.Count == 0)
             BriefingOverviewList.Children.Add(MakeQuietLine("Nothing planned. Enjoy the quiet."));
@@ -510,7 +510,7 @@ public partial class DailyCompanionView : UserControl
             });
             sp.Children.Add(new TextBlock
             {
-                Text = wc.LocalTime.ToString("HH:mm"),
+                Text = ClockFormat.Short(wc.LocalTime),
                 Style = (Style)Application.Current.Resources["Type.DisplayTitle"],
                 FontSize = 24,
                 FontWeight = FontWeights.Light
@@ -541,7 +541,7 @@ public partial class DailyCompanionView : UserControl
         {
             var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             sp.Children.Add(new TextBlock { Text = rem.Title, Style = (Style)Application.Current.Resources["Type.Body"], FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
-            sp.Children.Add(new TextBlock { Text = rem.EffectiveDueUtc.LocalDateTime.ToString("MMM d · HH:mm"), Style = (Style)Application.Current.Resources["Type.Caption"], FontSize = 10.8 });
+            sp.Children.Add(new TextBlock { Text = $"{rem.EffectiveDueUtc.LocalDateTime:MMM d} · {ClockFormat.Short(rem.EffectiveDueUtc.LocalDateTime)}", Style = (Style)Application.Current.Resources["Type.Caption"], FontSize = 10.8 });
             var dot = new System.Windows.Shapes.Ellipse
             {
                 Width = 7,

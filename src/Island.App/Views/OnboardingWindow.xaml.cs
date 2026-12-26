@@ -33,6 +33,7 @@ public partial class OnboardingWindow : Window
 
         var cur = settingsService.Current;
         _selectedPersonaId = cur.ActivePersonaId;
+        OnboardHistoryCheck.IsChecked = cur.DesktopMemoryEnabled;
         OnboardClipboardCheck.IsChecked = cur.ClipboardMonitoringEnabled;
         OnboardChatGptBridgeCheck.IsChecked = cur.ChatGptBrowserBridgeEnabled;
         OnboardStartupCheck.IsChecked = cur.StartWithWindows;
@@ -164,6 +165,7 @@ public partial class OnboardingWindow : Window
         updated.MediaIntegrationEnabled = _moduleChecks.TryGetValue("media", out var med) ? med.IsChecked == true : updated.MediaIntegrationEnabled;
         updated.AgentIntelligenceEnabled = _moduleChecks.TryGetValue("agents", out var ag) ? ag.IsChecked == true : updated.AgentIntelligenceEnabled;
 
+        updated.DesktopMemoryEnabled = OnboardHistoryCheck.IsChecked == true;
         updated.ClipboardMonitoringEnabled = OnboardClipboardCheck.IsChecked == true;
         updated.ChatGptBrowserBridgeEnabled = OnboardChatGptBridgeCheck.IsChecked == true;
         updated.StartWithWindows = OnboardStartupCheck.IsChecked == true;

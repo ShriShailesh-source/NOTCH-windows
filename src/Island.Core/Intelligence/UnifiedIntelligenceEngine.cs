@@ -127,6 +127,7 @@ public sealed class UnifiedIntelligenceEngine : IDisposable
 
         _clipboard.IsEnabled = settings.ClipboardMonitoringEnabled;
 
+        _agentRouter.HistoryEnabled = settings.DesktopMemoryEnabled;
         _memory.Policy = new DesktopMemoryPolicy
         {
             Enabled = settings.DesktopMemoryEnabled,
@@ -441,7 +442,7 @@ public sealed class UnifiedIntelligenceEngine : IDisposable
                     SourceApplication = latest.Application,
                     Details = ordered
                         .Take(6)
-                        .Select(x => $"{x.LastUpdatedAtUtc.LocalDateTime:HH:mm:ss} · {x.Title}" + (string.IsNullOrWhiteSpace(x.Subtitle) ? "" : $" ({x.Subtitle})"))
+                        .Select(x => $"{ClockFormat.Long(x.LastUpdatedAtUtc.LocalDateTime)} · {x.Title}" + (string.IsNullOrWhiteSpace(x.Subtitle) ? "" : $" ({x.Subtitle})"))
                         .ToList()
                 };
             })
@@ -520,8 +521,8 @@ public sealed class UnifiedIntelligenceEngine : IDisposable
                 TimestampUtc = dl.CompletedUtc ?? dl.LastUpdatedUtc,
                 OriginalEventSequence = new[]
                 {
-                    $"Started {dl.StartedUtc.LocalDateTime:HH:mm:ss} via {dl.SourceApplication}",
-                    $"{dl.Status} {dl.LastUpdatedUtc.LocalDateTime:HH:mm:ss}"
+                    $"Started {ClockFormat.Long(dl.StartedUtc.LocalDateTime)} via {dl.SourceApplication}",
+                    $"{dl.Status} {ClockFormat.Long(dl.LastUpdatedUtc.LocalDateTime)}"
                 }
             });
         }
@@ -566,7 +567,7 @@ public sealed class UnifiedIntelligenceEngine : IDisposable
                 IsSuccess = false,
                 IsFailure = string.Equals(mem.Outcome, "Critical", StringComparison.OrdinalIgnoreCase),
                 TimestampUtc = mem.TimestampUtc,
-                OriginalEventSequence = new[] { $"{mem.TimestampUtc.LocalDateTime:HH:mm:ss} · {mem.Title}: {mem.Summary}" }
+                OriginalEventSequence = new[] { $"{ClockFormat.Long(mem.TimestampUtc.LocalDateTime)} · {mem.Title}: {mem.Summary}" }
             });
         }
 

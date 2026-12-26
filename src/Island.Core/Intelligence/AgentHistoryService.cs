@@ -15,6 +15,8 @@ public sealed class AgentHistoryService
     private readonly object _sync = new();
     private readonly List<AgentHistoryEntry> _entries = new();
     private readonly List<AgentEvent> _timeline = new();
+    /// <summary>When off, nothing new is saved. What was saved before stays until it is cleared.</summary>
+    public bool Enabled { get; set; } = true;
     public string HistoryFilePath { get; }
     public string TimelineFilePath { get; }
 
@@ -38,6 +40,8 @@ public sealed class AgentHistoryService
     public void RecordOrUpdateSession(AgentSession session, int retentionDays = 14)
     {
         ArgumentNullException.ThrowIfNull(session);
+        if (!Enabled)
+            return;
 
         lock (_sync)
         {
@@ -68,7 +72,7 @@ public sealed class AgentHistoryService
             existing.TestOutcome = session.TestOutcome;
             existing.TimelineNotes = session.RecentEvents
                 .TakeLast(12)
-                .Select(ev => $"{ev.TimestampUtc.LocalDateTime:HH:mm:ss} · {AgentActivityAggregator.NormalizeRawSummary(ev.TaskSummary)}")
+                .Select(ev => $"{ClockFormat.Long(ev.TimestampUtc.LocalDateTime)} · {AgentActivityAggregator.NormalizeRawSummary(ev.TaskSummary)}")
                 .ToList();
 
             PruneLocked(retentionDays);
@@ -106,6 +110,8 @@ public sealed class AgentHistoryService
     public void RecordTimelineEvent(AgentEvent ev, int retentionDays = 14)
     {
         ArgumentNullException.ThrowIfNull(ev);
+        if (!Enabled)
+            return;
 
         lock (_sync)
         {

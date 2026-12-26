@@ -131,7 +131,7 @@ public sealed class AgentHookInstallerService
         {
             var raw = File.ReadAllText(path);
             if (!raw.Contains(BridgeMarker, StringComparison.OrdinalIgnoreCase))
-                return (true, false, $"Hook file exists ({Path.GetFileName(path)}) but ISLAND hooks are not installed.");
+                return (false, false, "Not connected yet. Click Connect."); // the agent's own settings file, nothing wrong with it
 
             var root = JsonNode.Parse(raw)?.AsObject();
             if (root is null)
@@ -262,8 +262,8 @@ public sealed class AgentHookInstallerService
             LastVerifiedEventUtc: claudeVerifiedAt,
             ActiveSessionCount: claudeActive,
             SetupRequirement: claudeHooks
-                ? (claudeVerified ? "Ready — genuine hook events verified." : "Hooks configured — waiting for real Claude Code task.")
-                : (!string.IsNullOrEmpty(claudeValErr) ? claudeValErr : "Click Connect to install non-blocking lifecycle hooks into ~/.claude/settings.json."),
+                ? (claudeVerified ? "Connected. Its tasks show in the island." : "Set up. Start a Claude Code task to finish.")
+                : (!string.IsNullOrEmpty(claudeValErr) ? claudeValErr : "Not connected yet. Click Connect."),
             DiagnosticDetail: claudeInstalled ? $"CLI: {(File.Exists(claudeExe) ? claudeExe : "~/.claude detected")}" : "Install Claude Code CLI first."));
 
         string codexPath = customCodexHooksPath ?? CodexHooksPath;
@@ -284,8 +284,8 @@ public sealed class AgentHookInstallerService
             LastVerifiedEventUtc: codexVerifiedAt,
             ActiveSessionCount: codexActive,
             SetupRequirement: codexHooks
-                ? (codexVerified ? "Ready — receiving Codex hook events." : "Hooks configured — waiting for Codex runtime hook delivery.")
-                : (!string.IsNullOrEmpty(codexValErr) ? codexValErr : "Click Connect to add ISLAND-Bridge hooks to ~/.codex/hooks.json."),
+                ? (codexVerified ? "Connected. Its tasks show in the island." : "Set up. Start a Codex task to finish.")
+                : (!string.IsNullOrEmpty(codexValErr) ? codexValErr : "Not connected yet. Click Connect."),
             DiagnosticDetail: codexInstalled ? "Detected ~/.codex runtime & desktop app." : "Codex CLI / Desktop not found."));
 
         string agyPath = customAntigravityHooksPath ?? AntigravityHooksPath;
@@ -307,8 +307,8 @@ public sealed class AgentHookInstallerService
             LastVerifiedEventUtc: agyVerifiedAt,
             ActiveSessionCount: agyActive,
             SetupRequirement: agyHooks
-                ? (agyVerified ? "Ready — observing Antigravity hook lifecycle." : "Hooks valid — relaunch Antigravity if open before hooks were added.")
-                : (!string.IsNullOrEmpty(agyValErr) ? agyValErr : "Click Connect to install observer hooks in ~/.gemini/config/hooks.json."),
+                ? (agyVerified ? "Connected. Its tasks show in the island." : "Set up. Restart Antigravity, then start a task.")
+                : (!string.IsNullOrEmpty(agyValErr) ? agyValErr : "Not connected yet. Click Connect."),
             DiagnosticDetail: agyInstalled ? (agyExe ?? "~/.gemini/config detected") : "Antigravity app not found."));
 
         DateTimeOffset? chatGptVerifiedAt = GetLastVerifiedTimestamp(AgentKind.ChatGPT);
@@ -333,10 +333,10 @@ public sealed class AgentHookInstallerService
             LastVerifiedEventUtc: chatGptVerifiedAt,
             ActiveSessionCount: chatGptActive,
             SetupRequirement: hasBrowserObserver
-                ? "Browser UI observer active (reports only UI generation states; zero conversation text read)."
+                ? "Connected. ISLAND shows when ChatGPT is replying."
                 : (hasChatGptCodexProjects
-                    ? "Desktop/Codex coding tasks appear under Codex; enable optional Browser Bridge for chatgpt.com response states."
-                    : "ChatGPT Desktop exposes no hook API on Windows. Enable optional Browser Bridge in Settings → ChatGPT for chatgpt.com live states."),
+                    ? "Coding tasks show under Codex. For chatgpt.com, turn on the browser link."
+                    : "The ChatGPT app can't share what it is doing. For chatgpt.com, turn on the browser link."),
             DiagnosticDetail: hasBrowserObserver
                 ? "Live browser-UI events received via 127.0.0.1 loopback."
                 : "Awaiting optional Browser UI Bridge or Desktop presence."));
@@ -407,18 +407,18 @@ public sealed class AgentHookInstallerService
                 else if (!procFound)
                 {
                     failureStage = "Stage 1: Process";
-                    failureReason = "ChatGPT Desktop / chatgpt.com browser window not detected.";
+                    failureReason = "ChatGPT isn't open.";
                 }
                 else
                 {
                     failureStage = "Stage 4: No Provider Hook API";
-                    failureReason = "Presence detected; ChatGPT Desktop exposes no hook API (use optional Browser Bridge for chatgpt.com UI state).";
+                    failureReason = "ChatGPT is open, but the app can't share what it is doing. For chatgpt.com, use the browser link.";
                 }
             }
             else if (!hookFound)
             {
                 failureStage = "Stage 4: Hook Config Missing";
-                failureReason = $"No hook config at {hookPath}. Click Connect / Repair Hooks.";
+                failureReason = "Not connected yet. Click Connect.";
             }
             else if (!hookValid)
             {
@@ -428,14 +428,17 @@ public sealed class AgentHookInstallerService
             else if (!procFound && !hookActuallyFired)
             {
                 failureStage = "Stage 1: Application Closed";
-                failureReason = "Hook config valid; waiting for application launch or next task.";
+                failureReason = "Set up. Start a task in this app and it will show here.";
             }
             else if (procFound && !hookActuallyFired)
             {
                 failureStage = "Stage 6: Hook Has Not Fired";
-                failureReason = kind == AgentKind.Antigravity
-                    ? "App running & config valid, 0 real hook events yet (Antigravity requires relaunch after hooks.json install)."
-                    : "App running & hook config present, but runtime has emitted 0 hook events (check TRUSTED workspace or CLI feature/login).";
+                failureReason = kind switch
+                {
+                    AgentKind.Antigravity => "Set up, but nothing received yet. Restart Antigravity, then start a task.",
+                    AgentKind.OpenAICodex => "Set up, but nothing received yet. Start a task. If it still doesn't show, check that you are signed in to Codex and trust the project folder.",
+                    _ => "Set up, but nothing received yet. Restart Claude Code, then start a task."
+                };
             }
 
             string procSummary = procFound
@@ -670,28 +673,28 @@ public sealed class AgentHookInstallerService
             });
 
             if (proc is null)
-                return (false, "Could not start ISLAND-Bridge process.");
+                return (false, "The test could not start. Reinstall ISLAND and try again.");
 
             try { proc.StandardInput.Close(); } catch { }
 
             if (!proc.WaitForExit(2500))
             {
                 try { proc.Kill(); } catch { }
-                return (false, "Bridge timed out.");
+                return (false, "The test took too long. Try again.");
             }
 
             if (proc.ExitCode == 0)
             {
                 return sendSyntheticPipelineTest
-                    ? (true, $"Synthetic diagnostic event delivered over Named Pipe at {DateTime.Now:HH:mm:ss}.")
-                    : (true, $"Bridge -> Named Pipe transport OK at {DateTime.Now:HH:mm:ss} (awaiting real app events).");
+                    ? (true, $"Test message received at {ClockFormat.Long(DateTime.Now)}.")
+                    : (true, $"Connection works, tested at {ClockFormat.Long(DateTime.Now)}. Start a task to see real activity.");
             }
 
-            return (false, $"Named Pipe unreachable (exit {proc.ExitCode}). Ensure ISLAND is listening.");
+            return (false, $"The test did not reach ISLAND (code {proc.ExitCode}). Restart ISLAND and try again.");
         }
         catch (Exception ex)
         {
-            return (false, $"Bridge test failed: {ex.Message}");
+            return (false, $"The test failed: {ex.Message}");
         }
     }
 

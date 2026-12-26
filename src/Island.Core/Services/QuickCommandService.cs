@@ -161,7 +161,7 @@ public sealed class QuickCommandService
                 ActionKind = "create_reminder",
                 ActionTarget = query,
                 RequiresConfirmation = true,
-                ConfirmationPrompt = $"Add reminder for {Island.Core.Utilities.ReminderTimeParser.Parse(query, DateTime.Now):ddd h:mm tt}: \"{query}\"?"
+                ConfirmationPrompt = $"Add reminder for {Island.Core.Utilities.ReminderTimeParser.Parse(query, DateTime.Now):ddd} {ClockFormat.Short(Island.Core.Utilities.ReminderTimeParser.Parse(query, DateTime.Now))}: \"{query}\"?"
             };
         }
 
@@ -208,11 +208,11 @@ public sealed class QuickCommandService
             {
                 Query = query,
                 Matched = true,
-                Headline = "Clear Desktop Memory journal?",
+                Headline = "Clear activity history?",
                 Detail = "Removes stored local activity history while keeping settings and calendar events.",
                 ActionKind = "clear_desktop_memory",
                 RequiresConfirmation = true,
-                ConfirmationPrompt = "Confirm clearing all local Desktop Memory entries?"
+                ConfirmationPrompt = "Delete the saved downloads and builds history from this PC?"
             };
         }
 
@@ -254,7 +254,7 @@ public sealed class QuickCommandService
                 Query = query,
                 Matched = true,
                 Headline = next.Count > 0
-                    ? $"Next: {next[0].Subject} ({next[0].StartTime.LocalDateTime:MMM d HH:mm})"
+                    ? $"Next: {next[0].Subject} ({next[0].StartTime.LocalDateTime:MMM d} {ClockFormat.Short(next[0].StartTime.LocalDateTime)})"
                     : "No upcoming calendar events",
                 Detail = next.Count > 0
                     ? $"{next.Count} upcoming event(s) in local calendar"
@@ -415,7 +415,7 @@ public sealed class QuickCommandService
                 Query = query,
                 Matched = true,
                 Headline = matches.Count > 0 ? $"{matches[0].DisplayBadge}: {matches[0].Title}" : "No matching build/git/test activity yet",
-                Detail = matches.Count > 0 ? matches[0].Subtitle : "Try inspecting Desktop Memory or starting a build/agent run.",
+                Detail = matches.Count > 0 ? matches[0].Subtitle : "Try another word, or start a build or agent task.",
                 ActionKind = "open_radar",
                 Items = matches.Select(m => new QuickCommandResultItem
                 {
@@ -551,7 +551,7 @@ public sealed class QuickCommandService
             },
             new()
             {
-                Label = "Recent Desktop Activity Radar",
+                Label = "Recent activity",
                 Detail = radar.FirstOrDefault()?.Title ?? "Builds, tests, git pushes & downloads",
                 ActionKind = "open_radar"
             },

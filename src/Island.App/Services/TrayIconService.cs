@@ -118,7 +118,7 @@ public sealed class TrayIconService : IDisposable
         menu.Items.Add(MakeItem("Calendar", () => OpenCalendarRequested?.Invoke(this, EventArgs.Empty)));
         menu.Items.Add(MakeItem("System", () => OpenSystemMonitorRequested?.Invoke(this, EventArgs.Empty)));
         menu.Items.Add(MakeItem("Agent Intelligence", () => OpenAgentActivityRequested?.Invoke(this, EventArgs.Empty)));
-        menu.Items.Add(MakeItem("Activity Radar & Memory", () => OpenIntelligenceRequested?.Invoke(this, EventArgs.Empty)));
+        menu.Items.Add(MakeItem("Activity", () => OpenIntelligenceRequested?.Invoke(this, EventArgs.Empty)));
         menu.Items.Add(MakeItem("Daily Companion", () => OpenCompanionRequested?.Invoke(this, EventArgs.Empty)));
         menu.Items.Add(MakeItem("Control Centre", () => OpenControlCentreRequested?.Invoke(this, EventArgs.Empty)));
         menu.Items.Add(MakeItem("Mini Tools", () => OpenMiniToolsRequested?.Invoke(this, EventArgs.Empty)));

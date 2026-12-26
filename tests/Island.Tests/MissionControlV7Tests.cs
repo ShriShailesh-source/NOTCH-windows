@@ -182,7 +182,7 @@ public class MissionControlV7Tests : IDisposable
     {
         var history = new AgentHistoryService(Path.Combine(_tempDir, "h4.json"));
         var router = new AgentEventRouter(history);
-        var settings = new AppSettings();
+        var settings = new AppSettings { DesktopMemoryEnabled = true };
         var engine = new UnifiedIntelligenceEngine(router, settings, Path.Combine(_tempDir, "m4.json"));
         var now = DateTimeOffset.UtcNow;
 

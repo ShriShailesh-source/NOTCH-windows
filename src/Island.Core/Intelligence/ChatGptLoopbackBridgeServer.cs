@@ -120,22 +120,22 @@ public sealed class ChatGptLoopbackBridgeServer : IDisposable
     public async Task<(bool Success, string Message)> TestSelfLoopbackAsync(CancellationToken ct = default)
     {
         if (!_settingsProvider().ChatGptBrowserBridgeEnabled)
-            return (false, "ChatGPT Browser Bridge is disabled in Settings.");
+            return (false, "The browser link is off. Turn it on first.");
 
         if (!IsListening)
-            return (false, "Browser bridge is currently disabled or disconnected.");
+            return (false, "The browser link is not running. Turn it off and on again.");
 
         try
         {
             using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(3) };
             var resp = await http.GetAsync($"http://127.0.0.1:{_port}/api/v1/health", ct).ConfigureAwait(false);
             if (resp.IsSuccessStatusCode)
-                return (true, $"Local bridge responsive on 127.0.0.1:{_port}");
-            return (false, $"HTTP {(int)resp.StatusCode} from loopback bridge.");
+                return (true, "The browser link works.");
+            return (false, $"The browser link gave an error ({(int)resp.StatusCode}).");
         }
         catch (Exception ex)
         {
-            return (false, $"Loopback health probe failed: {ex.Message}");
+            return (false, $"The browser link did not answer: {ex.Message}");
         }
     }
 

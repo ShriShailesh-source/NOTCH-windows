@@ -89,7 +89,7 @@ public sealed class AppSettings
     public bool GamingOverlayStripEnabled { get; set; } = true;
     public bool GamingSuppressNotifications { get; set; } = true;
     public bool ClipboardMonitoringEnabled { get; set; } = false; // Opt-in for privacy
-    public bool DesktopMemoryEnabled { get; set; } = true;
+    public bool DesktopMemoryEnabled { get; set; } // Activity history: off until the user turns it on
     public bool MemoryRecordActivities { get; set; } = true;
     public bool MemoryRecordAgents { get; set; } = true;
     public bool MemoryRecordDownloads { get; set; } = true;

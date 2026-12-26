@@ -78,6 +78,9 @@ public sealed class SettingsService
                     bool isLegacyUpgrade = !json.Contains(nameof(AppSettings.SettingsSchemaVersion), StringComparison.Ordinal);
                     LoadedSchemaVersion = isLegacyUpgrade ? 7 : loaded.SettingsSchemaVersion;
                     loaded.OnboardingCompleted = isLegacyUpgrade ? true : loaded.OnboardingCompleted;
+                    // Files from before this setting existed had history on, so they keep it
+                    if (!json.Contains(nameof(AppSettings.DesktopMemoryEnabled), StringComparison.Ordinal))
+                        loaded.DesktopMemoryEnabled = true;
                     loaded.Normalize();
                     if (isLegacyUpgrade)
                         SaveInternal(loaded);

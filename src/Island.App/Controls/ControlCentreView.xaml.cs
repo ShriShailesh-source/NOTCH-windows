@@ -229,7 +229,7 @@ public partial class ControlCentreView : UserControl
             : $"{net.InterfaceType} interface";
 
         if (_engine.Network.LastLatencyResult is { } lat)
-            NetLatencyText.Text = $"Last check ({lat.MeasuredUtc.LocalDateTime:HH:mm:ss}): {lat.StatusText}";
+            NetLatencyText.Text = $"Last check ({ClockFormat.Long(lat.MeasuredUtc.LocalDateTime)}): {lat.StatusText}";
     }
 
     private void RenderShortcuts()

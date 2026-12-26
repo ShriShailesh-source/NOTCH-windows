@@ -138,6 +138,7 @@ public sealed class PlatformCoreV8Tests : IDisposable
         Assert.True(first.WasFirstRunCreated);
         Assert.False(first.Current.OnboardingCompleted);
         Assert.False(first.Current.ChatGptBrowserBridgeEnabled);
+        Assert.False(first.Current.DesktopMemoryEnabled);
 
         // Closed before finishing: the next start must still offer it
         Assert.False(new SettingsService(path).Current.OnboardingCompleted);
@@ -165,6 +166,7 @@ public sealed class PlatformCoreV8Tests : IDisposable
         Assert.False(svc.Current.Use24HourClock);
         Assert.True(svc.Current.ClipboardMonitoringEnabled);
         Assert.False(svc.Current.AgentEnableCodex);
+        Assert.True(svc.Current.DesktopMemoryEnabled); // history was on before the setting existed
         Assert.True(svc.Current.OnboardingCompleted);
         Assert.Equal(11, svc.Current.SettingsSchemaVersion);
     }

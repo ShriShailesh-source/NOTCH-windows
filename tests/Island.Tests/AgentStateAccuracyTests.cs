@@ -240,7 +240,7 @@ public sealed class AgentStateAccuracyTests : IDisposable
     {
         var history = new AgentHistoryService(Path.Combine(_tempDir, "h4.json"));
         var router = new AgentEventRouter(history);
-        var settings = new AppSettings();
+        var settings = new AppSettings { DesktopMemoryEnabled = true };
         using var engine = new UnifiedIntelligenceEngine(router, settings, Path.Combine(_tempDir, "mem4.json"));
         var t0 = DateTimeOffset.UtcNow.AddMinutes(-1);
 

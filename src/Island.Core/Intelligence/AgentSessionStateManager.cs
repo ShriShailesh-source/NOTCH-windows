@@ -393,10 +393,10 @@ public sealed class AgentSessionStateManager
                         WorkingDirectory = proc.WorkspacePath,
                         State = proc.IsDesktopHostOnly ? AgentActivityState.Unknown : AgentActivityState.Discovered,
                         TaskDescription = "Activity unavailable",
-                        CurrentActivity = proc.IsDesktopHostOnly ? "Running · No hook API" : "Activity unavailable",
+                        CurrentActivity = proc.IsDesktopHostOnly ? "App open" : "Activity unavailable",
                         LastActionLabel = "Activity unavailable",
                         LastEventSummary = proc.IsDesktopHostOnly
-                            ? "Application running (no task hook stream)"
+                            ? "App open"
                             : "Application running · Activity unknown",
                         ApprovalStatus = "Unavailable",
                         StartedUtc = proc.StartedUtc,

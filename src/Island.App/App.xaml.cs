@@ -452,6 +452,9 @@ public partial class App : Application
                 System.IO.File.Delete(tempCalPath);
 
             var settingsSvc = new SettingsService(tempSettingsPath);
+            var withHistory = settingsSvc.Current;
+            withHistory.DesktopMemoryEnabled = true;
+            settingsSvc.Update(withHistory);
             var startupSvc = new StartupService();
             var monitorSvc = new DisplayMonitorService();
             var mediaSvc = new SmtcMediaService();
@@ -802,6 +805,10 @@ public partial class App : Application
             SaveVisualPng(swLight, System.IO.Path.Combine(outDir, "qa3_settings_light.png"));
             swLight.Close();
 
+            // The history pictures need saved entries; the tour should show what a new user gets
+            var tourSettings = settingsSvc.Current;
+            tourSettings.DesktopMemoryEnabled = AppSettings.Default.DesktopMemoryEnabled;
+            settingsSvc.Update(tourSettings);
             var tour = new OnboardingWindow(settingsSvc, startupSvc, intelEng.Personas, intelEng.Modules)
             {
                 WindowStartupLocation = WindowStartupLocation.Manual,

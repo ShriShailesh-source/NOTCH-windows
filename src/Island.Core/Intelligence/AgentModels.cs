@@ -291,11 +291,11 @@ public sealed class AgentSession
                 EstimatedRemaining: !isBrowserUi && safePct.HasValue ? EstimatedRemaining : null,
                 CompletionEstimateText: isBrowserUi
                     ? (State == AgentActivityState.Completed
-                        ? $"Response completed {UpdatedUtc.LocalDateTime:HH:mm}"
+                        ? $"Response completed {ClockFormat.Short(UpdatedUtc.LocalDateTime)}"
                         : (State == AgentActivityState.Failed ? "Response error" : "Live web activity (no ETA)"))
                     : (safePct.HasValue && !string.IsNullOrWhiteSpace(CompletionEstimateText)
                         ? CompletionEstimateText
-                        : (State == AgentActivityState.Completed ? $"Completed {UpdatedUtc.LocalDateTime:HH:mm}" : "Completion time unavailable")),
+                        : (State == AgentActivityState.Completed ? $"Completed {ClockFormat.Short(UpdatedUtc.LocalDateTime)}" : "Completion time unavailable")),
                 ProgressSource: isBrowserUi ? "Browser UI" : (safePct.HasValue ? ProgressSource : conf.ToString()),
                 ConfidenceMode: conf);
         }
@@ -308,11 +308,11 @@ public sealed class AgentSession
 
     public string DetectionLabel => DetectionMethod switch
     {
-        AgentDetectionMethod.ProcessOnly => "Process-based",
-        AgentDetectionMethod.HybridConfirmed => "Hooks + Process",
-        AgentDetectionMethod.SyntheticDiagnostic => "Synthetic Diagnostic",
+        AgentDetectionMethod.ProcessOnly => "App detected",
+        AgentDetectionMethod.HybridConfirmed => "Live updates",
+        AgentDetectionMethod.SyntheticDiagnostic => "Test",
         AgentDetectionMethod.BrowserUiObserver => "Browser UI (chatgpt.com)",
-        _ => IsSimulated ? "Simulated" : "Hook Events"
+        _ => IsSimulated ? "Test" : "Live updates"
     };
 
     public string ConfidenceLabel => Confidence switch
@@ -404,7 +404,7 @@ public sealed class AgentSession
             return "1 minute ago";
         if (diff.TotalMinutes < 60)
             return $"{(int)diff.TotalMinutes} minutes ago";
-        return ts.LocalDateTime.ToString("HH:mm");
+        return ClockFormat.Short(ts.LocalDateTime);
     }
 
     public void EnforceProgressInvariant()
@@ -469,7 +469,7 @@ public sealed class AgentSession
         AgentActivityState.Failed => "Failed",
         AgentActivityState.Cancelled => "Cancelled",
         AgentActivityState.Disconnected => "Disconnected",
-        AgentActivityState.Discovered => "Running · Activity unavailable",
+        AgentActivityState.Discovered => "App open",
         AgentActivityState.Composing => "Composing prompt",
         AgentActivityState.Sending => "Sending message",
         AgentActivityState.Generating => "Generating response",

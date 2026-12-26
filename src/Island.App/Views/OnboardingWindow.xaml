@@ -7,7 +7,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Welcome to ISLAND"
-        Width="600" Height="470"
+        Width="600" Height="552"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None"
         AllowsTransparency="True"
@@ -90,13 +90,23 @@
 
                     <!-- Step 3: Privacy & Permissions -->
                     <StackPanel x:Name="Step3Panel" Visibility="Collapsed">
-                        <TextBlock Text="Privacy-first defaults — opt in only to what you want:" Style="{StaticResource Type.Caption}" Margin="0,0,0,10" />
+                        <TextBlock Text="Choose what ISLAND can save and watch. It all stays on this PC." Style="{StaticResource Type.Caption}" Margin="0,0,0,10" />
 
                         <Border Style="{StaticResource AuroraSurfaceCardStyle}" Padding="14,10" Margin="0,0,0,8">
                             <Grid>
                                 <StackPanel Margin="0,0,60,0">
-                                    <TextBlock Text="Opt-in Smart Clipboard History" Style="{StaticResource Type.Body}" />
-                                    <TextBlock Text="OFF by default. Secret &amp; API key detection always redacts credentials. Local only." Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                    <TextBlock Text="Activity history" Style="{StaticResource Type.Body}" />
+                                    <TextBlock Text="OFF by default. Saves recent downloads, builds and AI agent tasks, including the commands they run." Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <CheckBox x:Name="OnboardHistoryCheck" AutomationProperties.Name="Activity history" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource AuroraSurfaceCardStyle}" Padding="14,10" Margin="0,0,0,8">
+                            <Grid>
+                                <StackPanel Margin="0,0,60,0">
+                                    <TextBlock Text="Clipboard history" Style="{StaticResource Type.Body}" />
+                                    <TextBlock Text="OFF by default. Remembers what you copy until ISLAND closes. Passwords and keys it recognises are hidden." Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <CheckBox x:Name="OnboardClipboardCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                             </Grid>
@@ -106,7 +116,7 @@
                             <Grid>
                                 <StackPanel Margin="0,0,60,0">
                                     <TextBlock Text="ChatGPT in your browser" Style="{StaticResource Type.Body}" />
-                                    <TextBlock Text="OFF by default. Shows when ChatGPT is replying. Needs the optional browser extension; never reads your prompts." Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                    <TextBlock Text="OFF by default. Shows when ChatGPT is replying. Needs the optional browser extension; never sends or saves your prompts." Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <CheckBox x:Name="OnboardChatGptBridgeCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                             </Grid>
@@ -116,7 +126,7 @@
                             <Grid>
                                 <StackPanel Margin="0,0,60,0">
                                     <TextBlock Text="Start with Windows" Style="{StaticResource Type.Body}" />
-                                    <TextBlock Text="Launch quietly in system tray at sign-in" Style="{StaticResource Type.Caption}" />
+                                    <TextBlock Text="OFF by default. Opens quietly when you sign in." Style="{StaticResource Type.Caption}" />
                                 </StackPanel>
                                 <CheckBox x:Name="OnboardStartupCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                             </Grid>

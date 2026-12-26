@@ -282,6 +282,7 @@ public partial class IslandWindow : Window
         _suppressEnvironmentHooks = suppressEnvironmentHooks;
 
         _settings = _settingsService.Current;
+        ClockFormat.Use24Hour = _settings.Use24HourClock;
         _intelligence = intelligenceEngine ?? new UnifiedIntelligenceEngine(_agentRouter, _settings);
         _agentPresenceService = agentPresenceService ?? new AgentPresenceService();
         _isSessionPinned = _settings.PersistPinState && _settings.IsPinned;
@@ -569,7 +570,7 @@ public partial class IslandWindow : Window
             _registeredHotkeyCombo = _settings.CommandCentreHotkey;
 
             if (!_hotkeyRegistered)
-                ReportHotkeyProblem($"{(recognised ? _settings.CommandCentreHotkey : "Ctrl+Alt+Space")} could not be registered. Another app may be using it.");
+                ReportHotkeyProblem($"{(recognised ? _settings.CommandCentreHotkey : "Ctrl+Alt+Space")} is probably used by another app. You can still open the Command Centre from the island.");
             else if (!recognised)
                 ReportHotkeyProblem($"\"{_settings.CommandCentreHotkey}\" is not supported. Using Ctrl+Alt+Space.");
         }
@@ -595,7 +596,7 @@ public partial class IslandWindow : Window
 
         _notificationService.Enqueue(new IslandNotification
         {
-            Title = "Shortcut unavailable",
+            Title = "Shortcut not working",
             Subtitle = message,
             Kind = NotificationKind.Info,
             Priority = NotificationPriority.High,
@@ -1017,7 +1018,7 @@ public partial class IslandWindow : Window
     {
         _isPeeking = true;
         var now = DateTime.Now;
-        PeekTimeText.Text = now.ToString("t");
+        PeekTimeText.Text = ClockFormat.Short(now);
         PeekDateText.Text = now.ToString("d MMM");
         ShowPeekWeek(now);
         UpdatePet();
@@ -1328,6 +1329,7 @@ public partial class IslandWindow : Window
     private void ApplyThemeAndSettings(AppSettings settings)
     {
         _settings = settings;
+        ClockFormat.Use24Hour = settings.Use24HourClock;
         _targetMonitor = _monitorService.ResolveTargetMonitor(settings.SelectedMonitorDeviceName);
 
         bool effectiveReducedMotion = settings.ReducedMotion || ThemePalette.IsSystemReducedMotionEnabled();
@@ -3058,9 +3060,7 @@ public partial class IslandWindow : Window
             CompactEqualizer.Visibility = Visibility.Collapsed;
             CompactEqualizer.IsPlaying = false;
 
-            CompactPrimaryText.Text = _settings.Use24HourClock
-                ? now.ToString("HH:mm")
-                : now.ToString("h:mm tt");
+            CompactPrimaryText.Text = ClockFormat.Short(now);
 
             if (!showLive && _settings.ShowDateInCompact && _settings.CompactStyle == CompactAppearanceStyle.Ambient)
             {
@@ -4029,7 +4029,7 @@ public partial class IslandWindow : Window
         if (next.Event is null) return null;
 
         string day = next.Day <= today ? "Today" : next.Day == today.AddDays(1) ? "Tomorrow" : next.Day.ToString("MMM d");
-        string time = next.Event.IsAllDay ? string.Empty : $" {next.Event.StartTime.LocalDateTime:h:mm tt}";
+        string time = next.Event.IsAllDay ? string.Empty : $" {ClockFormat.Short(next.Event.StartTime.LocalDateTime)}";
         return $"{day}{time} · {next.Event.Subject}";
     }
 
@@ -4605,7 +4605,7 @@ public partial class IslandWindow : Window
                 {
                     SelectedAgentElapsedText.Text = selected.FormattedElapsed;
                     var startAnchor = selected.TaskStartedUtc != default ? selected.TaskStartedUtc : selected.StartedUtc;
-                    SelectedAgentTimingsText.Text = $"Started: {startAnchor.LocalDateTime:HH:mm:ss} · Last event: {selected.GetRelativeLastEventText(now)} ({selected.UpdatedUtc.LocalDateTime:HH:mm:ss})";
+                    SelectedAgentTimingsText.Text = $"Started: {ClockFormat.Long(startAnchor.LocalDateTime)} · Last event: {selected.GetRelativeLastEventText(now)} ({ClockFormat.Long(selected.UpdatedUtc.LocalDateTime)})";
                 }
             }
             else
@@ -4692,6 +4692,7 @@ public partial class IslandWindow : Window
     }
 
     private bool _historyIsEmpty;
+    private const string HistoryOffText = "Activity history is off, so nothing is saved here.\nTo turn it on, open Settings > Privacy > Activity history.";
 
     // Each view is only as tall as its content; long lists stop at the full height and scroll
     private void FitAgentPanelHeight()
@@ -5389,7 +5390,7 @@ public partial class IslandWindow : Window
 
             var timeOrCount = new TextBlock
             {
-                Text = grp.OperationCount > 1 ? $"{grp.OperationCount} ops · {grp.LastUpdatedAtUtc.LocalDateTime:HH:mm}" : $"{grp.LastUpdatedAtUtc.LocalDateTime:HH:mm}",
+                Text = grp.OperationCount > 1 ? $"{grp.OperationCount} ops · {ClockFormat.Short(grp.LastUpdatedAtUtc.LocalDateTime)}" : $"{ClockFormat.Short(grp.LastUpdatedAtUtc.LocalDateTime)}",
                 Style = (Style)Application.Current.Resources["Type.Caption"],
                 FontSize = 10.5,
                 Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
@@ -5411,9 +5412,9 @@ public partial class IslandWindow : Window
                 var actRow = new Grid { Margin = new Thickness(0, 2, 0, 0) };
                 string accLabel = grp.Accuracy switch
                 {
-                    TelemetryAccuracy.ExactTelemetry => "Exact telemetry",
+                    TelemetryAccuracy.ExactTelemetry => "Exact",
                     TelemetryAccuracy.EstimatedTelemetry => "Estimated",
-                    _ => "Indeterminate"
+                    _ => "Progress unknown"
                 };
                 string srcText = string.IsNullOrWhiteSpace(grp.SourceApplication) ? accLabel : $"{grp.SourceApplication} · {accLabel}";
                 actRow.Children.Add(new TextBlock
@@ -5555,7 +5556,7 @@ public partial class IslandWindow : Window
 
             var time = new TextBlock
             {
-                Text = entry.TimestampUtc.LocalDateTime.ToString("HH:mm"),
+                Text = ClockFormat.Short(entry.TimestampUtc.LocalDateTime),
                 Style = (Style)Application.Current.Resources["Type.MicroSection"],
                 FontSize = 10,
                 Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
@@ -5584,7 +5585,7 @@ public partial class IslandWindow : Window
         AgentAppsDrawerCard.Visibility = Visibility.Visible;
         string chevron = _runningAppsExpanded ? "▾" : "▸";
         AgentAppsSummaryText.Text = runningApps.Count > 0
-            ? $"{chevron} Applications · {runningApps.Count} open (no active task telemetry)"
+            ? $"{chevron} Applications · {runningApps.Count} open, no tasks to show"
             : $"{chevron} Applications · {disconnectedEmpty.Count} closed";
 
         AgentAppsDrawerList.Visibility = _runningAppsExpanded ? Visibility.Visible : Visibility.Collapsed;
@@ -5782,7 +5783,7 @@ public partial class IslandWindow : Window
         SelectedAgentStatusText.Foreground = GetAgentStateBrush(selected.State);
         SelectedAgentElapsedText.Text = selected.FormattedElapsed;
         SelectedAgentActivityText.Text = selected.DetectionMethod == AgentDetectionMethod.ProcessOnly
-            ? "Activity unavailable — application process detected; no hook telemetry received."
+            ? "The app is open, but it hasn't shared what it is doing."
             : (!string.IsNullOrWhiteSpace(selected.LastActionLabel)
                 ? $"Currently: {selected.LastActionLabel}"
                 : (!string.IsNullOrWhiteSpace(selected.SummarizedActivity) ? selected.SummarizedActivity : selected.CompactStatusText));
@@ -5827,7 +5828,7 @@ public partial class IslandWindow : Window
         }
 
         var startAnchor = selected.TaskStartedUtc != default ? selected.TaskStartedUtc : selected.StartedUtc;
-        SelectedAgentTimingsText.Text = $"Started: {startAnchor.LocalDateTime:HH:mm:ss} · Last event: {selected.GetRelativeLastEventText(now)} ({selected.UpdatedUtc.LocalDateTime:HH:mm:ss})";
+        SelectedAgentTimingsText.Text = $"Started: {ClockFormat.Long(startAnchor.LocalDateTime)} · Last event: {selected.GetRelativeLastEventText(now)} ({ClockFormat.Long(selected.UpdatedUtc.LocalDateTime)})";
 
         if (selected.TestsExecuted.Count > 0 || !string.IsNullOrWhiteSpace(selected.TestOutcome))
         {
@@ -5881,7 +5882,7 @@ public partial class IslandWindow : Window
         {
             SelectedAgentRecentList.Children.Add(new TextBlock
             {
-                Text = $"{rev.TimestampUtc.LocalDateTime:HH:mm:ss}  {AgentActivityAggregator.NormalizeRawSummary(rev.TaskSummary)}",
+                Text = $"{ClockFormat.Long(rev.TimestampUtc.LocalDateTime)}  {AgentActivityAggregator.NormalizeRawSummary(rev.TaskSummary)}",
                 Style = (Style)Application.Current.Resources["Type.Caption"],
                 FontSize = 11.0,
                 Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
@@ -5907,7 +5908,7 @@ public partial class IslandWindow : Window
         }
         else if (selected.IsStale)
         {
-            SelectedAgentNoticeText.Text = "Warning: No recent hook events received within timeout.";
+            SelectedAgentNoticeText.Text = "No updates for a while. The task may have stopped.";
             SelectedAgentNoticeText.Visibility = Visibility.Visible;
         }
         else if (!string.IsNullOrWhiteSpace(selected.TestOutcome))
@@ -6047,7 +6048,7 @@ public partial class IslandWindow : Window
             AgentHistoryListPanel.Children.Add(new TextBlock
             {
                 Text = _historyIsEmpty
-                    ? "Nothing here yet. Finished tasks, builds and downloads show up here."
+                    ? (_settings.DesktopMemoryEnabled ? "Nothing here yet. Finished tasks, builds and downloads show up here." : HistoryOffText)
                     : "Nothing matches these filters.",
                 Style = (Style)Application.Current.Resources["Type.Caption"],
                 Margin = new Thickness(4, 24, 4, 0),
@@ -6106,7 +6107,7 @@ public partial class IslandWindow : Window
             var rightStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
             rightStack.Children.Add(new TextBlock
             {
-                Text = entry.TimestampUtc.LocalDateTime.ToString("MMM d, HH:mm"),
+                Text = $"{entry.TimestampUtc.LocalDateTime:MMM d}, {ClockFormat.Short(entry.TimestampUtc.LocalDateTime)}",
                 Style = (Style)Application.Current.Resources["Type.Caption"],
                 FontSize = 10.5,
                 Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
@@ -6484,7 +6485,7 @@ public partial class IslandWindow : Window
             });
             stack.Children.Add(new TextBlock
             {
-                Text = $"{act.LastUpdatedAtUtc.LocalDateTime:HH:mm:ss} · {act.Subtitle}",
+                Text = $"{ClockFormat.Long(act.LastUpdatedAtUtc.LocalDateTime)} · {act.Subtitle}",
                 Style = (Style)Application.Current.Resources["Type.Caption"],
                 FontSize = 11.5,
                 TextTrimming = TextTrimming.CharacterEllipsis
@@ -6514,11 +6515,13 @@ public partial class IslandWindow : Window
             IntelMemoryListPanel.Children.Add(new TextBlock
             {
                 Text = string.IsNullOrWhiteSpace(term)
-                    ? "Desktop Memory is empty — builds, git events & downloads are indexed locally."
-                    : $"No Desktop Memory results matching \"{term}\".",
+                    ? (_settings.DesktopMemoryEnabled ? "Nothing saved yet. Builds, downloads and agent tasks will show here." : HistoryOffText)
+                    : $"Nothing found for \"{term}\".",
                 Style = (Style)Application.Current.Resources["Type.Caption"],
                 Margin = new Thickness(4, 24, 4, 0),
-                HorizontalAlignment = HorizontalAlignment.Center
+                HorizontalAlignment = HorizontalAlignment.Center,
+                TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Center
             });
             return;
         }
@@ -6543,7 +6546,7 @@ public partial class IslandWindow : Window
             });
             stack.Children.Add(new TextBlock
             {
-                Text = $"{m.TimestampUtc.LocalDateTime:MMM d HH:mm} · {m.Category} · {m.Summary}",
+                Text = $"{m.TimestampUtc.LocalDateTime:MMM d} {ClockFormat.Short(m.TimestampUtc.LocalDateTime)} · {m.Category} · {m.Summary}",
                 Style = (Style)Application.Current.Resources["Type.Caption"],
                 FontSize = 11.5,
                 TextTrimming = TextTrimming.CharacterEllipsis
@@ -6705,7 +6708,7 @@ public partial class IslandWindow : Window
         AgentActivityState.Failed => "Failed",
         AgentActivityState.Cancelled => "Cancelled",
         AgentActivityState.Disconnected => "Disconnected",
-        AgentActivityState.Discovered => "Running · Activity unavailable",
+        AgentActivityState.Discovered => "App open",
         AgentActivityState.Composing => "Composing prompt",
         AgentActivityState.Sending => "Sending message",
         AgentActivityState.Generating => "Generating response",

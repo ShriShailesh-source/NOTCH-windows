@@ -308,7 +308,7 @@
 
                             <Border Style="{StaticResource AuroraSurfaceCardStyle}" Padding="20,14" Margin="0,0,0,14">
                                 <StackPanel>
-                                    <TextBlock Text="COMPACT APPEARANCE &amp; DIMENSIONS" Style="{StaticResource Type.MicroSection}" Margin="0,0,0,8" />
+                                    <TextBlock Text="SMALL ISLAND" Style="{StaticResource Type.MicroSection}" Margin="0,0,0,8" />
 
                                     <Grid Margin="0,4,0,8">
                                         <Grid.ColumnDefinitions>
@@ -317,8 +317,8 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="Compact Style" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Show date alongside clock or keep a minimal time pill" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                            <TextBlock Text="Style" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="Show the date next to the clock, or only the time" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <ComboBox x:Name="CompactStyleCombo" Grid.Column="2" Width="188" VerticalAlignment="Center" SelectionChanged="OnComboSelectionChanged">
                                             <ComboBoxItem Content="Ambient (Clock + Date)" Tag="Ambient" />
@@ -332,7 +332,7 @@
                                             <ColumnDefinition Width="150" />
                                             <ColumnDefinition Width="46" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="Compact Width" Style="{StaticResource Type.Body}" VerticalAlignment="Center" />
+                                        <TextBlock Text="Width" Style="{StaticResource Type.Body}" VerticalAlignment="Center" />
                                         <Slider x:Name="WidthSlider" Grid.Column="1" Minimum="156" Maximum="320" TickFrequency="2" IsSnapToTickEnabled="True" ValueChanged="OnSliderChanged" />
                                         <TextBlock x:Name="WidthValueText" Grid.Column="2" Text="184" HorizontalAlignment="Right" Style="{StaticResource Type.Caption}" VerticalAlignment="Center" />
                                     </Grid>
@@ -343,7 +343,7 @@
                                             <ColumnDefinition Width="150" />
                                             <ColumnDefinition Width="46" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="Compact Height" Style="{StaticResource Type.Body}" VerticalAlignment="Center" />
+                                        <TextBlock Text="Height" Style="{StaticResource Type.Body}" VerticalAlignment="Center" />
                                         <Slider x:Name="HeightSlider" Grid.Column="1" Minimum="28" Maximum="46" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="OnSliderChanged" />
                                         <TextBlock x:Name="HeightValueText" Grid.Column="2" Text="32" HorizontalAlignment="Right" Style="{StaticResource Type.Caption}" VerticalAlignment="Center" />
                                     </Grid>
@@ -420,12 +420,12 @@
                             <!-- Intelligent Hover Activation -->
                             <Border Style="{StaticResource AuroraSurfaceCardStyle}" Padding="20,14" Margin="0,0,0,14">
                                 <StackPanel>
-                                    <TextBlock Text="HOVER ACTIVATION" Style="{StaticResource Type.MicroSection}" Margin="0,0,0,8" />
+                                    <TextBlock Text="HOVER" Style="{StaticResource Type.MicroSection}" Margin="0,0,0,8" />
 
                                     <Grid Margin="0,4">
                                         <StackPanel Margin="0,0,56,0">
-                                            <TextBlock Text="Enable Hover Activation" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Reveal ISLAND when pointer dwells in top activation zone" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                            <TextBlock Text="Show on hover" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="Show ISLAND when you rest the pointer at the top of the screen" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="HoverActivationCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -439,8 +439,8 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="Activation Sensitivity" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Dwell threshold to prevent accidental triggers over tabs" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                            <TextBlock Text="Hover time" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="How long to wait, so it doesn't open by accident" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <ComboBox x:Name="HoverSensitivityCombo" Grid.Column="2" Width="198" HorizontalAlignment="Right" VerticalAlignment="Center" SelectionChanged="OnComboSelectionChanged">
                                             <ComboBoxItem Content="Low (Subtle · 360ms)" Tag="Low" />
@@ -457,7 +457,7 @@
                                             <ColumnDefinition Width="150" />
                                             <ColumnDefinition Width="52" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="Collapse Delay" Style="{StaticResource Type.Body}" VerticalAlignment="Center" />
+                                        <TextBlock Text="Close delay" Style="{StaticResource Type.Body}" VerticalAlignment="Center" />
                                         <Slider x:Name="HoverCollapseDelaySlider" Grid.Column="1" Minimum="200" Maximum="1500" TickFrequency="50" IsSnapToTickEnabled="True" ValueChanged="OnSliderChanged" />
                                         <TextBlock x:Name="HoverCollapseDelayText" Grid.Column="2" Text="450ms" HorizontalAlignment="Right" Style="{StaticResource Type.Caption}" VerticalAlignment="Center" />
                                     </Grid>
@@ -468,7 +468,7 @@
                                             <ColumnDefinition Width="150" />
                                             <ColumnDefinition Width="52" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="Activation Zone Width" Style="{StaticResource Type.Body}" VerticalAlignment="Center" />
+                                        <TextBlock Text="Hover area width" Style="{StaticResource Type.Body}" VerticalAlignment="Center" />
                                         <Slider x:Name="HoverZoneWidthSlider" Grid.Column="1" Minimum="100" Maximum="320" TickFrequency="10" IsSnapToTickEnabled="True" ValueChanged="OnSliderChanged" />
                                         <TextBlock x:Name="HoverZoneWidthText" Grid.Column="2" Text="180px" HorizontalAlignment="Right" Style="{StaticResource Type.Caption}" VerticalAlignment="Center" />
                                     </Grid>
@@ -479,7 +479,7 @@
                                             <ColumnDefinition Width="150" />
                                             <ColumnDefinition Width="52" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="Activation Edge Depth" Style="{StaticResource Type.Body}" VerticalAlignment="Center" />
+                                        <TextBlock Text="Hover area height" Style="{StaticResource Type.Body}" VerticalAlignment="Center" />
                                         <Slider x:Name="HoverZoneHeightSlider" Grid.Column="1" Minimum="4" Maximum="24" TickFrequency="2" IsSnapToTickEnabled="True" ValueChanged="OnSliderChanged" />
                                         <TextBlock x:Name="HoverZoneHeightText" Grid.Column="2" Text="10px" HorizontalAlignment="Right" Style="{StaticResource Type.Caption}" VerticalAlignment="Center" />
                                     </Grid>
@@ -488,8 +488,8 @@
 
                                     <Grid Margin="0,4">
                                         <StackPanel Margin="0,0,56,0">
-                                            <TextBlock Text="Hover Border Highlight" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Subtle rim highlight when pointer rests on capsule" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                            <TextBlock Text="Border glow on hover" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="Lights up the edge when the pointer is on the island" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="HoverHighlightCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -571,7 +571,7 @@
                                     <Grid Margin="0,4">
                                         <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Hide in Fullscreen Apps / Video" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Automatically conceal during fullscreen browsers &amp; players" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                            <TextBlock Text="Hides during fullscreen video and browsing" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="HideFullscreenCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -580,7 +580,7 @@
                                     <Grid Margin="0,4">
                                         <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Hide in Games" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Suspend overlay and hover checks during fullscreen games" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                            <TextBlock Text="Stays out of the way during fullscreen games" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="HideGamesCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -589,7 +589,7 @@
                                     <Grid Margin="0,4">
                                         <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Restore After Fullscreen" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Resume normal visibility when fullscreen exits" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                            <TextBlock Text="Comes back when you leave fullscreen" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="RestoreFullscreenCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -597,8 +597,8 @@
 
                                     <Grid Margin="0,4">
                                         <StackPanel Margin="0,0,56,0">
-                                            <TextBlock Text="Click Capsule to Expand" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Allow manual interactive opening when clicked" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                            <TextBlock Text="Click to open" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="Click the island to open it" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="ClickToExpandCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -606,20 +606,20 @@
 
                                     <Grid Margin="0,4">
                                         <StackPanel Margin="0,0,56,0">
-                                            <TextBlock Text="Auto-Collapse on Outside Click" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Close expanded views when clicking another window" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                            <TextBlock Text="Close when I click elsewhere" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="Closes the open island when you use another window" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="AutoCollapseCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
                                     <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,9" />
 
                                     <Grid Margin="0,4">
-                                        <TextBlock Text="24-Hour Clock in Compact" Style="{StaticResource Type.Body}" VerticalAlignment="Center" />
+                                        <TextBlock Text="24-hour clock" Style="{StaticResource Type.Body}" VerticalAlignment="Center" />
                                         <CheckBox x:Name="Clock24Check" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
                                     <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,9" />
                                     <Grid Margin="0,4">
-                                        <TextBlock Text="Show Date in Compact" Style="{StaticResource Type.Body}" VerticalAlignment="Center" />
+                                        <TextBlock Text="Show the date on the small island" Style="{StaticResource Type.Body}" VerticalAlignment="Center" />
                                         <CheckBox x:Name="ShowDateCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
                                     <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,9" />
@@ -641,8 +641,8 @@
                                 <StackPanel>
                                     <Grid Margin="0,4">
                                         <StackPanel Margin="0,0,56,0">
-                                            <TextBlock Text="Spring Animations" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Fluid physics-based morphing anchored cleanly at the top edge" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                            <TextBlock Text="Animations" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="The island moves smoothly as it opens and closes" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="AnimationsCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -651,8 +651,8 @@
 
                                     <Grid Margin="0,4">
                                         <StackPanel Margin="0,0,56,0">
-                                            <TextBlock Text="Reduced-Motion Mode" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Critically damped settle with gentle opacity transitions" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                            <TextBlock Text="Less motion" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="Gentle fades instead of bouncing" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="ReducedMotionCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -768,7 +768,7 @@
                                     <Grid Margin="0,4">
                                         <StackPanel Margin="0,0,56,0">
                                             <TextBlock Text="Weather &amp; Daily Briefing" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Manual city forecast via Open-Meteo" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                            <TextBlock Text="Forecast for the city you type, from Open-Meteo" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="WeatherCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -787,8 +787,8 @@
 
                                     <Grid Margin="0,4">
                                         <StackPanel>
-                                            <TextBlock Text="First-Run Setup Tour" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Re-open guided persona &amp; module setup" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Welcome tour" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="Go through the first setup again" Style="{StaticResource Type.Caption}" />
                                         </StackPanel>
                                         <Button Style="{StaticResource SecondaryGlassButtonStyle}" HorizontalAlignment="Right" Padding="12,6" Content="Launch Setup" Click="OnLaunchOnboardingClicked" />
                                     </Grid>
@@ -830,8 +830,8 @@
 
                                     <Grid Margin="0,4">
                                         <StackPanel Margin="0,0,56,0">
-                                            <TextBlock Text="Windows Notification Listener" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Mirror Windows OS toast notifications (requires user approval)" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                            <TextBlock Text="Windows notifications" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="Show them in the island too. Windows asks you to allow it." Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="WinNotifBridgeCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -840,8 +840,8 @@
 
                                     <Grid Margin="0,2">
                                         <StackPanel Margin="0,0,56,0">
-                                            <TextBlock Text="Opt-in Smart Clipboard Preview" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Local classification only (OFF by default; tokens &amp; passwords blocked; zero uploads)" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                            <TextBlock Text="Clipboard history" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="OFF by default. Remembers what you copy until ISLAND closes. Passwords and keys it recognises are hidden." Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="ClipboardMonitorCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -850,12 +850,12 @@
 
                             <Border Style="{StaticResource AuroraSurfaceCardStyle}" Padding="20,14" Margin="0,0,0,14">
                                 <StackPanel>
-                                    <TextBlock Text="WINDOWS INTELLIGENCE LAYER" Style="{StaticResource Type.MicroSection}" Margin="0,0,0,8" />
+                                    <TextBlock Text="ACTIVITY ON THIS PC" Style="{StaticResource Type.MicroSection}" Margin="0,0,0,8" />
 
                                     <Grid Margin="0,4">
                                         <StackPanel Margin="0,0,56,0">
-                                            <TextBlock Text="Desktop Activity Radar" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Track builds, tests, git pushes/pulls &amp; Downloads locally" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                            <TextBlock Text="Watch downloads and builds" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="Shows downloads, builds, tests and Git activity in the island" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="ActivityRadarCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -863,8 +863,8 @@
 
                                     <Grid Margin="0,4">
                                         <StackPanel Margin="0,0,56,0">
-                                            <TextBlock Text="Adaptive Context Engine" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Show subtle Coding, Media, Gaming, or Study mode cues" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                            <TextBlock Text="Match what I'm doing" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="Small hints for coding, media, gaming or study" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="AdaptiveContextCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -872,8 +872,8 @@
 
                                     <Grid Margin="0,4">
                                         <StackPanel Margin="0,0,56,0">
-                                            <TextBlock Text="Desktop Memory Journal" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Index local builds, downloads &amp; agent milestones for search" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                            <TextBlock Text="Activity history" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="Saves recent downloads, builds and AI agent tasks, including the commands they run, on this PC only. Turning it off keeps what is already saved until you clear it." Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <CheckBox x:Name="DesktopMemoryCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
@@ -885,7 +885,7 @@
                                             <ColumnDefinition Width="12" />
                                             <ColumnDefinition Width="210" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="Excluded Folders (comma-separated)" Style="{StaticResource Type.Body}" VerticalAlignment="Center" />
+                                        <TextBlock Text="Folders to leave out (separate with commas)" Style="{StaticResource Type.Body}" VerticalAlignment="Center" />
                                         <TextBox x:Name="MemoryExcludedFoldersBox" Grid.Column="2" Padding="8,4" FontSize="11.5"
                                                  Background="{DynamicResource Brush.ControlFill}" Foreground="{DynamicResource Brush.TextPrimary}"
                                                  BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="1"
@@ -894,10 +894,10 @@
 
                                     <Grid Margin="0,8,0,4">
                                         <StackPanel>
-                                            <TextBlock Text="Clear Desktop Memory Journal" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Deletes searchable local activity history immediately" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Clear downloads and builds history" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="Deletes it from this PC straight away" Style="{StaticResource Type.Caption}" />
                                         </StackPanel>
-                                        <Button Style="{StaticResource SecondaryGlassButtonStyle}" HorizontalAlignment="Right" Padding="12,6" Content="Clear Memory" Click="OnClearDesktopMemoryClicked" />
+                                        <Button Style="{StaticResource SecondaryGlassButtonStyle}" HorizontalAlignment="Right" Padding="12,6" Content="Clear" Click="OnClearDesktopMemoryClicked" />
                                     </Grid>
                                 </StackPanel>
                             </Border>
@@ -945,7 +945,7 @@
                                             <ColumnDefinition Width="150" />
                                             <ColumnDefinition Width="52" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="Local History Retention" Style="{StaticResource Type.Body}" VerticalAlignment="Center" />
+                                        <TextBlock Text="Keep agent history for" Style="{StaticResource Type.Body}" VerticalAlignment="Center" />
                                         <Slider x:Name="AgentRetentionSlider" Grid.Column="1" Minimum="1" Maximum="30" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="OnSliderChanged" />
                                         <TextBlock x:Name="AgentRetentionText" Grid.Column="2" Text="14d" HorizontalAlignment="Right" Style="{StaticResource Type.Caption}" VerticalAlignment="Center" />
                                     </Grid>
@@ -954,8 +954,8 @@
 
                                     <Grid Margin="0,4">
                                         <StackPanel>
-                                            <TextBlock Text="Clear Agent Activity History" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Deletes local agent timeline records immediately" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Clear AI agent history" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="Deletes it from this PC straight away" Style="{StaticResource Type.Caption}" />
                                         </StackPanel>
                                         <Button Style="{StaticResource SecondaryGlassButtonStyle}" HorizontalAlignment="Right" Padding="12,6" Content="Clear History" Click="OnClearAgentHistoryClicked" />
                                     </Grid>
@@ -964,8 +964,8 @@
 
                                     <Grid Margin="0,4">
                                         <StackPanel>
-                                            <TextBlock Text="Export Personal Data (JSON)" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Export settings, tasks, notes &amp; companion summary locally" Style="{StaticResource Type.Caption}" />
+                                            <TextBlock Text="Export my data" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="Saves your settings, tasks and notes as a file on this PC" Style="{StaticResource Type.Caption}" />
                                         </StackPanel>
                                         <Button Style="{StaticResource SecondaryGlassButtonStyle}" HorizontalAlignment="Right" Padding="14,7" Content="Export JSON" Click="OnExportDataClicked" />
                                     </Grid>

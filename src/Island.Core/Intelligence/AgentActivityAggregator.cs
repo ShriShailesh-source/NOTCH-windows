@@ -321,7 +321,7 @@ public static class AgentActivityAggregator
             session.ProgressPercent = 100.0;
             session.ProgressSource = "Completed";
             session.EstimatedRemaining = TimeSpan.Zero;
-            session.CompletionEstimateText = $"Completed {ev.TimestampUtc.LocalDateTime:HH:mm}";
+            session.CompletionEstimateText = $"Completed {ClockFormat.Short(ev.TimestampUtc.LocalDateTime)}";
             return;
         }
 

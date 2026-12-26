@@ -171,7 +171,7 @@ public sealed class CurrencyExchangeService : IDisposable
                 SaveCacheLocked();
             }
 
-            return (true, $"Updated {updatedUtc.ToLocalTime():MMM d, HH:mm}");
+            return (true, $"Updated {updatedUtc.ToLocalTime():MMM d}, {ClockFormat.Short(updatedUtc.ToLocalTime())}");
         }
         catch (OperationCanceledException)
         {
@@ -245,7 +245,7 @@ public sealed class CurrencyExchangeService : IDisposable
 
         double effectiveRate = rTo / rFrom;
         double converted = amount * effectiveRate;
-        string ts = snap.RatesUpdatedUtc.HasValue ? snap.RatesUpdatedUtc.Value.ToLocalTime().ToString("MMM d, HH:mm", CultureInfo.InvariantCulture) : "Unknown";
+        string ts = snap.RatesUpdatedUtc.HasValue ? $"{snap.RatesUpdatedUtc.Value.ToLocalTime():MMM d}, {ClockFormat.Short(snap.RatesUpdatedUtc.Value.ToLocalTime())}" : "Unknown";
         string banner = status == CurrencyRateStatus.Live
             ? $"{snap.SourceName} · Updated {ts}"
             : $"Cached (stale/offline) · Last updated {ts}";

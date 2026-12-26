@@ -94,6 +94,13 @@ public sealed class AgentEventRouter
     public AgentSession? GetSession(string sessionKey)
         => _stateManager.GetSession(sessionKey);
 
+    /// <summary>Whether agent activity is saved to disk. Live status works either way.</summary>
+    public bool HistoryEnabled
+    {
+        get => _historyService.Enabled;
+        set => _historyService.Enabled = value;
+    }
+
     public IReadOnlyList<AgentEvent> GetTimelineSnapshot(AgentKind? provider = null, string? projectFilter = null, int limit = 60)
         => _historyService.QueryTimeline(provider, projectFilter, limit);
 

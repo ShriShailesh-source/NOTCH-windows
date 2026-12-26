@@ -200,7 +200,7 @@ public sealed class WeatherService : IDisposable
                 var offlineCached = _cached with
                 {
                     Status = errorStatus == WeatherStatus.RateLimited ? WeatherStatus.RateLimited : WeatherStatus.CachedOffline,
-                    StatusDetail = $"{detail} Showing cached data from {_cached.LastUpdatedUtc.Value.LocalDateTime:HH:mm}."
+                    StatusDetail = $"{detail} Showing cached data from {ClockFormat.Short(_cached.LastUpdatedUtc.Value.LocalDateTime)}."
                 };
                 _cached = offlineCached;
                 return offlineCached;
@@ -288,7 +288,7 @@ public sealed class WeatherService : IDisposable
         return new WeatherSnapshot
         {
             Status = WeatherStatus.Live,
-            StatusDetail = $"Open-Meteo · Updated {nowUtc.LocalDateTime:HH:mm}",
+            StatusDetail = $"Open-Meteo · Updated {ClockFormat.Short(nowUtc.LocalDateTime)}",
             LocationDisplayName = displayLoc,
             TemperatureC = curTemp,
             FeelsLikeC = feels,

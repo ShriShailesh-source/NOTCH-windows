@@ -24,7 +24,7 @@ public sealed record CalendarEventItem(
 
     public string TimeSummary => IsAllDay
         ? "All day"
-        : $"{StartTime.LocalDateTime:HH:mm} – {EndTime.LocalDateTime:HH:mm}";
+        : $"{ClockFormat.Short(StartTime.LocalDateTime)} – {ClockFormat.Short(EndTime.LocalDateTime)}";
 
     public string SourceLabel => IsLocalEditable ? "ISLAND" : "Windows";
 }

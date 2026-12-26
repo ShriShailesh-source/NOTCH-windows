@@ -304,7 +304,7 @@ public sealed class ModuleRegistryService
                 DisplayName = "Desktop Timeline & Recap",
                 Category = ModuleCategory.Intelligence,
                 IconKey = "History",
-                Description = "Opt-in local activity timeline and honest weekly recap of measured achievements.",
+                Description = "Local activity timeline and honest weekly recap of measured achievements.",
                 RequiredPermissions = "Local JSON storage + privacy exclusions",
                 ConfigKeys = new[] { nameof(AppSettings.DesktopMemoryEnabled), nameof(AppSettings.WeeklyRecapEnabled) },
                 SupportedContexts = new[] { DesktopContextMode.Work, DesktopContextMode.StudyFocus, DesktopContextMode.Ambient },
