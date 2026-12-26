@@ -494,6 +494,16 @@
                                         </StackPanel>
                                         <CheckBox x:Name="HoverHighlightCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
+
+                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,9" />
+
+                                    <Grid Margin="0,4">
+                                        <StackPanel Margin="0,0,56,0">
+                                            <TextBlock Text="Island Pet" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="A small companion that shows when Claude is working or needs you" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <CheckBox x:Name="PetCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
+                                    </Grid>
                                 </StackPanel>
                             </Border>
 

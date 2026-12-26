@@ -77,6 +77,8 @@ internal sealed class WinRtWindowsCalendarProvider : IWindowsCalendarProvider
             options.FetchProperties.Add(AppointmentProperties.Location);
             options.FetchProperties.Add(AppointmentProperties.AllDay);
             options.FetchProperties.Add(AppointmentProperties.Reminder);
+            options.FetchProperties.Add(AppointmentProperties.OnlineMeetingLink);
+            options.FetchProperties.Add(AppointmentProperties.Details);
 
             var appointments = await _appointmentStore
                 .FindAppointmentsAsync(queryStart, length, options)
@@ -94,7 +96,8 @@ internal sealed class WinRtWindowsCalendarProvider : IWindowsCalendarProvider
                     Location: appt.Location ?? string.Empty,
                     IsAllDay: appt.AllDay,
                     ReminderMinutesBefore: appt.Reminder.HasValue ? (int)appt.Reminder.Value.TotalMinutes : null,
-                    IsLocalEditable: false));
+                    IsLocalEditable: false,
+                    JoinUrl: MeetingLink.Find(appt.OnlineMeetingLink, appt.Location, appt.Details)));
             }
 
             return new(WindowsCalendarAccessStatus.Connected, list, "Connected");

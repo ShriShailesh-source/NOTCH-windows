@@ -33,6 +33,27 @@ public sealed class WindowsQuickControlsService
         return new DisplayBrightnessState(false, null, "Hardware brightness control unavailable (external/desktop display)");
     }
 
+    /// <summary>Calls back when the screen brightness changes. Null where Windows doesn't report it.</summary>
+    public IDisposable? WatchBrightness(Action<int> changed)
+    {
+        try
+        {
+            var watcher = new ManagementEventWatcher(@"root\WMI", "SELECT * FROM WmiMonitorBrightnessEvent");
+            watcher.EventArrived += (_, e) =>
+            {
+                if (e.NewEvent["Brightness"] is byte level)
+                    changed(level);
+            };
+            watcher.Start();
+            return watcher;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Info($"Brightness changes are not reported on this screen: {ex.Message}");
+            return null;
+        }
+    }
+
     public (bool Success, string Message) SetBrightness(int percent)
     {
         int clamped = Math.Clamp(percent, 5, 100);

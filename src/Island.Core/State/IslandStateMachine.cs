@@ -100,7 +100,7 @@ public sealed class IslandStateMachine
         {
             IslandState.Compact => new IslandGeometry(
                 Width: hasActiveAgent
-                    ? Math.Max(settings.CompactWidth, 296)
+                    ? Math.Max(settings.CompactWidth, 312)
                     : (hasActiveLiveActivity && hasActiveMedia
                         ? Math.Max(settings.CompactWidth, 284)
                         : (hasActiveLiveActivity

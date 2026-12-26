@@ -17,7 +17,8 @@ public sealed record CalendarEventItem(
     string Description = "",
     int? ReminderMinutesBefore = null,
     bool IsLocalEditable = false,
-    DateOnly? EventDate = null)
+    DateOnly? EventDate = null,
+    string? JoinUrl = null)
 {
     public DateTimeOffset EndTime => StartTime.Add(Duration);
 
@@ -66,4 +67,23 @@ public sealed record CalendarMonthSnapshot(
     string CalendarSourceStatus)
 {
     public string MonthTitle => new DateTime(Year, Month, 1).ToString("MMMM yyyy");
+}
+
+/// <summary>Finds a video call link from the common meeting services, and nothing else.</summary>
+public static class MeetingLink
+{
+    private static readonly System.Text.RegularExpressions.Regex Pattern = new(
+        @"https://(?:[\w-]+\.)*(?:teams\.microsoft\.com|teams\.live\.com|zoom\.us|meet\.google\.com|webex\.com|whereby\.com)/[^\s<>""')\]]+",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    public static string? Find(params string?[] texts)
+    {
+        foreach (var text in texts)
+        {
+            if (string.IsNullOrEmpty(text)) continue;
+            var match = Pattern.Match(text);
+            if (match.Success) return match.Value;
+        }
+        return null;
+    }
 }

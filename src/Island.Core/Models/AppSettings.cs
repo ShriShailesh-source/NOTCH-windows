@@ -19,6 +19,7 @@ public sealed class AppSettings
     public int HoverZoneWidthPx { get; set; } = 180;
     public int HoverZoneHeightPx { get; set; } = 10;
     public bool HoverHighlightEnabled { get; set; } = true;
+    public bool PetEnabled { get; set; } = true;
 
     // Fullscreen, Gaming & Interaction
     public bool HideInFullscreen { get; set; } = true;
@@ -213,6 +214,7 @@ public sealed class AppSettings
         HoverZoneWidthPx = HoverZoneWidthPx,
         HoverZoneHeightPx = HoverZoneHeightPx,
         HoverHighlightEnabled = HoverHighlightEnabled,
+        PetEnabled = PetEnabled,
         HideInFullscreen = HideInFullscreen,
         HideInGames = HideInGames,
         RestoreAfterFullscreen = RestoreAfterFullscreen,

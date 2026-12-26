@@ -36,8 +36,12 @@ public sealed record AudioStateSnapshot(
     IReadOnlyList<AppAudioSessionInfo> AppSessions,
     string StatusNote);
 
+/// <summary>The few values that are cheap enough to read several times a second.</summary>
+public sealed record AudioQuickState(string OutputId, string OutputName, int Volume, bool Muted, bool HasMic, bool MicMuted);
+
 public interface IAudioBackend
 {
+    AudioQuickState? QueryQuick() => null;
     AudioStateSnapshot QueryState();
     bool SetMasterVolume(int percent);
     bool SetMasterMute(bool muted);
@@ -80,6 +84,18 @@ public sealed class AudioControlService
                 InputDevices: Array.Empty<AudioEndpointInfo>(),
                 AppSessions: Array.Empty<AppAudioSessionInfo>(),
                 StatusNote: $"Audio unavailable ({ex.GetType().Name})");
+        }
+    }
+
+    public AudioQuickState? GetQuickState()
+    {
+        try
+        {
+            return _backend.QueryQuick();
+        }
+        catch
+        {
+            return null;
         }
     }
 
@@ -128,6 +144,50 @@ internal sealed class WindowsCoreAudioBackend : IAudioBackend
         }
         finally
         {
+            ReleaseCom(enumerator);
+        }
+    }
+
+    public AudioQuickState? QueryQuick()
+    {
+        IMMDeviceEnumerator? enumerator = null;
+        IMMDevice? output = null;
+        IMMDevice? mic = null;
+        IPropertyStore? store = null;
+        try
+        {
+            enumerator = CreateEnumerator();
+            if (enumerator.GetDefaultAudioEndpoint(EDataFlow_Render, ERole_Multimedia, out output) != 0 || output is null)
+                return null;
+
+            output.GetId(out var id);
+            TryReadVolume(output, out int volume, out bool muted);
+
+            string name = "Speakers";
+            if (output.OpenPropertyStore(STGM_READ, out store) == 0 && store is not null)
+            {
+                var key = PKeyDeviceFriendlyName;
+                if (store.GetValue(ref key, out var value) == 0)
+                {
+                    name = value.GetStringValue() ?? name;
+                    PropVariantClear(ref value);
+                }
+            }
+
+            bool hasMic = false, micMuted = false;
+            if (enumerator.GetDefaultAudioEndpoint(EDataFlow_Capture, ERole_Communications, out mic) == 0 && mic is not null)
+            {
+                hasMic = true;
+                TryReadVolume(mic, out _, out micMuted);
+            }
+
+            return new AudioQuickState(id, name, volume, muted, hasMic, micMuted);
+        }
+        finally
+        {
+            ReleaseCom(store);
+            ReleaseCom(mic);
+            ReleaseCom(output);
             ReleaseCom(enumerator);
         }
     }

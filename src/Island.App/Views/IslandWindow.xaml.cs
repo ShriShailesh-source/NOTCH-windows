@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Island.App.Animation;
@@ -263,6 +264,9 @@ public partial class IslandWindow : Window
         AgentPresenceService? agentPresenceService = null)
     {
         InitializeComponent();
+        SetUpMarquee();
+        PreviewMouseWheel += OnIslandWheel;
+        ExpandedHubPanel.IsVisibleChanged += OnHubVisibilityChanged;
 
         _settingsService = settingsService;
         _monitorService = monitorService;
@@ -428,12 +432,101 @@ public partial class IslandWindow : Window
         AddHandler(UIElement.PreviewTextInputEvent, new TextCompositionEventHandler((_, _) => _lastTextInputUtc = DateTimeOffset.UtcNow), handledEventsToo: true);
     }
 
+    private const int WmMouseHWheel = 0x020E;
+    private PopWatcher? _popWatcher;
+    private int _wheelVolume;
+    private int _wheelSideways;
+    private DateTime _lastSkipUtc;
+    private bool _micIsMuted;
+
+    // Where a pop-up should appear: over the pill, or under the panel when one is open
+    private (Point Top, Point Below, bool Open, bool Blocked) PopAnchor()
+    {
+        bool open = _stateMachine.CurrentState != IslandState.Compact || _isPeeking;
+        var top = new Point(SystemParameters.WorkArea.Left + SystemParameters.WorkArea.Width / 2, SystemParameters.WorkArea.Top + 8);
+        var below = top;
+        if (PresentationSource.FromVisual(this)?.CompositionTarget is { } target)
+        {
+            var fromDevice = target.TransformFromDevice;
+            top = fromDevice.Transform(CapsuleRoot.PointToScreen(new Point(CapsuleRoot.ActualWidth / 2, 0)));
+            below = fromDevice.Transform(CapsuleRoot.PointToScreen(new Point(CapsuleRoot.ActualWidth / 2, CapsuleRoot.ActualHeight)));
+            below.Y += 8;
+        }
+        return (top, below, open, _isFullscreenBlocked);
+    }
+
+    private void SetMicMuted(bool muted)
+    {
+        _micIsMuted = muted;
+        UpdateMicDot();
+    }
+
+    private void UpdateMicDot()
+        => MicMutedDot.Visibility = _micIsMuted && _stateMachine.CurrentState == IslandState.Compact
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+    // Scrolling on the pill or the home screen changes the volume
+    private void OnIslandWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (_stateMachine.CurrentState is not (IslandState.Compact or IslandState.ExpandedHub))
+            return;
+
+        e.Handled = true;
+        if (_isPeeking)
+        {
+            // Stay on the small card while scrolling
+            _peekTimer?.Stop();
+            _peekTimer?.Start();
+        }
+
+        _wheelVolume += e.Delta;
+        int steps = _wheelVolume / 30; // one notch of a mouse wheel is 4%
+        if (steps == 0)
+            return;
+        _wheelVolume -= steps * 30;
+
+        if (_intelligence.Audio.GetQuickState() is not { } state)
+            return;
+        int volume = Math.Clamp(state.Volume + steps, 0, 100);
+        _intelligence.Audio.SetMasterVolume(volume);
+        _popWatcher?.ShowLevel("volume", volume, state.Muted, evenIfOpen: true);
+    }
+
+    // A two-finger swipe sideways (or a tilt wheel) skips songs
+    private async void HandleSideSwipe(int delta)
+    {
+        if (!_settings.MediaIntegrationEnabled || !_latestMedia.HasActiveSession)
+            return;
+        if (DateTime.UtcNow - _lastSkipUtc < TimeSpan.FromMilliseconds(800))
+        {
+            _wheelSideways = 0;
+            return;
+        }
+
+        _wheelSideways += delta;
+        if (Math.Abs(_wheelSideways) < 240)
+            return;
+
+        bool next = _wheelSideways > 0;
+        _wheelSideways = 0;
+        _lastSkipUtc = DateTime.UtcNow;
+        if (next)
+            await _mediaService.NextTrackAsync();
+        else
+            await _mediaService.PreviousTrackAsync();
+    }
+
     private IntPtr WindowMessageHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (msg == NativeMethods.WM_HOTKEY && wParam.ToInt32() == CommandHotKeyId)
         {
             handled = true;
             Dispatcher.BeginInvoke(() => OpenCommandCentreRequested?.Invoke(this, EventArgs.Empty));
+        }
+        else if (msg == WmMouseHWheel && IsMouseOver)
+        {
+            HandleSideSwipe((short)((wParam.ToInt64() >> 16) & 0xFFFF));
         }
         else if (msg == NativeMethods.WM_CLIPBOARDUPDATE)
         {
@@ -629,6 +722,7 @@ public partial class IslandWindow : Window
         });
         EventHandler<string> onLiveComp = (_, label) => Dispatcher.BeginInvoke(() =>
         {
+            CelebrateWithPet();
             if (!_settings.NotificationsEnabled) return;
             _notificationService.Enqueue(new IslandNotification
             {
@@ -642,6 +736,7 @@ public partial class IslandWindow : Window
         EventHandler<(bool PowerOnline, int BatteryPercent, bool IsCharging)> onPower = (_, p) => Dispatcher.BeginInvoke(() =>
         {
             if (!_settings.NotificationsEnabled || _isFullscreenBlocked) return;
+            if (p.PowerOnline && _popWatcher is not null) return; // the charging pop-up covers it
             _notificationService.Enqueue(new IslandNotification
             {
                 Title = p.PowerOnline ? "Power Connected" : "On Battery Power",
@@ -695,6 +790,8 @@ public partial class IslandWindow : Window
                 TriggerAsyncAgentPresenceRefresh();
                 ConfigurePointerMonitor();
                 EvaluateFullscreenVisibility();
+                _popWatcher ??= new PopWatcher(_intelligence.Audio, _calendarService, _intelligence.QuickControls,
+                    () => _settings, PopAnchor, SetMicMuted, (FontFamily)FindResource("Font.Text"));
             }
 
             await _calendarService.InitializeWindowsCalendarAsync();
@@ -707,6 +804,8 @@ public partial class IslandWindow : Window
 
         Closed += (_, _) =>
         {
+            _popWatcher?.Dispose();
+            _popWatcher = null;
             _settingsService.SettingsChanged -= onSettings;
             _stateMachine.StateChanged -= onState;
             _mediaService.MediaUpdated -= onMedia;
@@ -814,6 +913,8 @@ public partial class IslandWindow : Window
     {
         if (_suppressEnvironmentHooks || _isFullscreenBlocked || !_settings.HoverActivationEnabled)
             return;
+        if (_popWatcher?.PointerOnPopUp == true)
+            return;
 
         // Interruptible re-entry: if collapsing or retreating mid-flight, reverse seamlessly!
         if (_stateMachine.CurrentState != IslandState.Compact ||
@@ -905,14 +1006,16 @@ public partial class IslandWindow : Window
         }
     }
 
-    private static readonly IslandGeometry PeekGeometry = new(224, 96, 34);
+    private static readonly IslandGeometry PeekGeometry = new(240, 104, 34);
 
     private void StartPeek(MotionProfile profile)
     {
         _isPeeking = true;
         var now = DateTime.Now;
         PeekTimeText.Text = now.ToString("t");
-        PeekDateText.Text = now.ToString("dddd, d MMMM");
+        PeekDateText.Text = now.ToString("d MMM");
+        ShowPeekWeek(now);
+        UpdatePet();
 
         ContentTransitionHelper.DismissPanel(CompactPanel, _settings.AnimationsEnabled, _settings.ReducedMotion, _settings.AnimationSpeed, 45);
         ContentTransitionHelper.RevealPanel(PeekPanel, _settings.AnimationsEnabled, _settings.ReducedMotion, _settings.AnimationSpeed, 30);
@@ -921,6 +1024,66 @@ public partial class IslandWindow : Window
         _peekTimer ??= CreatePeekTimer();
         _peekTimer.Stop();
         _peekTimer.Start();
+    }
+
+    // The week, Monday first, with the days popping in one after another
+    private void ShowPeekWeek(DateTime today)
+    {
+        int todayIndex = ((int)today.DayOfWeek + 6) % 7;
+        bool animate = _settings.AnimationsEnabled && !_settings.ReducedMotion;
+        PeekWeek.Children.Clear();
+
+        for (int i = 0; i < 7; i++)
+        {
+            bool isToday = i == todayIndex;
+            var letter = new TextBlock
+            {
+                Text = "MTWTFSS".Substring(i, 1),
+                FontSize = 11,
+                FontWeight = FontWeights.SemiBold,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var dot = new Border
+            {
+                Width = 22,
+                Height = 22,
+                CornerRadius = new CornerRadius(11),
+                Margin = new Thickness(0, 0, i < 6 ? 7 : 0, 0),
+                RenderTransformOrigin = new Point(0.5, 0.5),
+                Child = letter
+            };
+
+            if (isToday)
+            {
+                dot.SetResourceReference(Border.BackgroundProperty, "Brush.AccentPrimary");
+                letter.Foreground = new SolidColorBrush(Color.FromRgb(0x06, 0x07, 0x0A));
+            }
+            else
+            {
+                dot.Background = new SolidColorBrush(Color.FromArgb(0x12, 0xFF, 0xFF, 0xFF));
+                letter.SetResourceReference(TextBlock.ForegroundProperty, "Brush.TextMuted");
+            }
+
+            PeekWeek.Children.Add(dot);
+            if (!animate)
+                continue;
+
+            // Quick, because the card is only up for a moment before the hub opens
+            var delay = TimeSpan.FromMilliseconds(40 + i * 22);
+            var scale = new ScaleTransform(0.3, 0.3);
+            dot.RenderTransform = scale;
+            dot.Opacity = 0;
+
+            var pop = new DoubleAnimation(0.3, 1.0, TimeSpan.FromMilliseconds(170))
+            {
+                BeginTime = delay,
+                EasingFunction = new BackEase { Amplitude = 0.5, EasingMode = EasingMode.EaseOut }
+            };
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
+            dot.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(110)) { BeginTime = delay });
+        }
     }
 
     private DispatcherTimer CreatePeekTimer()
@@ -1796,6 +1959,8 @@ public partial class IslandWindow : Window
     {
         if (_isPeeking && nextState != IslandState.Compact)
             EndPeek();
+        UpdateMicDot();
+        UpdatePet();
 
         FrameworkElement?[] allPanels =
         {
@@ -2318,6 +2483,7 @@ public partial class IslandWindow : Window
         if (_settings.HoverHighlightEnabled)
             CapsuleShadow.BlurRadius = 24.0;
         UpdateHoverLights();
+        UpdatePet();
     }
 
     private void OnWindowMouseLeave(object sender, MouseEventArgs e)
@@ -2325,6 +2491,7 @@ public partial class IslandWindow : Window
         CapsuleRoot.SetResourceReference(Border.BorderBrushProperty, "Brush.IslandEdge");
         CapsuleShadow.BlurRadius = 24.0;
         UpdateHoverLights();
+        UpdatePet();
     }
 
     private void OnClipLayerPreviewMouseDown(object sender, MouseButtonEventArgs e)
@@ -2533,6 +2700,7 @@ public partial class IslandWindow : Window
 
     private void UpdateCompactDisplay()
     {
+        UpdatePet();
         bool effectiveReducedMotion = _settings.ReducedMotion || ThemePalette.IsSystemReducedMotionEnabled();
         var allSessions = _agentRouter.GetSessionsSnapshot();
         var downloads = _intelligence.Downloads.GetActiveDownloads();
@@ -2659,7 +2827,7 @@ public partial class IslandWindow : Window
 
             _compactShowsDownload = isDl;
             // Leaves room on the right for the percentage, size or "Done", so long file names end in "..."
-            CompactPrimaryText.MaxWidth = 165;
+            CompactTextClip.MaxWidth = 165;
             CompactPrimaryText.Text = primaryUnified.Title;
 
             double trackWidth = Math.Max(140.0, GetTargetGeometry(IslandState.Compact).Width - 40.0);
@@ -2787,7 +2955,7 @@ public partial class IslandWindow : Window
                 AgentActivityState.WaitingForUserInput => "Needs your answer",
                 _ => currentAction
             };
-            CompactPrimaryText.MaxWidth = 186;
+            CompactTextClip.MaxWidth = 200;
             CompactPrimaryText.Text = $"{GetShortProviderName(_primaryAgentSession.Agent)} · {currentAction}";
 
             if (totalActivities > 1)
@@ -2830,7 +2998,7 @@ public partial class IslandWindow : Window
             return;
         }
 
-        CompactPrimaryText.MaxWidth = 156;
+        CompactTextClip.MaxWidth = 156;
         CompactAgentBadge.Visibility = Visibility.Collapsed;
         CompactAgentExtraText.Visibility = Visibility.Collapsed;
 
@@ -2840,7 +3008,7 @@ public partial class IslandWindow : Window
             CompactStatusDot.Visibility = Visibility.Visible;
             CompactEqualizer.Visibility = Visibility.Collapsed;
             CompactEqualizer.IsPlaying = false;
-            CompactPrimaryText.MaxWidth = 100;
+            CompactTextClip.MaxWidth = 100;
             CompactPrimaryText.Text = meeting.Title;
             CompactSecondaryText.Text = meeting.When;
             CompactSecondaryText.Visibility = Visibility.Visible;
@@ -3867,15 +4035,7 @@ public partial class IslandWindow : Window
         HubMediaArt.Visibility = showArt ? Visibility.Visible : Visibility.Collapsed;
 
         var ctx = RefreshAdaptiveContext();
-        if (ctx.Mode != DesktopContextMode.Ambient)
-        {
-            HubContextText.Text = ctx.ModeLabel;
-            HubContextBadge.Visibility = Visibility.Visible;
-        }
-        else
-        {
-            HubContextBadge.Visibility = Visibility.Collapsed;
-        }
+        _liveMode = ctx.Mode != DesktopContextMode.Ambient ? ctx.ModeLabel : null;
 
         HubMediaSubtext.Text = _settings.MediaIntegrationEnabled && _latestMedia.HasActiveSession
             ? (_latestMedia.IsActivelyPlaying ? _latestMedia.Title : $"Paused · {_latestMedia.Title}")
@@ -3914,6 +4074,95 @@ public partial class IslandWindow : Window
         HubSystemBtn.IsEnabled = _settings.SystemMonitorEnabled;
 
         ApplyHomeStyle();
+        ShowLiveLine(animate: false);
+    }
+
+    private DispatcherTimer? _liveLineTimer;
+    private int _liveLineIndex;
+    private string? _liveMode;
+
+    // Runs only while the home screen is up
+    private void OnHubVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!ExpandedHubPanel.IsVisible)
+        {
+            _liveLineTimer?.Stop();
+            return;
+        }
+
+        if (_liveLineTimer is null)
+        {
+            _liveLineTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2500) };
+            _liveLineTimer.Tick += (_, _) =>
+            {
+                _liveLineIndex++;
+                ShowLiveLine(animate: true);
+            };
+        }
+
+        _liveLineIndex = 0;
+        ShowLiveLine(animate: false);
+        _liveLineTimer.Start();
+    }
+
+    // What is worth saying right now, most important first
+    private List<string> LiveLines()
+    {
+        var lines = new List<string>();
+        var now = DateTime.Now;
+
+        if (_settings.AgentIntelligenceEnabled)
+        {
+            var counts = _agentRouter.GetOverviewCounts();
+            string name = _primaryAgentSession?.AgentDisplayName ?? "An agent";
+            if (counts.WaitingCount > 0)
+                lines.Add(counts.WaitingCount == 1 ? $"{name} needs you" : $"{counts.WaitingCount} agents need you");
+            if (counts.WorkingCount > 0)
+                lines.Add(counts.WorkingCount == 1 ? $"{name} is working" : $"{counts.WorkingCount} agents working");
+        }
+
+        int downloads = _intelligence.Downloads.GetActiveDownloads().Count;
+        if (downloads > 0)
+            lines.Add(downloads == 1 ? "Downloading a file" : $"Downloading {downloads} files");
+
+        if (_latestLiveActivity.IsActive)
+            lines.Add($"Focus · {_latestLiveActivity.FormattedRemaining} left");
+
+        if (_settings.MediaIntegrationEnabled && _latestMedia.HasActiveSession && _latestMedia.IsActivelyPlaying)
+            lines.Add($"♪ {_latestMedia.Title}");
+
+        if (_settings.CalendarEnabled)
+            lines.Add(DescribeNextEvent(now) is { } next ? $"Next: {next}" : "Nothing else planned");
+
+        if (_latestMetrics.IsBatteryPresent)
+            lines.Add($"Battery {_latestMetrics.BatteryPercent}%");
+
+        if (_liveMode is not null)
+            lines.Add($"{_liveMode} mode");
+
+        if (lines.Count == 0)
+            lines.Add(now.ToString("dddd, d MMMM"));
+
+        return lines;
+    }
+
+    private void ShowLiveLine(bool animate)
+    {
+        var lines = LiveLines();
+        string text = lines[_liveLineIndex % lines.Count];
+        if (HubLiveLine.Text == text)
+            return;
+
+        HubLiveLine.Text = text;
+        if (!animate || !_settings.AnimationsEnabled || _settings.ReducedMotion)
+            return;
+
+        // The new line rises into place
+        var time = TimeSpan.FromMilliseconds(260);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        HubLiveLine.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, time) { EasingFunction = ease });
+        ((TranslateTransform)HubLiveLine.RenderTransform).BeginAnimation(
+            TranslateTransform.YProperty, new DoubleAnimation(8, 0, time) { EasingFunction = ease });
     }
 
     private DispatcherTimer? _styleNameTimer;
@@ -3940,6 +4189,7 @@ public partial class IslandWindow : Window
             _ => "Default"
         };
         HomeStyleName.Visibility = Visibility.Visible;
+        HubWordmark.Visibility = Visibility.Hidden;
 
         if (_styleNameTimer is null)
         {
@@ -3948,6 +4198,7 @@ public partial class IslandWindow : Window
             {
                 _styleNameTimer.Stop();
                 HomeStyleName.Visibility = Visibility.Collapsed;
+                HubWordmark.Visibility = Visibility.Visible;
                 _pendingStyle = null;
             };
         }
