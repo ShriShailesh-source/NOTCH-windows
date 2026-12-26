@@ -101,7 +101,7 @@ internal static class SelfTest
             companion.SelectTab("tasks");
             int before = engine.Companion.QueryTasks(true).Count;
             companion.TaskInputBox.Text = "Self test task";
-            PressText(companion, "+ Add");
+            PressText(companion, "Add");
             return engine.Companion.QueryTasks(true).Count == before + 1 && companion.TaskInputBox.Text.Length == 0;
         });
         Check("Companion: edit a task", () =>
@@ -111,7 +111,7 @@ internal static class SelfTest
             PressText(companion, "Edit");
             bool editing = companion.AddTaskBtn.Content as string == "Save";
             Press(companion.AddTaskBtn);
-            return editing && companion.AddTaskBtn.Content as string == "+ Add"
+            return editing && companion.AddTaskBtn.Content as string == "Add"
                 && engine.Companion.QueryTasks(true).Count == before;
         });
         Check("Companion: save a note", () =>
@@ -126,7 +126,7 @@ internal static class SelfTest
             companion.SelectTab("clocks");
             int before = engine.Companion.GetReminders().Count;
             companion.ReminderInputBox.Text = "Self test reminder";
-            PressText(companion, "+15m");
+            PressText(companion, "in 15m");
             return engine.Companion.GetReminders().Count == before + 1;
         });
         Check("Companion: stopwatch starts and pauses", () =>

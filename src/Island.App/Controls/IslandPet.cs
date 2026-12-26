@@ -17,7 +17,7 @@ public enum PetMood
     Tired
 }
 
-/// <summary>A tiny blob with two eyes that lives in the island and shows what is going on.</summary>
+/// <summary>A tiny liquid drop with two eyes that lives in the island and shows what is going on.</summary>
 public sealed class IslandPet : Canvas
 {
     private readonly Canvas _body = new() { Width = 24, Height = 20, RenderTransformOrigin = new Point(0.5, 1) };
@@ -40,15 +40,15 @@ public sealed class IslandPet : Canvas
 
         var shape = new Path
         {
-            Fill = new SolidColorBrush(Color.FromRgb(0xF5, 0xF7, 0xFA)),
-            // Round on top, a little flatter underneath
-            Data = Geometry.Parse("M0,11 C0,4.5 5,1 12,1 C19,1 24,4.5 24,11 C24,16.5 20.5,19 16,19 L8,19 C3.5,19 0,16.5 0,11 Z")
+            Fill = new LinearGradientBrush(Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0xAE, 0xB7, 0xC8), 90),
+            // A drop of water: a soft point on top, round underneath
+            Data = Geometry.Parse("M12,0 C13,0 20.5,7.5 20.5,12 C20.5,16.5 16.7,19.5 12,19.5 C7.3,19.5 3.5,16.5 3.5,12 C3.5,7.5 11,0 12,0 Z")
         };
         _body.Children.Add(shape);
         _body.Children.Add(_leftEye);
         _body.Children.Add(_rightEye);
-        SetLeft(_leftEye, 6);
-        SetLeft(_rightEye, 14);
+        SetLeft(_leftEye, 8.2);
+        SetLeft(_rightEye, 13.4);
 
         var transforms = new TransformGroup();
         transforms.Children.Add(_scale);
@@ -108,10 +108,10 @@ public sealed class IslandPet : Canvas
         _tilt.CenterX = 12;
         _tilt.CenterY = 19;
 
-        double eye = _mood switch { PetMood.Sleep => 1.5, PetMood.Tired => 2.8, _ => 5 };
+        double eye = _mood switch { PetMood.Sleep => 1.2, PetMood.Tired => 2.2, _ => 3.6 };
         _leftEye.Height = _rightEye.Height = eye;
-        SetTop(_leftEye, 11.5 - eye / 2);
-        SetTop(_rightEye, 11.5 - eye / 2);
+        SetTop(_leftEye, 12.5 - eye / 2);
+        SetTop(_rightEye, 12.5 - eye / 2);
         _leftFoot.Visibility = _rightFoot.Visibility = _mood == PetMood.Run ? Visibility.Visible : Visibility.Collapsed;
         _snore.Visibility = _mood == PetMood.Sleep ? Visibility.Visible : Visibility.Collapsed;
 
@@ -167,22 +167,22 @@ public sealed class IslandPet : Canvas
     private static void Blink(Rectangle eye)
     {
         var blink = new DoubleAnimationUsingKeyFrames { RepeatBehavior = RepeatBehavior.Forever };
-        blink.KeyFrames.Add(new DiscreteDoubleKeyFrame(5, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+        blink.KeyFrames.Add(new DiscreteDoubleKeyFrame(3.6, KeyTime.FromTimeSpan(TimeSpan.Zero)));
         blink.KeyFrames.Add(new DiscreteDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(2.8))));
-        blink.KeyFrames.Add(new DiscreteDoubleKeyFrame(5, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(2.95))));
+        blink.KeyFrames.Add(new DiscreteDoubleKeyFrame(3.6, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(2.95))));
         Timeline.SetDesiredFrameRate(blink, 20);
         eye.BeginAnimation(HeightProperty, blink);
     }
 
     private static Rectangle Eye() => new()
     {
-        Width = 3.5, Height = 5, RadiusX = 1.7, RadiusY = 1.7,
+        Width = 2.4, Height = 3.6, RadiusX = 1.2, RadiusY = 1.2,
         Fill = new SolidColorBrush(Color.FromRgb(0x0A, 0x0B, 0x0F))
     };
 
     private static Ellipse Foot() => new()
     {
         Width = 4, Height = 3,
-        Fill = new SolidColorBrush(Color.FromRgb(0xF5, 0xF7, 0xFA))
+        Fill = new SolidColorBrush(Color.FromRgb(0xC4, 0xCC, 0xDA))
     };
 }

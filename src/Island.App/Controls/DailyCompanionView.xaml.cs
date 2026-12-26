@@ -55,6 +55,31 @@ public partial class DailyCompanionView : UserControl
         WeatherCityBox.Text = city;
     }
 
+    private const double FullHeight = 428;
+    private const double ShortestHeight = 220;
+
+    public double PreferredHeight { get; private set; } = FullHeight;
+
+    public event EventHandler? PreferredHeightChanged;
+
+    private void QueueHeightFit() => Dispatcher.BeginInvoke(new Action(FitHeight), System.Windows.Threading.DispatcherPriority.Loaded);
+
+    private void FitHeight()
+    {
+        if (!IsVisible) return;
+        double height = FullHeight;
+        if (BriefingTab.Visibility != Visibility.Visible)
+        {
+            RootGrid.Measure(new Size(492, double.PositiveInfinity));
+            height = Math.Clamp(Math.Ceiling(RootGrid.DesiredSize.Height + 8), ShortestHeight, FullHeight);
+            RootGrid.InvalidateMeasure();
+        }
+        if (Math.Abs(height - PreferredHeight) < 1.0) return;
+        PreferredHeight = height;
+        Height = height;
+        PreferredHeightChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public void SelectTab(string tab)
     {
         BriefingTab.Visibility = tab == "briefing" ? Visibility.Visible : Visibility.Collapsed;
@@ -70,6 +95,7 @@ public partial class DailyCompanionView : UserControl
         if (_engine is null || _calendar is null || _settingsService is null || _liveActivity is null)
             return;
 
+        QueueHeightFit(); // runs once the lists below have been filled
         HighlightTabs();
         SyncWeatherCity();
         var s = _settingsService.Current;
@@ -140,7 +166,7 @@ public partial class DailyCompanionView : UserControl
         else
         {
             bool noCity = wx.Status == WeatherStatus.Unconfigured;
-            WeatherPrimaryText.Text = "--";
+            WeatherPrimaryText.Text = string.Empty;
             WeatherConditionText.Text = wx.Status == WeatherStatus.Disabled ? "Weather is off" : noCity ? "No city set" : "No weather yet";
             WeatherCityButton.Content = noCity ? "Set city" : s.WeatherLocationQuery;
             WeatherDetailText.Text = noCity ? "Type a city and press Update to see the weather." : wx.StatusDetail;
@@ -580,7 +606,7 @@ public partial class DailyCompanionView : UserControl
         foreach (var (b, c) in map)
         {
             bool active = c.Visibility == Visibility.Visible;
-            b.Background = (Brush)Application.Current.Resources[active ? "Brush.ElevatedCard" : "Brush.ControlFill"];
+            b.Background = active ? (Brush)Application.Current.Resources["Brush.ControlHover"] : Brushes.Transparent;
             b.Foreground = (Brush)Application.Current.Resources[active ? "Brush.TextPrimary" : "Brush.TextSecondary"];
         }
     }

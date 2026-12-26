@@ -421,7 +421,7 @@ public static class MiniToolsEngine
             return (false, new bool[0, 0], 0, bytes.Length, $"Too long ({bytes.Length}/106 UTF-8 bytes max for V1–V6 M)");
 
         var (matrix, version) = QrCodeEncoder.EncodeByteModeLevelM(bytes);
-        return (true, matrix, version, bytes.Length, $"ISO QR V{version} · ECC-M · {bytes.Length}/106 B");
+        return (true, matrix, version, bytes.Length, "Ready to scan");
     }
 
     public static bool[,] BuildOfflineCodeMatrix(string payload)

@@ -231,7 +231,8 @@ public partial class MiniToolsView : UserControl
     private static void HighlightTab(Button btn, bool active)
     {
         // Resource references follow the theme even when it is applied after this runs.
-        btn.SetResourceReference(Control.BackgroundProperty, active ? "Brush.ElevatedCard" : "Brush.ControlFill");
+        if (active) btn.SetResourceReference(Control.BackgroundProperty, "Brush.ControlHover");
+        else btn.Background = Brushes.Transparent;
         btn.SetResourceReference(Control.ForegroundProperty, active ? "Brush.TextPrimary" : "Brush.TextSecondary");
     }
 
@@ -704,7 +705,7 @@ public partial class MiniToolsView : UserControl
         if (!string.IsNullOrEmpty(_lastQrSvg))
         {
             Clipboard.SetText(_lastQrSvg);
-            Toast("Copied ISO QR SVG");
+            Toast("Copied as SVG");
         }
     }
 

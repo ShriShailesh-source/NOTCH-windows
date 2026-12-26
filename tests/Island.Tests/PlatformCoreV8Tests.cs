@@ -152,6 +152,6 @@ public sealed class PlatformCoreV8Tests : IDisposable
         Assert.True(svc.Current.ClipboardMonitoringEnabled);
         Assert.False(svc.Current.AgentEnableCodex);
         Assert.True(svc.Current.OnboardingCompleted);
-        Assert.Equal(10, svc.Current.SettingsSchemaVersion);
+        Assert.Equal(11, svc.Current.SettingsSchemaVersion);
     }
 }

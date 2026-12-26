@@ -137,7 +137,6 @@
                     <!-- Draggable Brand Header -->
                     <Border Grid.Row="0" Background="Transparent" MouseLeftButtonDown="OnTitleBarDrag" Padding="6,4">
                         <StackPanel Orientation="Horizontal">
-                            <Border Width="24" Height="12" CornerRadius="6" Background="{DynamicResource Brush.AccentPrimary}" Margin="0,0,9,0" VerticalAlignment="Center" />
                             <TextBlock Text="ISLAND" Style="{StaticResource Type.DisplayTitle}" FontSize="15" VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>
@@ -243,12 +242,12 @@
                                             <TextBlock Text="Restrained highlight colour with instant live preview" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <ComboBox x:Name="AccentCombo" Grid.Column="2" Width="188" VerticalAlignment="Center" SelectionChanged="OnComboSelectionChanged">
-                                            <ComboBoxItem Content="Ice Blue (Default)" Tag="IceBlue" />
+                                            <ComboBoxItem Content="Ice Blue" Tag="IceBlue" />
                                             <ComboBoxItem Content="Muted Violet" Tag="Violet" />
                                             <ComboBoxItem Content="Slate Blue" Tag="SlateBlue" />
                                             <ComboBoxItem Content="Warm Champagne" Tag="Champagne" />
                                             <ComboBoxItem Content="Dusk Rose" Tag="DuskRose" />
-                                            <ComboBoxItem Content="Monochrome Silver" Tag="Silver" />
+                                            <ComboBoxItem Content="Silver (Default)" Tag="Silver" />
                                         </ComboBox>
                                     </Grid>
 

@@ -123,7 +123,7 @@ public partial class CalendarEventWindow : Window
             });
             if (date == chosen)
             {
-                cell.SetResourceReference(BackgroundProperty, "Brush.AccentPrimary");
+                cell.SetResourceReference(BackgroundProperty, "Brush.ActivityDownload");
                 cell.SetResourceReference(ForegroundProperty, "Brush.AccentForeground");
             }
             days.Children.Add(cell);

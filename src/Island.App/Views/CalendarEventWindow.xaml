@@ -16,7 +16,7 @@
         ResizeMode="NoResize">
 
     <Grid Margin="18">
-    <Border Background="{DynamicResource Brush.DialogBg}" CornerRadius="20">
+    <Border Background="{DynamicResource Brush.DialogBg}" CornerRadius="28">
         <Border.Effect>
             <DropShadowEffect BlurRadius="28" ShadowDepth="8" Opacity="0.52" Color="#000000" />
         </Border.Effect>
@@ -25,7 +25,7 @@
             Background="Transparent"
             BorderBrush="{DynamicResource Brush.GlassBorder}"
             BorderThickness="1"
-            CornerRadius="20">
+            CornerRadius="28">
 
         <Grid>
             <Grid.RowDefinitions>
@@ -52,7 +52,7 @@
             <!-- Event Form -->
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="24,2,24,8">
                 <StackPanel>
-                    <TextBlock Text="TITLE" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
+                    <TextBlock Text="Title" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
                     <TextBox x:Name="TitleBox" Style="{StaticResource AuroraTextBoxStyle}" MaxLength="120" Margin="0,0,0,11" />
 
                     <Grid Margin="0,0,0,11">
@@ -63,7 +63,7 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="DATE" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
+                            <TextBlock Text="Date" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
                             <Grid>
                                 <TextBox x:Name="DateBox" Style="{StaticResource AuroraTextBoxStyle}" Height="36" Padding="10,4,34,4" />
                                 <Button x:Name="DateDropBtn" HorizontalAlignment="Right" Margin="0,0,4,0" Width="28" Height="28"
@@ -81,7 +81,7 @@
                         </StackPanel>
 
                         <StackPanel Grid.Column="2" VerticalAlignment="Bottom" Margin="0,0,0,6">
-                            <TextBlock Text="ALL DAY" Style="{StaticResource Type.MicroSection}" Margin="0,0,0,7" HorizontalAlignment="Right" />
+                            <TextBlock Text="All day" Style="{StaticResource Type.MicroSection}" Margin="0,0,0,7" HorizontalAlignment="Right" />
                             <CheckBox x:Name="AllDayCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right"
                                       Checked="OnAllDayChanged" Unchecked="OnAllDayChanged" />
                         </StackPanel>
@@ -95,7 +95,7 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="START" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
+                            <TextBlock Text="Start" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
                             <Grid>
                                 <TextBox x:Name="StartTimeBox" Style="{StaticResource AuroraTextBoxStyle}" Height="36" Padding="10,4,34,4" Text="09:00" />
                                 <Button x:Name="StartDropBtn" HorizontalAlignment="Right" Margin="0,0,4,0" Width="28" Height="28"
@@ -113,7 +113,7 @@
                         </StackPanel>
 
                         <StackPanel Grid.Column="2">
-                            <TextBlock Text="END" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
+                            <TextBlock Text="End" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
                             <Grid>
                                 <TextBox x:Name="EndTimeBox" Style="{StaticResource AuroraTextBoxStyle}" Height="36" Padding="10,4,34,4" Text="10:00" />
                                 <Button x:Name="EndDropBtn" HorizontalAlignment="Right" Margin="0,0,4,0" Width="28" Height="28"
@@ -139,12 +139,12 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="LOCATION (OPTIONAL)" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
+                            <TextBlock Text="Location (optional)" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
                             <TextBox x:Name="LocationBox" Style="{StaticResource AuroraTextBoxStyle}" />
                         </StackPanel>
 
                         <StackPanel Grid.Column="2">
-                            <TextBlock Text="REMINDER" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
+                            <TextBlock Text="Reminder" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
                             <ComboBox x:Name="ReminderCombo" Height="36">
                                 <ComboBoxItem Content="None" Tag="" />
                                 <ComboBoxItem Content="At start time" Tag="0" />
@@ -156,7 +156,7 @@
                         </StackPanel>
                     </Grid>
 
-                    <TextBlock Text="DESCRIPTION (OPTIONAL)" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
+                    <TextBlock Text="Description (optional)" Style="{StaticResource Type.MicroSection}" Margin="2,0,0,5" />
                     <TextBox x:Name="DescriptionBox"
                              Style="{StaticResource AuroraTextBoxStyle}"
                              AcceptsReturn="True"
@@ -193,7 +193,7 @@
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button Style="{StaticResource SecondaryGlassButtonStyle}" Content="Cancel" Click="OnCancelClicked" Margin="0,0,10,0" />
-                        <Button x:Name="SaveBtn" Style="{StaticResource PrimaryGlassButtonStyle}" Content="Save Event" Click="OnSaveClicked" />
+                        <Button x:Name="SaveBtn" Style="{StaticResource PrimaryGlassButtonStyle}" Content="Save Event" Click="OnSaveClicked" Background="{DynamicResource Brush.ActivityDownload}" />
                     </StackPanel>
                 </Grid>
             </Border>

@@ -60,13 +60,15 @@
         </Grid>
 
         <!-- Tool Tabs -->
-        <UniformGrid Grid.Row="1" Columns="5" Margin="0,0,0,10">
-            <Button x:Name="TabCalcBtn" Content="Calc" Style="{StaticResource PillTabButtonStyle}" Margin="0,0,4,0" Height="27" Click="OnTabClicked" Tag="Calc" Focusable="False"/>
-            <Button x:Name="TabUnitsBtn" Content="Units" Style="{StaticResource PillTabButtonStyle}" Margin="0,0,4,0" Height="27" Click="OnTabClicked" Tag="Units" Focusable="False"/>
-            <Button x:Name="TabCurrencyBtn" Content="FX" Style="{StaticResource PillTabButtonStyle}" Margin="0,0,4,0" Height="27" Click="OnTabClicked" Tag="Currency" Focusable="False"/>
-            <Button x:Name="TabQrBtn" Content="QR" Style="{StaticResource PillTabButtonStyle}" Margin="0,0,4,0" Height="27" Click="OnTabClicked" Tag="Qr" Focusable="False"/>
+        <Border Grid.Row="1" Background="{DynamicResource Brush.ControlFill}" CornerRadius="17" Padding="3" Margin="0,0,0,10">
+            <UniformGrid Columns="5">
+            <Button x:Name="TabCalcBtn" Content="Calc" Style="{StaticResource PillTabButtonStyle}" Height="27" Click="OnTabClicked" Tag="Calc" Focusable="False"/>
+            <Button x:Name="TabUnitsBtn" Content="Units" Style="{StaticResource PillTabButtonStyle}" Height="27" Click="OnTabClicked" Tag="Units" Focusable="False"/>
+            <Button x:Name="TabCurrencyBtn" Content="FX" Style="{StaticResource PillTabButtonStyle}" Height="27" Click="OnTabClicked" Tag="Currency" Focusable="False"/>
+            <Button x:Name="TabQrBtn" Content="QR" Style="{StaticResource PillTabButtonStyle}" Height="27" Click="OnTabClicked" Tag="Qr" Focusable="False"/>
             <Button x:Name="TabColorBtn" Content="Color" Style="{StaticResource PillTabButtonStyle}" Height="27" Click="OnTabClicked" Tag="Color" Focusable="False"/>
         </UniformGrid>
+        </Border>
 
         <!-- 1. Calculator -->
         <Grid x:Name="CalcTab" Grid.Row="2" Visibility="Visible">
@@ -349,7 +351,7 @@
             </Grid.ColumnDefinitions>
             <StackPanel Margin="0,0,12,0">
                 <Grid Margin="0,0,0,4">
-                    <TextBlock Text="Text or URL (UTF-8 max 106 bytes)" FontSize="10" Foreground="{DynamicResource Brush.TextMuted}"/>
+                    <TextBlock Text="Text or link" FontSize="10" Foreground="{DynamicResource Brush.TextMuted}"/>
                 </Grid>
                 <TextBox x:Name="QrInputBox"
                          Style="{StaticResource AuroraTextBoxStyle}"

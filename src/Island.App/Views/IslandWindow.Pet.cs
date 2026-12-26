@@ -45,8 +45,24 @@ public partial class IslandWindow
 
         bool animate = _settings.AnimationsEnabled && !_settings.ReducedMotion && !ThemePalette.IsSystemReducedMotionEnabled();
         CompactPet.SetMood(mood, animate);
+        ShowPillPet();
         PeekPet.SetMood(mood, animate);
         HubPet.SetMood(mood, animate);
+    }
+
+    private void SetUpPillPet()
+    {
+        foreach (var picture in new FrameworkElement[] { CompactDownloadIcon, CompactTimerIcon, CompactArtBorder })
+            picture.IsVisibleChanged += (_, _) => ShowPillPet();
+    }
+
+    // One picture on the pill is enough: the drop steps aside for a download, timer or cover
+    private void ShowPillPet()
+    {
+        bool taken = CompactDownloadIcon.Visibility == Visibility.Visible
+            || CompactTimerIcon.Visibility == Visibility.Visible
+            || CompactArtBorder.Visibility == Visibility.Visible;
+        CompactPet.Visibility = _settings.PetEnabled && !taken ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void CelebrateWithPet()

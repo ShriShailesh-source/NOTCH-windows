@@ -75,7 +75,7 @@ public sealed class VisualEvolutionV9Tests
             Assert.Equal(39.1, geomScaled.CornerRadius, precision: 1);
 
             var reset = svc.ResetToDefaults();
-            Assert.Equal(IslandAccentId.IceBlue, reset.Accent);
+            Assert.Equal(IslandAccentId.Silver, reset.Accent);
             Assert.Equal(AnimationIntensity.Balanced, reset.AnimationIntensity);
             Assert.Equal(CompactAppearanceStyle.Ambient, reset.CompactStyle);
             Assert.Equal(1.0, reset.CornerRadiusScale);

@@ -265,6 +265,7 @@ public partial class IslandWindow : Window
     {
         InitializeComponent();
         SetUpMarquee();
+        SetUpPillPet();
         PreviewMouseWheel += OnIslandWheel;
         ExpandedHubPanel.IsVisibleChanged += OnHubVisibilityChanged;
 
@@ -390,6 +391,11 @@ public partial class IslandWindow : Window
         {
             if (_stateMachine.CurrentState == IslandState.MiniTools)
                 AnimateToState(IslandState.MiniTools);
+        };
+        DailyCompanionPanel.PreferredHeightChanged += (_, _) =>
+        {
+            if (_stateMachine.CurrentState == IslandState.DailyCompanion)
+                AnimateToState(IslandState.DailyCompanion);
         };
         MiniToolsPanel.BackRequested += (_, _) => _stateMachine.TransitionTo(IslandState.ExpandedHub);
         MiniToolsPanel.CollapseRequested += (_, _) => _stateMachine.TransitionTo(IslandState.Compact);
@@ -1460,6 +1466,7 @@ public partial class IslandWindow : Window
             IslandState.AgentActivity => _agentPanelHeight,
             IslandState.Media when !_latestMedia.HasActiveSession => MediaIdleHeight,
             IslandState.MiniTools => MiniToolsPanel.PreferredHeight,
+            IslandState.DailyCompanion => DailyCompanionPanel.PreferredHeight,
             IslandState.Calendar => _calendarPanelHeight,
             _ => null
         };
@@ -1957,6 +1964,8 @@ public partial class IslandWindow : Window
 
     private void OnStateChanged(IslandState nextState)
     {
+        if (_stateMachine.CurrentState == IslandState.Compact)
+            SetHeaderExtras(false);
         if (_isPeeking && nextState != IslandState.Compact)
             EndPeek();
         UpdateMicDot();
@@ -2543,6 +2552,12 @@ public partial class IslandWindow : Window
     private void OnSwitchToLiveActivityClicked(object sender, RoutedEventArgs e) => SwitchToState(IslandState.LiveActivity);
     private void OnSwitchToAgentActivityClicked(object sender, RoutedEventArgs e) => SwitchToState(IslandState.AgentActivity);
     private void OnSwitchToIntelligenceClicked(object sender, RoutedEventArgs e) => SwitchToState(IslandState.Intelligence);
+    private void OnHeaderMoreClicked(object sender, RoutedEventArgs e)
+        => SetHeaderExtras(HeaderPinBtn.Visibility != Visibility.Visible);
+
+    private void SetHeaderExtras(bool shown)
+        => HeaderRadarBtn.Visibility = HeaderPinBtn.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+
     private void OnOpenCommandCentreClicked(object sender, RoutedEventArgs e) => OpenCommandCentreRequested?.Invoke(this, EventArgs.Empty);
     private void OnOpenSettingsClicked(object sender, RoutedEventArgs e) => OpenSettingsRequested?.Invoke(this, EventArgs.Empty);
     private void OnOpenWallpapersClicked(object sender, RoutedEventArgs e) => OpenWallpapersRequested?.Invoke(this, EventArgs.Empty);
@@ -3573,7 +3588,7 @@ public partial class IslandWindow : Window
         CalendarDaysGrid.Children.Clear();
         var primaryBrush = (Brush)Application.Current.Resources["Brush.TextPrimary"];
         var mutedBrush = (Brush)Application.Current.Resources["Brush.TextMuted"];
-        var accentBrush = (Brush)Application.Current.Resources["Brush.AccentPrimary"];
+        var accentBrush = (Brush)Application.Current.Resources["Brush.ActivityDownload"]; // the calendar stays blue
         var accentFg = (Brush)Application.Current.Resources["Brush.AccentForeground"];
         var accentSecondary = (Brush)Application.Current.Resources["Brush.AccentSecondary"];
 
@@ -4668,7 +4683,7 @@ public partial class IslandWindow : Window
     }
 
     private const double AgentPanelMaxHeight = 432.0;
-    private const double AgentPanelMinHeight = 240.0;
+    private const double AgentPanelMinHeight = 172.0;
     private double _agentPanelHeight = AgentPanelMaxHeight;
 
     private void RenderAgentActivityView()
@@ -4883,7 +4898,7 @@ public partial class IslandWindow : Window
         foreach (var (btn, grid) in tabs)
         {
             bool active = grid.Visibility == Visibility.Visible;
-            btn.Background = (Brush)Application.Current.Resources[active ? "Brush.ElevatedCard" : "Brush.ControlFill"];
+            btn.Background = active ? (Brush)Application.Current.Resources["Brush.ControlHover"] : Brushes.Transparent;
             btn.Foreground = (Brush)Application.Current.Resources[active ? "Brush.TextPrimary" : "Brush.TextSecondary"];
         }
     }
@@ -5582,7 +5597,7 @@ public partial class IslandWindow : Window
             var r = new Grid { Margin = new Thickness(0, 2, 0, 2) };
             r.Children.Add(new TextBlock
             {
-                Text = $"{app.AgentDisplayName} · {app.ProjectName} {(app.ProcessId.HasValue ? $"(PID {app.ProcessId})" : "")}",
+                Text = $"{app.AgentDisplayName} · {app.ProjectName}",
                 Style = (Style)Application.Current.Resources["Type.Caption"],
                 FontSize = 11,
                 Foreground = (Brush)Application.Current.Resources["Brush.TextSecondary"],
@@ -5756,7 +5771,7 @@ public partial class IslandWindow : Window
             ? selected.TaskTitle
             : (!string.IsNullOrWhiteSpace(selected.TaskDescription) ? selected.TaskDescription : $"{selected.AgentDisplayName} task");
 
-        string pidSuffix = selected.ProcessId.HasValue ? $" · PID {selected.ProcessId}" : string.Empty;
+        string pidSuffix = string.Empty;
         string modelSuffix = string.IsNullOrWhiteSpace(selected.ModelName) ? string.Empty : $" · {selected.ModelName}";
         string browserTabSuffix = selected.DetectionMethod == AgentDetectionMethod.BrowserUiObserver
             ? $" · chatgpt.com · {(selected.TabActive ? "Active tab" : "Background tab")}"

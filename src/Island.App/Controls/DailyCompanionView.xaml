@@ -61,7 +61,7 @@
             <Setter Property="FontSize" Value="13" />
         </Style>
     </UserControl.Resources>
-    <Grid Margin="20,16,20,14">
+    <Grid x:Name="RootGrid" Margin="20,16,20,14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="10" />
@@ -81,10 +81,14 @@
             </StackPanel>
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <Button x:Name="TabBriefingBtn" Style="{StaticResource PillTabButtonStyle}" Padding="9,4" Margin="0,0,3,0" Content="Briefing" Click="OnTabBriefingClicked" />
-                <Button x:Name="TabTasksBtn" Style="{StaticResource PillTabButtonStyle}" Padding="9,4" Margin="0,0,3,0" Content="Tasks" Click="OnTabTasksClicked" />
-                <Button x:Name="TabNotesBtn" Style="{StaticResource PillTabButtonStyle}" Padding="9,4" Margin="0,0,3,0" Content="Notes" Click="OnTabNotesClicked" />
-                <Button x:Name="TabClocksBtn" Style="{StaticResource PillTabButtonStyle}" Padding="9,4" Margin="0,0,4,0" Content="Clocks" Click="OnTabClocksClicked" />
+                <Border Background="{DynamicResource Brush.ControlFill}" CornerRadius="17" Padding="3" Margin="0,0,8,0">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="TabBriefingBtn" Style="{StaticResource PillTabButtonStyle}" Padding="9,4" Content="Briefing" Click="OnTabBriefingClicked" />
+                        <Button x:Name="TabTasksBtn" Style="{StaticResource PillTabButtonStyle}" Padding="9,4" Content="Tasks" Click="OnTabTasksClicked" />
+                        <Button x:Name="TabNotesBtn" Style="{StaticResource PillTabButtonStyle}" Padding="9,4" Content="Notes" Click="OnTabNotesClicked" />
+                        <Button x:Name="TabClocksBtn" Style="{StaticResource PillTabButtonStyle}" Padding="9,4" Content="Clocks" Click="OnTabClocksClicked" />
+                    </StackPanel>
+                </Border>
                 <Button Style="{StaticResource IslandIconButtonStyle}" Width="32" Height="32" Click="OnCollapseClicked" ToolTip="Collapse">
                     <Path Width="10" Height="10" Stretch="Uniform"
                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"

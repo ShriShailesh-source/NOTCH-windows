@@ -50,7 +50,7 @@ public sealed class AppSettings
     public HomeScreenStyle HomeStyle { get; set; } = HomeScreenStyle.Classic;
 
     public IslandThemeId Theme { get; set; } = IslandThemeId.ObsidianGlass;
-    public IslandAccentId Accent { get; set; } = IslandAccentId.IceBlue;
+    public IslandAccentId Accent { get; set; } = IslandAccentId.Silver;
 
     public bool MediaIntegrationEnabled { get; set; } = true;
     public bool CalendarEnabled { get; set; } = true;
@@ -165,7 +165,9 @@ public sealed class AppSettings
         DesktopMemoryRetentionDays = Math.Clamp(DesktopMemoryRetentionDays, 1, 90);
         // Once only: move off the brownish champagne accent. It can still be picked again in Settings.
         if (SettingsSchemaVersion < 10 && Accent == IslandAccentId.Champagne) Accent = IslandAccentId.IceBlue;
-        SettingsSchemaVersion = Math.Max(10, SettingsSchemaVersion);
+        // Once only: blue now belongs to the calendar, so the old blue default becomes silver
+        if (SettingsSchemaVersion < 11 && Accent == IslandAccentId.IceBlue) Accent = IslandAccentId.Silver;
+        SettingsSchemaVersion = Math.Max(11, SettingsSchemaVersion);
         CornerRadiusScale = Math.Clamp(CornerRadiusScale, 0.8, 1.25);
         FontScale = Math.Clamp(FontScale, 0.9, 1.15);
         if (!Enum.IsDefined(AnimationIntensity))
@@ -198,7 +200,7 @@ public sealed class AppSettings
         if (!Enum.IsDefined(Theme))
             Theme = IslandThemeId.ObsidianGlass;
         if (!Enum.IsDefined(Accent))
-            Accent = IslandAccentId.IceBlue;
+            Accent = IslandAccentId.Silver;
     }
 
     public AppSettings Clone() => new()
