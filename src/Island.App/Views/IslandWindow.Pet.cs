@@ -14,13 +14,6 @@ public partial class IslandWindow
     private void UpdatePet()
     {
         bool shown = _settings.PetEnabled;
-        var visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-        CompactPet.Visibility = PeekPet.Visibility = HubPet.Visibility = visibility;
-        PeekDateText.Margin = new Thickness(0, 26, shown ? 50 : 20, 0);
-
-        // The pet takes the place of the little status dot
-        CompactStatusDot.Width = shown ? 0 : 5.5;
-        CompactStatusDot.Margin = new Thickness(0, 0, shown ? 0 : 8, 0);
 
         PetMood mood = PetMood.Sleep;
         if (shown)
@@ -38,31 +31,30 @@ public partial class IslandWindow
                 mood = PetMood.Awake;
         }
 
-        // While it is showing what Claude is doing, the pet stands in for the star badge
-        bool forAgent = mood is PetMood.Run or PetMood.Hop;
-        CompactAgentBadge.Width = forAgent ? 0 : 18;
-        CompactAgentBadge.Margin = new Thickness(0, 0, forAgent ? 0 : 7, 0);
-
         bool animate = _settings.AnimationsEnabled && !_settings.ReducedMotion && !ThemePalette.IsSystemReducedMotionEnabled();
-        CompactPet.SetMood(mood, animate);
-        ShowPillPet();
-        PeekPet.SetMood(mood, animate);
-        HubPet.SetMood(mood, animate);
+        Peeker.SetMood(mood, animate);
+        PlacePeeker();
     }
 
-    private void SetUpPillPet()
+    // It hangs under the left side of the pill, and steps away while a panel is open
+    private void PlacePeeker()
     {
-        foreach (var picture in new FrameworkElement[] { CompactDownloadIcon, CompactTimerIcon, CompactArtBorder })
-            picture.IsVisibleChanged += (_, _) => ShowPillPet();
-    }
+        bool show = _settings.PetEnabled && _stateMachine.CurrentState == IslandState.Compact;
+        Peeker.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show)
+            return;
 
-    // One picture on the pill is enough: the drop steps aside for a download, timer or cover
-    private void ShowPillPet()
-    {
-        bool taken = CompactDownloadIcon.Visibility == Visibility.Visible
-            || CompactTimerIcon.Visibility == Visibility.Visible
-            || CompactArtBorder.Visibility == Visibility.Visible;
-        CompactPet.Visibility = _settings.PetEnabled && !taken ? Visibility.Visible : Visibility.Collapsed;
+        double pill = CapsuleRoot.Width;
+        double host = HostRootGrid.ActualWidth > 0 ? HostRootGrid.ActualWidth : Width;
+        double pillLeft = _settings.PositionAnchor switch
+        {
+            IslandPositionAnchor.TopLeft => CapsuleRoot.Margin.Left,
+            IslandPositionAnchor.TopRight => host - CapsuleRoot.Margin.Right - pill,
+            _ => (host - pill) / 2
+        };
+        var spot = new Thickness(pillLeft + 18, CapsuleRoot.Margin.Top + CapsuleRoot.Height - 4, 0, 0);
+        if (Peeker.Margin != spot)
+            Peeker.Margin = spot;
     }
 
     private void CelebrateWithPet()
@@ -81,9 +73,9 @@ public partial class IslandWindow
     // Clicking it while it hops goes straight to the agent that is waiting
     private void OnPetClicked(object sender, MouseButtonEventArgs e)
     {
-        if (CompactPet.Mood != PetMood.Hop)
-            return; // an ordinary click on the pill
         e.Handled = true;
+        if (Peeker.Mood != PetMood.Hop)
+            return;
         _isHoverRevealed = true;
         _interactiveSession = true;
         SwitchToState(IslandState.AgentActivity);

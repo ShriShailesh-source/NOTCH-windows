@@ -144,13 +144,6 @@ public sealed class PopWatcher : IDisposable
         row.Children.Add(battery);
         number.Margin = new Thickness(0, 0, 8, 0);
         row.Children.Add(number);
-        if (_settings().PetEnabled)
-        {
-            var pet = new IslandPet { Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
-            pet.SetMood(PetMood.Munch, _settings().AnimationsEnabled && !_settings().ReducedMotion);
-            DockPanel.SetDock(pet, Dock.Left);
-            row.Children.Add(pet);
-        }
         row.Children.Add(Label("Charging", 13, FontWeights.SemiBold, Brushes.White));
         Pop("power", row, TimeSpan.FromSeconds(3));
     }

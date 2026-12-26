@@ -13,65 +13,49 @@ public enum PetMood
     Run,
     Hop,
     Celebrate,
-    Munch,
     Tired
 }
 
-/// <summary>A tiny liquid drop with two eyes that lives in the island and shows what is going on.</summary>
+/// <summary>Someone peeking out from under the island, holding the edge. The top 4px overlap the pill.</summary>
 public sealed class IslandPet : Canvas
 {
-    private readonly Canvas _body = new() { Width = 24, Height = 20, RenderTransformOrigin = new Point(0.5, 1) };
+    private static readonly Brush Dark = Frozen(Color.FromRgb(0x0A, 0x0B, 0x0F));
+    private static readonly Brush Plain = Frozen(Color.FromRgb(0xF5, 0xF7, 0xFA));
+    private static readonly Brush Asking = Frozen(Color.FromRgb(0xFF, 0xB4, 0x5C));
+    private static readonly Brush Done = Frozen(Color.FromRgb(0x8F, 0xF0, 0xBF));
+
+    private readonly Canvas _head = new() { Width = 36, Height = 22 };
+    private readonly Path _face;
     private readonly Rectangle _leftEye = Eye();
     private readonly Rectangle _rightEye = Eye();
-    private readonly Ellipse _leftFoot = Foot();
-    private readonly Ellipse _rightFoot = Foot();
-    private readonly TextBlock _snore;
-    private readonly ScaleTransform _scale = new();
-    private readonly RotateTransform _tilt = new();
+    private readonly Path _leftSmile = Smile();
+    private readonly Path _rightSmile = Smile();
+    private readonly Rectangle _leftPaw = Paw();
+    private readonly Rectangle _rightPaw = Paw();
     private readonly TranslateTransform _move = new();
     private PetMood _mood = PetMood.Sleep;
     private bool _animate = true;
 
     public IslandPet()
     {
-        Width = 24;
-        Height = 20;
-        Background = Brushes.Transparent;
+        Width = 52;
+        Height = 28;
 
-        var shape = new Path
-        {
-            Fill = new LinearGradientBrush(Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0xAE, 0xB7, 0xC8), 90),
-            // A drop of water: a soft point on top, round underneath
-            Data = Geometry.Parse("M12,0 C13,0 20.5,7.5 20.5,12 C20.5,16.5 16.7,19.5 12,19.5 C7.3,19.5 3.5,16.5 3.5,12 C3.5,7.5 11,0 12,0 Z")
-        };
-        _body.Children.Add(shape);
-        _body.Children.Add(_leftEye);
-        _body.Children.Add(_rightEye);
-        SetLeft(_leftEye, 8.2);
-        SetLeft(_rightEye, 13.4);
+        // Flat on top (hidden behind the edge), round underneath
+        _face = new Path { Data = Geometry.Parse("M0,0 L36,0 L36,7 A18,12 0 0 1 0,7 Z") };
+        _head.Children.Add(_face);
+        Place(_head, _leftEye, 11, 6);
+        Place(_head, _rightEye, 22, 6);
+        Place(_head, _leftSmile, 10, 7);
+        Place(_head, _rightSmile, 21, 7);
+        _head.RenderTransform = _move;
 
-        var transforms = new TransformGroup();
-        transforms.Children.Add(_scale);
-        transforms.Children.Add(_tilt);
-        transforms.Children.Add(_move);
-        _body.RenderTransform = transforms;
-
-        _snore = new TextBlock
-        {
-            Text = "z", FontSize = 9, FontWeight = FontWeights.SemiBold,
-            Foreground = new SolidColorBrush(Color.FromArgb(0x80, 0xFF, 0xFF, 0xFF))
-        };
-
-        Children.Add(_leftFoot);
-        Children.Add(_rightFoot);
-        Children.Add(_body);
-        Children.Add(_snore);
-        SetLeft(_leftFoot, 6);
-        SetLeft(_rightFoot, 14);
-        SetTop(_leftFoot, 17);
-        SetTop(_rightFoot, 17);
-        SetLeft(_snore, 22);
-        SetTop(_snore, -5);
+        // The head only shows below the pill's edge
+        var below = new Canvas { Width = 52, Height = 24, ClipToBounds = true };
+        Place(below, _head, 8, 0);
+        Place(this, below, 0, 4);
+        Place(this, _leftPaw, 4, 0);
+        Place(this, _rightPaw, 39, 0);
 
         // Nothing moves while it can't be seen
         IsVisibleChanged += (_, _) => Apply();
@@ -91,68 +75,70 @@ public sealed class IslandPet : Canvas
 
     private void Apply()
     {
-        // Back to a still, neutral pose first
-        foreach (var (target, property) in new (IAnimatable, DependencyProperty)[]
-        {
-            (_scale, ScaleTransform.ScaleXProperty), (_scale, ScaleTransform.ScaleYProperty),
-            (_tilt, RotateTransform.AngleProperty),
-            (_move, TranslateTransform.XProperty), (_move, TranslateTransform.YProperty),
-            (_leftEye, HeightProperty), (_rightEye, HeightProperty),
-            (_leftFoot, TopProperty), (_rightFoot, TopProperty),
-            (_snore, OpacityProperty)
-        })
-        {
-            target.BeginAnimation(property, null);
-        }
+        double from = _move.Y;
+        _move.BeginAnimation(TranslateTransform.YProperty, null);
+        _leftEye.BeginAnimation(HeightProperty, null);
+        _rightEye.BeginAnimation(HeightProperty, null);
+        _leftPaw.BeginAnimation(TopProperty, null);
+        _rightPaw.BeginAnimation(TopProperty, null);
 
-        _tilt.CenterX = 12;
-        _tilt.CenterY = 19;
+        var colour = _mood switch { PetMood.Hop => Asking, PetMood.Celebrate => Done, _ => Plain };
+        _face.Fill = _leftPaw.Fill = _rightPaw.Fill = colour;
 
-        double eye = _mood switch { PetMood.Sleep => 1.2, PetMood.Tired => 2.2, _ => 3.6 };
+        bool happy = _mood == PetMood.Celebrate;
+        _leftEye.Visibility = _rightEye.Visibility = happy ? Visibility.Collapsed : Visibility.Visible;
+        _leftSmile.Visibility = _rightSmile.Visibility = happy ? Visibility.Visible : Visibility.Collapsed;
+        double eye = _mood switch { PetMood.Sleep => 1.2, PetMood.Tired => 2.4, _ => 4.8 };
         _leftEye.Height = _rightEye.Height = eye;
-        SetTop(_leftEye, 12.5 - eye / 2);
-        SetTop(_rightEye, 12.5 - eye / 2);
-        _leftFoot.Visibility = _rightFoot.Visibility = _mood == PetMood.Run ? Visibility.Visible : Visibility.Collapsed;
-        _snore.Visibility = _mood == PetMood.Sleep ? Visibility.Visible : Visibility.Collapsed;
+        SetTop(_leftEye, 9 - eye / 2);
+        SetTop(_rightEye, 9 - eye / 2);
 
+        // How far it leans out: barely while asleep, furthest when it needs you
+        double rest = _mood switch { PetMood.Sleep => -5, PetMood.Tired => -3, PetMood.Hop => 2, _ => 0 };
+        _move.Y = rest;
         if (!_animate || !IsVisible)
             return;
 
         switch (_mood)
         {
-            case PetMood.Sleep:
-                // Breathing is left off on battery, where redrawing all day would matter
-                if (SystemParameters.PowerLineStatus == PowerLineStatus.Offline)
-                    break;
-                _scale.BeginAnimation(ScaleTransform.ScaleYProperty, Loop(1, 0.86, 1500, 12));
-                _snore.BeginAnimation(OpacityProperty, Loop(0.2, 1, 1500, 12));
-                break;
-            case PetMood.Awake:
+            case PetMood.Run:
+                _move.BeginAnimation(TranslateTransform.YProperty, Loop(-1, 2, 420));
+                _leftPaw.BeginAnimation(TopProperty, Loop(0, -1.5, 210));
+                _rightPaw.BeginAnimation(TopProperty, Loop(-1.5, 0, 210));
                 Blink(_leftEye);
                 Blink(_rightEye);
                 break;
-            case PetMood.Run:
-                _move.BeginAnimation(TranslateTransform.XProperty, Loop(-3, 3, 420, 30));
-                _move.BeginAnimation(TranslateTransform.YProperty, Loop(0, -2.5, 140, 30));
-                _leftFoot.BeginAnimation(TopProperty, Loop(17, 14, 140, 30));
-                _rightFoot.BeginAnimation(TopProperty, Loop(14, 17, 140, 30));
-                break;
             case PetMood.Hop:
-                _move.BeginAnimation(TranslateTransform.YProperty, Loop(0, -5, 300, 30));
-                _scale.BeginAnimation(ScaleTransform.ScaleYProperty, Loop(0.92, 1.08, 300, 30));
+                _move.BeginAnimation(TranslateTransform.YProperty, Loop(-2, 3, 300));
                 break;
             case PetMood.Celebrate:
-                _move.BeginAnimation(TranslateTransform.YProperty, Loop(0, -5, 220, 30));
-                _tilt.BeginAnimation(RotateTransform.AngleProperty, Loop(-14, 14, 440, 30));
+                _move.BeginAnimation(TranslateTransform.YProperty, Loop(-3, 2, 220));
                 break;
-            case PetMood.Munch:
-                _scale.BeginAnimation(ScaleTransform.ScaleYProperty, Loop(1, 0.82, 200, 30));
-                _scale.BeginAnimation(ScaleTransform.ScaleXProperty, Loop(1, 1.08, 200, 30));
+            default:
+                // Slides to its new place, then stays still apart from blinking
+                var slide = new DoubleAnimation(from, rest, TimeSpan.FromMilliseconds(260))
+                {
+                    FillBehavior = FillBehavior.Stop,
+                    EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+                };
+                _move.BeginAnimation(TranslateTransform.YProperty, slide);
+                if (_mood == PetMood.Awake)
+                {
+                    Blink(_leftEye);
+                    Blink(_rightEye);
+                }
                 break;
         }
     }
 
-    private static DoubleAnimation Loop(double from, double to, int milliseconds, int framesPerSecond)
+    private static void Place(Canvas canvas, UIElement child, double left, double top)
+    {
+        SetLeft(child, left);
+        SetTop(child, top);
+        canvas.Children.Add(child);
+    }
+
+    private static DoubleAnimation Loop(double from, double to, int milliseconds)
     {
         var animation = new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(milliseconds))
         {
@@ -160,29 +146,37 @@ public sealed class IslandPet : Canvas
             RepeatBehavior = RepeatBehavior.Forever,
             EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
         };
-        Timeline.SetDesiredFrameRate(animation, framesPerSecond);
+        Timeline.SetDesiredFrameRate(animation, 30);
         return animation;
     }
 
     private static void Blink(Rectangle eye)
     {
         var blink = new DoubleAnimationUsingKeyFrames { RepeatBehavior = RepeatBehavior.Forever };
-        blink.KeyFrames.Add(new DiscreteDoubleKeyFrame(3.6, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+        blink.KeyFrames.Add(new DiscreteDoubleKeyFrame(4.8, KeyTime.FromTimeSpan(TimeSpan.Zero)));
         blink.KeyFrames.Add(new DiscreteDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(2.8))));
-        blink.KeyFrames.Add(new DiscreteDoubleKeyFrame(3.6, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(2.95))));
+        blink.KeyFrames.Add(new DiscreteDoubleKeyFrame(4.8, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(2.95))));
         Timeline.SetDesiredFrameRate(blink, 20);
         eye.BeginAnimation(HeightProperty, blink);
     }
 
-    private static Rectangle Eye() => new()
+    private static SolidColorBrush Frozen(Color colour)
     {
-        Width = 2.4, Height = 3.6, RadiusX = 1.2, RadiusY = 1.2,
-        Fill = new SolidColorBrush(Color.FromRgb(0x0A, 0x0B, 0x0F))
+        var brush = new SolidColorBrush(colour);
+        brush.Freeze();
+        return brush;
+    }
+
+    private static Rectangle Eye() => new() { Width = 3.4, Height = 4.8, RadiusX = 1.7, RadiusY = 1.7, Fill = Dark };
+
+    private static Path Smile() => new()
+    {
+        Data = Geometry.Parse("M0,3 Q2.5,-1 5,3"), Stroke = Dark, StrokeThickness = 1.5,
+        StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round
     };
 
-    private static Ellipse Foot() => new()
+    private static Rectangle Paw() => new()
     {
-        Width = 4, Height = 3,
-        Fill = new SolidColorBrush(Color.FromRgb(0xC4, 0xCC, 0xDA))
+        Width = 9, Height = 8, RadiusX = 4, RadiusY = 4, Stroke = Dark, StrokeThickness = 1
     };
 }

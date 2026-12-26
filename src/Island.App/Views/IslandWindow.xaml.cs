@@ -265,7 +265,6 @@ public partial class IslandWindow : Window
     {
         InitializeComponent();
         SetUpMarquee();
-        SetUpPillPet();
         PreviewMouseWheel += OnIslandWheel;
         ExpandedHubPanel.IsVisibleChanged += OnHubVisibilityChanged;
 
@@ -2406,6 +2405,7 @@ public partial class IslandWindow : Window
         CapsuleRoot.Height = clampedH;
         CapsuleRoot.CornerRadius = new CornerRadius(clampedCorner);
         UpdateSplitBubble();
+        PlacePeeker();
 
         CapsuleScaleTransform.ScaleX = clampedScale;
         CapsuleScaleTransform.ScaleY = clampedScale;

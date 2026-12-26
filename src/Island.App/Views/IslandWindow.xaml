@@ -112,7 +112,6 @@
                     <TextBlock x:Name="PeekDateText" FontSize="13" Margin="0,26,20,0"
                                HorizontalAlignment="Right" VerticalAlignment="Top"
                                Foreground="{DynamicResource Brush.TextSecondary}" />
-                    <controls:IslandPet x:Name="PeekPet" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,24,20,0" />
                     <!-- Monday to Sunday, today filled -->
                     <StackPanel x:Name="PeekWeek" Orientation="Horizontal" Margin="20,66,0,0"
                                 HorizontalAlignment="Left" VerticalAlignment="Top" />
@@ -139,8 +138,6 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel x:Name="CompactContentLeftStack" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
-                        <controls:IslandPet x:Name="CompactPet" Margin="0,0,7,0" VerticalAlignment="Center"
-                                            MouseLeftButtonUp="OnPetClicked" />
 
                         <Border x:Name="CompactAgentBadge"
                                 Width="18" Height="18"
@@ -385,10 +382,9 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
-                            <controls:IslandPet x:Name="HubPet" Grid.Column="0" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" />
 
                             <!-- The title says what is happening, with the app name underneath -->
-                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="2,-4,38,-4">
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="2,-4,8,-4">
                                 <TextBlock x:Name="HubLiveLine" Text="ISLAND" Style="{StaticResource Type.Headline}" FontSize="13.5"
                                            TextTrimming="CharacterEllipsis">
                                     <TextBlock.RenderTransform>
@@ -1735,6 +1731,11 @@
                              Margin="{Binding Margin, ElementName=CapsuleRoot}"
                              RenderTransform="{Binding RenderTransform, ElementName=CapsuleRoot}"
                              RenderTransformOrigin="{Binding RenderTransformOrigin, ElementName=CapsuleRoot}" />
+
+        <!-- The pet peeks out from under the pill -->
+        <controls:IslandPet x:Name="Peeker" Visibility="Collapsed" Cursor="Hand"
+                            HorizontalAlignment="Left" VerticalAlignment="Top"
+                            MouseLeftButtonUp="OnPetClicked" />
 
         <!-- Second activity, e.g. a timer while music holds the pill -->
         <Border x:Name="SplitBubble" Visibility="Collapsed"
