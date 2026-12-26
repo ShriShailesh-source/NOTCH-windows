@@ -785,6 +785,9 @@ public partial class App : Application
             sw.NavBehaviour.IsChecked = true;
             PumpFrames(150);
             SaveVisualPng(sw, System.IO.Path.Combine(outDir, "qa4_settings_behaviour.png"));
+            sw.HotkeyCombo.BringIntoView();
+            PumpFrames(100);
+            SaveVisualPng(sw, System.IO.Path.Combine(outDir, "qa4_settings_shortcut.png"));
 
             var light = settingsSvc.Current;
             light.Theme = IslandThemeId.PearlLight;

@@ -13,6 +13,8 @@ Completed — **Live Download Verification & BITS/Fullscreen Reliability Fixes**
   - CPU, share of one core on a 165 Hz screen: agent working 32-35% -> 12-16%, agent waiting 5-6% -> 1.6%, quiet about 1-2% before and after. `AmbientFrames` skips whole screen frames on fast screens, and the pet hops for 10 seconds instead of for as long as an agent waits.
   - The light round the border (`EdgeComet`) has a soft glowing head and a tail that thins and fades, and each frame costs less to draw.
   - ChatGPT browser bridge is off by default; saved settings are kept. The local port still opens while download monitoring is on, because the downloads extension shares it.
+- **Command Centre shortcut setting (26 Dec 2026)**: Settings > Behaviour offers four shortcuts or Off (`CommandHotkey`) and says when another app holds the chosen one. The pop-up shows once per shortcut (`HotkeyWarningShownFor`), not at every start.
+  - Uninstall and reinstall retested with the command Windows Settings runs: program, shortcut, startup entry and agent hooks removed, user data kept. `183 / 183` tests, `33 / 33` self-tests.
 - **Plain words, honest privacy, one clock format (26 Dec 2026)**:
   - The tour and Settings now show an `Activity history` switch. It is off for new users; saved settings are kept, and older files without the setting keep it on. The empty History tab says how to turn it on. `DesktopMemoryEnabled` also controls the agent history (`AgentHistoryService.Enabled`), which used to be saved whatever the switch said. Turning it off keeps older entries until they are cleared.
   - Connection status, messages and Settings labels are in everyday words; the technical checks stay behind `Show details`.

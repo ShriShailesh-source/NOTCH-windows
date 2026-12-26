@@ -39,6 +39,8 @@ public partial class SettingsWindow : Window
     {
         _isLoading = true;
         InitializeComponent();
+        IslandWindow.HotkeyStatusChanged += OnHotkeyStatusChanged;
+        Closed += (_, _) => IslandWindow.HotkeyStatusChanged -= OnHotkeyStatusChanged;
         VersionText.Text = $"ISLAND · {App.VersionLabel}";
         _settingsService = settingsService;
         _startupService = startupService;
@@ -77,6 +79,7 @@ public partial class SettingsWindow : Window
             RestoreFullscreenCheck.IsChecked = s.RestoreAfterFullscreen;
             ClickToExpandCheck.IsChecked = s.ClickToExpandEnabled;
             AutoCollapseCheck.IsChecked = s.AutoCollapseOnOutsideClick;
+            LoadHotkeyChoices(s.CommandCentreHotkey);
             Clock24Check.IsChecked = s.Use24HourClock;
             ShowDateCheck.IsChecked = s.ShowDateInCompact;
 
@@ -174,6 +177,29 @@ public partial class SettingsWindow : Window
             _ => "Appearance"
         };
     }
+
+    private void LoadHotkeyChoices(string current)
+    {
+        HotkeyCombo.Items.Clear();
+        // Keep a shortcut that was typed into the settings file by hand
+        var choices = CommandHotkey.Choices.Contains(current, StringComparer.OrdinalIgnoreCase)
+            ? CommandHotkey.Choices
+            : CommandHotkey.Choices.Prepend(current);
+        foreach (var choice in choices)
+            HotkeyCombo.Items.Add(new ComboBoxItem { Content = choice, Tag = choice });
+        SelectComboByTag(HotkeyCombo, current);
+        ShowHotkeyStatus();
+    }
+
+    private void ShowHotkeyStatus()
+    {
+        HotkeyStatusText.Text = IslandWindow.IsHotkeyTaken
+            ? "Another app uses this one. Pick a different shortcut."
+            : "Opens app search and quick commands from anywhere";
+        HotkeyStatusText.SetResourceReference(ForegroundProperty, IslandWindow.IsHotkeyTaken ? "Brush.StatusWarning" : "Brush.TextSecondary");
+    }
+
+    private void OnHotkeyStatusChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(ShowHotkeyStatus);
 
     private static void SelectComboByTag(ComboBox combo, string tag)
     {
@@ -313,6 +339,8 @@ public partial class SettingsWindow : Window
         updated.CompactHeight = HeightSlider.Value;
         updated.TopMarginPx = (int)TopMarginSlider.Value;
         updated.HorizontalOffsetPx = (int)OffsetSlider.Value;
+        if ((HotkeyCombo.SelectedItem as ComboBoxItem)?.Tag is string hotkey)
+            updated.CommandCentreHotkey = hotkey;
         updated.Use24HourClock = Clock24Check.IsChecked == true;
         updated.ShowDateInCompact = ShowDateCheck.IsChecked == true && selectedCompactStyle == CompactAppearanceStyle.Ambient;
         updated.Opacity = OpacitySlider.Value;

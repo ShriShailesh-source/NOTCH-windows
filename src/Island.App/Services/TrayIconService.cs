@@ -112,7 +112,7 @@ public sealed class TrayIconService : IDisposable
         }
 
         menu.Items.Add(MakeItem("Toggle Island", () => ToggleIslandRequested?.Invoke(this, EventArgs.Empty)));
-        menu.Items.Add(MakeItem("Command Centre (Ctrl+Alt+Space)", () => OpenCommandCentreRequested?.Invoke(this, EventArgs.Empty)));
+        menu.Items.Add(MakeItem("Command Centre", () => OpenCommandCentreRequested?.Invoke(this, EventArgs.Empty)));
         menu.Items.Add(MakeItem("Pin / Unpin Above Windows", () => TogglePinRequested?.Invoke(this, EventArgs.Empty)));
         menu.Items.Add(MakeItem("Now Playing", () => OpenMediaRequested?.Invoke(this, EventArgs.Empty)));
         menu.Items.Add(MakeItem("Calendar", () => OpenCalendarRequested?.Invoke(this, EventArgs.Empty)));

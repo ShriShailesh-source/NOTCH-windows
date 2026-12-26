@@ -614,6 +614,15 @@
                                     <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,9" />
 
                                     <Grid Margin="0,4">
+                                        <StackPanel Margin="0,0,212,0">
+                                            <TextBlock Text="Command Centre shortcut" Style="{StaticResource Type.Body}" />
+                                            <TextBlock x:Name="HotkeyStatusText" Text="Opens app search and quick commands from anywhere" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <ComboBox x:Name="HotkeyCombo" AutomationProperties.Name="Command Centre shortcut" Width="198" HorizontalAlignment="Right" VerticalAlignment="Center" SelectionChanged="OnComboSelectionChanged" />
+                                    </Grid>
+                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,9" />
+
+                                    <Grid Margin="0,4">
                                         <TextBlock Text="24-hour clock" Style="{StaticResource Type.Body}" VerticalAlignment="Center" />
                                         <CheckBox x:Name="Clock24Check" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>

@@ -223,7 +223,7 @@ public sealed class ModuleRegistryService
                 DisplayName = "Universal Launcher",
                 Category = ModuleCategory.Utilities,
                 IconKey = "Search",
-                Description = "Spotlight-style launcher (Ctrl+Alt+Space) for apps, files, modules, and commands.",
+                Description = "Launcher for apps, files, modules, and commands.",
                 RequiredPermissions = "Global hotkey + configured local folder index",
                 ConfigKeys = new[] { nameof(AppSettings.CommandCentreHotkey), nameof(AppSettings.LauncherExcludedFolders) },
                 SupportedContexts = new[] { DesktopContextMode.Ambient, DesktopContextMode.Work, DesktopContextMode.Coding, DesktopContextMode.StudyFocus },

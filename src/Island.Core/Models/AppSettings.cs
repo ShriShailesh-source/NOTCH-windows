@@ -96,7 +96,8 @@ public sealed class AppSettings
     public int DesktopMemoryRetentionDays { get; set; } = 14;
     public string DesktopMemoryExcludedFolders { get; set; } = string.Empty;
     public string DesktopMemoryExcludedApps { get; set; } = string.Empty;
-    public string CommandCentreHotkey { get; set; } = "Ctrl+Alt+Space";
+    public string CommandCentreHotkey { get; set; } = "Ctrl+Alt+Space"; // or "Off"
+    public string HotkeyWarningShownFor { get; set; } = string.Empty; // the shortcut already reported as taken
 
     // v9.0 Visual Evolution & Universal Companion Settings
     public int SettingsSchemaVersion { get; set; } = 10;
@@ -280,6 +281,7 @@ public sealed class AppSettings
         DesktopMemoryExcludedFolders = DesktopMemoryExcludedFolders,
         DesktopMemoryExcludedApps = DesktopMemoryExcludedApps,
         CommandCentreHotkey = CommandCentreHotkey,
+        HotkeyWarningShownFor = HotkeyWarningShownFor,
         SettingsSchemaVersion = SettingsSchemaVersion,
         OnboardingCompleted = OnboardingCompleted,
         ActivePersonaId = ActivePersonaId,

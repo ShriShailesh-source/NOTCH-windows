@@ -555,7 +555,7 @@ public partial class IslandWindow : Window
         if (_ownHwnd == IntPtr.Zero || _suppressEnvironmentHooks)
             return;
 
-        // Global hotkey registration (Ctrl+Alt+Space default)
+        // Global shortcut for the Command Centre
         if (!string.Equals(_registeredHotkeyCombo, _settings.CommandCentreHotkey, StringComparison.OrdinalIgnoreCase))
         {
             if (_hotkeyRegistered)
@@ -564,15 +564,22 @@ public partial class IslandWindow : Window
                 _hotkeyRegistered = false;
             }
 
-            // An unrecognised combo still registers the default, but the user is told.
-            bool recognised = TryParseHotkey(_settings.CommandCentreHotkey, out uint mods, out uint vk);
-            _hotkeyRegistered = NativeMethods.RegisterHotKey(_ownHwnd, CommandHotKeyId, mods | NativeMethods.MOD_NOREPEAT, vk);
-            _registeredHotkeyCombo = _settings.CommandCentreHotkey;
+            string combo = _settings.CommandCentreHotkey;
+            _registeredHotkeyCombo = combo;
+            bool off = CommandHotkey.IsOff(combo);
+            if (!off)
+            {
+                // An unrecognised combo still registers the default, but the user is told.
+                bool recognised = CommandHotkey.TryParse(combo, out uint mods, out uint vk);
+                _hotkeyRegistered = NativeMethods.RegisterHotKey(_ownHwnd, CommandHotKeyId, mods | NativeMethods.MOD_NOREPEAT, vk);
 
-            if (!_hotkeyRegistered)
-                ReportHotkeyProblem($"{(recognised ? _settings.CommandCentreHotkey : "Ctrl+Alt+Space")} is probably used by another app. You can still open the Command Centre from the island.");
-            else if (!recognised)
-                ReportHotkeyProblem($"\"{_settings.CommandCentreHotkey}\" is not supported. Using Ctrl+Alt+Space.");
+                if (!_hotkeyRegistered)
+                    ReportHotkeyProblem(combo, $"Another app uses {(recognised ? combo : CommandHotkey.Default)}. Pick a different one in Settings > Behaviour.");
+                else if (!recognised)
+                    ReportHotkeyProblem(combo, $"\"{combo}\" is not supported. Using {CommandHotkey.Default}.");
+            }
+            IsHotkeyTaken = !off && !_hotkeyRegistered;
+            HotkeyStatusChanged?.Invoke(null, EventArgs.Empty);
         }
 
         // Clipboard format listener ONLY when user explicitly opts in
@@ -588,11 +595,23 @@ public partial class IslandWindow : Window
         }
     }
 
-    private void ReportHotkeyProblem(string message)
+    /// <summary>True while another app holds the chosen shortcut. Settings shows this next to the choice.</summary>
+    public static bool IsHotkeyTaken { get; private set; }
+    public static event EventHandler? HotkeyStatusChanged;
+
+    private void ReportHotkeyProblem(string combo, string message)
     {
         AppLogger.Warn($"Command Centre hotkey: {message}");
-        if (!_settings.NotificationsEnabled)
+        if (!_settings.NotificationsEnabled || !CommandHotkey.ShouldWarn(combo, _settings.HotkeyWarningShownFor))
             return;
+
+        // Saved after this settings change has finished
+        Dispatcher.BeginInvoke(() =>
+        {
+            var updated = _settingsService.Current;
+            updated.HotkeyWarningShownFor = combo;
+            _settingsService.Update(updated);
+        });
 
         _notificationService.Enqueue(new IslandNotification
         {
@@ -603,55 +622,6 @@ public partial class IslandWindow : Window
             SourceApp = "ISLAND",
             Duration = TimeSpan.FromSeconds(Math.Max(_settings.NotificationDurationSeconds, 6))
         });
-    }
-
-    private static bool TryParseHotkey(string? combo, out uint modifiers, out uint vk)
-    {
-        modifiers = NativeMethods.MOD_CONTROL | NativeMethods.MOD_ALT;
-        vk = NativeMethods.VK_SPACE;
-        if (string.IsNullOrWhiteSpace(combo))
-            return true;
-
-        uint parsedMods = 0;
-        uint parsedVk = 0;
-        foreach (var rawPart in combo.Split('+', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var token = rawPart.Trim().ToUpperInvariant();
-            switch (token)
-            {
-                case "CTRL":
-                case "CONTROL":
-                    parsedMods |= NativeMethods.MOD_CONTROL;
-                    break;
-                case "ALT":
-                    parsedMods |= NativeMethods.MOD_ALT;
-                    break;
-                case "SHIFT":
-                    parsedMods |= NativeMethods.MOD_SHIFT;
-                    break;
-                case "SPACE":
-                    parsedVk = NativeMethods.VK_SPACE;
-                    break;
-                default:
-                    if (token.Length == 1 && token[0] is (>= 'A' and <= 'Z') or (>= '0' and <= '9'))
-                        parsedVk = token[0];
-                    else if (token.Length is 2 or 3 && token[0] == 'F' &&
-                             int.TryParse(token.AsSpan(1), out int fn) && fn is >= 1 and <= 12)
-                        parsedVk = (uint)(0x70 + fn - 1); // VK_F1..VK_F12
-                    else
-                        return false;
-                    break;
-            }
-        }
-
-        if (parsedMods != 0 && parsedVk != 0)
-        {
-            modifiers = parsedMods;
-            vk = parsedVk;
-            return true;
-        }
-
-        return false;
     }
 
     private static bool IsClipboardMarkedPrivate()

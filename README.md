@@ -26,7 +26,7 @@ Built with C#, .NET 8 and WPF. No Electron, WebView or background browser.
 - **Companion**: weather, daily briefing, tasks, notes, reminders, world clocks and stopwatch
 - **Calendar**: your own events, plus Windows calendar events (read-only)
 - **Control Centre**: audio mixer, network and Windows quick settings
-- **Command Centre** (`Ctrl+Alt+Space`): app launcher and quick commands
+- **Command Centre** (`Ctrl+Alt+Space`, or pick another shortcut in Settings): app launcher and quick commands
 - **Mini Tools** and a **File Drop** shelf
 
 It stays out of the way of other windows when idle, and can hide during fullscreen video and games.
