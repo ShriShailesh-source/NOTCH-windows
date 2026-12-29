@@ -57,6 +57,13 @@ internal sealed class IslandRig(IslandWindow win, IslandStateMachine states, Not
         Dispatcher.PushFrame(frame);
     }
 
+    /// <summary>Waits until something is so, for as long as a slow PC may need.</summary>
+    public void WaitFor(Func<bool> so)
+    {
+        for (int i = 0; i < 100 && !so(); i++)
+            Wait(50);
+    }
+
     public static void Run(string dir, Action<IslandRig> test, Action<AppSettings>? change = null) => WpfTestHost.Run(() =>
     {
         var settingsSvc = new SettingsService(Path.Combine(dir, "settings.json"));

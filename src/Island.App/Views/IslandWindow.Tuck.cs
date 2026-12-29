@@ -54,10 +54,12 @@ public partial class IslandWindow
             _announcedTurns[s.SessionKey] = s.TurnIndex;
             started = true;
         }
+        if (started)
+            _pawsFromUtc = DateTime.UtcNow + AgentPillTime;
         foreach (var gone in _announcedTurns.Keys.Except(sessions.Select(s => s.SessionKey)).ToList())
             _announcedTurns.Remove(gone);
 
-        if (!started || !_settings.AgentIntelligenceEnabled)
+        if (!started || !_settings.AgentIntelligenceEnabled || _isFullscreenBlocked)
             return;
         if (_stateMachine.CurrentState == IslandState.Compact)
             ShowAgentPillForAMoment();
@@ -184,6 +186,13 @@ public partial class IslandWindow
         return true;
     }
 
+    internal void EndAgentPillTimeForTest()
+    {
+        _tuckTimer?.Stop();
+        _agentPillUntilUtc = _pawsFromUtc = default;
+        EvaluateAndApplyWindowLayer(allowBackgroundTransition: true);
+    }
+
     internal void HoverTuckedForTest(bool over)
     {
         if (over)
@@ -222,6 +231,7 @@ public partial class IslandWindow
         if (_tuckTarget == 0 && (double)GetValue(TuckAmountProperty) == 0)
             SetTuckLift(0);
         PlaceTuck();
+        UpdatePaws();
     }
 
     private void SetTuckLift(double lift)

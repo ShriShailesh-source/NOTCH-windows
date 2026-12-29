@@ -29,4 +29,5 @@
 - [x] **Split-flap "Done" board** for every agent (`210 / 210` tests)
 - [x] **Split-flap boards** for agents that need you and finished timers (`225 / 225` tests)
 - [x] **Agent pill tucks away** after 4 seconds, with a switch to keep it (`234 / 234` tests)
+- [x] **Walking paws** while an agent works, and **nothing on screen in full screen** (`256 / 256` tests)
 - [ ] **Before a wider release**: code signing, updates, licence file, screen reader names, a check on who may send events to the local port and pipe

@@ -22,7 +22,7 @@ public sealed class AgentPillTuckTests : IDisposable
 
     private void WithIsland(Action<IslandRig> test, Action<AppSettings>? change = null) => IslandRig.Run(_dir, r =>
     {
-        r.Win.AgentPillTime = TimeSpan.FromMilliseconds(150);
+        r.Win.AgentPillTime = TimeSpan.FromMinutes(1);
         test(r);
     }, s =>
     {
@@ -36,7 +36,7 @@ public sealed class AgentPillTuckTests : IDisposable
         r.Send("claude", "a", "UserPromptSubmit");
         Assert.False(r.Win.IsTucked);
         Assert.True(r.Win.QaHasAutoRevealActivity());
-        r.Wait(300);
+        r.Win.EndAgentPillTimeForTest();
     }
 
     [Fact]
@@ -148,13 +148,14 @@ public sealed class AgentPillTuckTests : IDisposable
     [Fact]
     public void AStartCard_DoesNotUseUpThePillsTime() => WithIsland(r =>
     {
+        r.Win.AgentPillTime = TimeSpan.FromSeconds(2);
         r.Send("claude", "a", "SessionStart");
         Assert.Equal(IslandState.Notification, r.States.CurrentState);
-        r.Wait(300);
+        r.Wait(2100);
         r.TimeUp();
         Assert.Equal(IslandState.Compact, r.States.CurrentState);
         Assert.False(r.Win.IsTucked);
-        r.Wait(300);
+        r.WaitFor(() => r.Win.IsTucked); // on its own, by its timer
         Assert.True(r.Win.IsTucked);
     }, s => s.AgentNotifyOnStart = true);
 }

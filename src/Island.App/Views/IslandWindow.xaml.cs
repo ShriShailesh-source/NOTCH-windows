@@ -152,7 +152,7 @@ public partial class IslandWindow : Window
     internal void EmergeCompactOnlyForQa()
     {
         var cg = GetTargetGeometry(IslandState.Compact);
-        _isFullscreenBlocked = false;
+        SetFullscreenBlocked(false);
         _hoverEmergencePendingExpand = false;
         _isHoverRevealed = true;
         SetZOrderAndClickThrough(IslandWindowLayer.InteractiveOverlay);
@@ -177,21 +177,10 @@ public partial class IslandWindow : Window
     }
     internal void TriggerFullscreenForQa(bool hidden)
     {
-        _isFullscreenBlocked = hidden;
         if (hidden)
-        {
-            _hoverEmergencePendingExpand = false;
-            _isHoverRevealed = false;
-            _interactiveSession = false;
-            if (_stateMachine.CurrentState != IslandState.Compact)
-                _stateMachine.TransitionTo(IslandState.Compact);
-            else
-                StartRetreatToBackground(IslandWindowLayer.FullscreenHidden);
-        }
+            EnterFullscreen();
         else
-        {
-            EmergeCleanlyFromFullscreen();
-        }
+            LeaveFullscreen();
     }
     internal string QaHoverDiagnostics()
     {
@@ -470,7 +459,7 @@ public partial class IslandWindow : Window
             below = fromDevice.Transform(CapsuleRoot.PointToScreen(new Point(CapsuleRoot.ActualWidth / 2, CapsuleRoot.ActualHeight)));
             below.Y += 8;
         }
-        return (top, below, open, _isFullscreenBlocked);
+        return (top, below, open, _isFullscreenBlocked || _openedOverFullscreen);
     }
 
     private void SetMicMuted(bool muted)
@@ -774,6 +763,7 @@ public partial class IslandWindow : Window
             if (!_suppressEnvironmentHooks)
             {
                 _foregroundMonitor.ForegroundWindowChanged += onFgChanged;
+                _foregroundMonitor.ForegroundWindowResized += OnForegroundWindowResized;
                 _foregroundMonitor.Start();
                 _gamingModeTimer.Start();
                 _agentPresenceTimer.Start();
@@ -811,6 +801,7 @@ public partial class IslandWindow : Window
             _systemMonitorService.PowerStateChanged -= onPower;
             _systemMonitorService.LowBatteryThresholdCrossed -= onLowBatt;
             _foregroundMonitor.ForegroundWindowChanged -= onFgChanged;
+            _foregroundMonitor.ForegroundWindowResized -= OnForegroundWindowResized;
 
             if (_ownHwnd != IntPtr.Zero)
             {
@@ -840,11 +831,13 @@ public partial class IslandWindow : Window
 
     private void DispatchDueCalendarReminders()
     {
-        if (!_settings.CalendarEnabled || !_settings.NotificationsEnabled || _isFullscreenBlocked)
+        if (!_settings.CalendarEnabled || !_settings.NotificationsEnabled)
             return;
 
         _ = _calendarService.RefreshUpcomingWindowsEventsAsync();
         var due = _calendarService.ConsumeDueReminders(DateTimeOffset.Now);
+        if (_isFullscreenBlocked)
+            return; // they have had their turn, so they don't pile up for afterwards
         foreach (var ev in due)
         {
             _notificationService.Enqueue(new IslandNotification
@@ -1244,39 +1237,17 @@ public partial class IslandWindow : Window
         }
 
         // If explicitly invoked via Tray while in fullscreen, allow temporary interactive viewing until collapsed
-        if (_interactiveSession && _stateMachine.CurrentState != IslandState.Compact)
+        if (_openedOverFullscreen && _stateMachine.CurrentState != IslandState.Compact)
             shouldHide = false;
 
         if (shouldHide == _isFullscreenBlocked)
             return;
 
-        _isFullscreenBlocked = shouldHide;
         AppLogger.Info($"Fullscreen block state changed: blocked={shouldHide} reason={fsReason}");
         if (shouldHide)
-        {
-            CancelPeek();
-            _hoverEmergencePendingExpand = false;
-            _isHoverRevealed = false;
-            _interactiveSession = false;
-            _outsideClickMonitor.Stop();
-            _pointerMonitor.SetExpandedHoverTracking(false);
-            _pointerMonitor.SetPaused(true);
-            if (_stateMachine.CurrentState != IslandState.Compact)
-            {
-                _motionPhase = IslandMotionPhase.CollapsingToCompact;
-                _stateMachine.TransitionTo(IslandState.Compact);
-            }
-            else
-            {
-                StartRetreatToBackground(IslandWindowLayer.FullscreenHidden);
-            }
-        }
-        else if (_settings.RestoreAfterFullscreen)
-        {
-            _pointerMonitor.SetPaused(false);
-            EmergeCleanlyFromFullscreen();
-        }
-        ReturnToWaitingAlert();
+            EnterFullscreen();
+        else
+            LeaveFullscreen();
     }
 
     private void EmergeCleanlyFromFullscreen()
@@ -1311,7 +1282,11 @@ public partial class IslandWindow : Window
         }
     }
 
-    private void EvaluateGamingMode() => EvaluateFullscreenVisibility();
+    private void EvaluateGamingMode()
+    {
+        _foregroundMonitor.Refresh();
+        EvaluateFullscreenVisibility();
+    }
 
     private void OnSystemDisplayChanged(object? sender, EventArgs e)
     {
@@ -1319,6 +1294,7 @@ public partial class IslandWindow : Window
         {
             _targetMonitor = _monitorService.ResolveTargetMonitor(_settings.SelectedMonitorDeviceName);
             RepositionFixedHost();
+            PlacePaws();
         });
     }
 
@@ -1406,7 +1382,7 @@ public partial class IslandWindow : Window
             else if (!settings.HideInFullscreen && !settings.HideInGames)
             {
                 _gamingModeTimer.Stop();
-                _isFullscreenBlocked = false;
+                SetFullscreenBlocked(false);
                 _pointerMonitor.SetPaused(false);
             }
 
@@ -1427,6 +1403,8 @@ public partial class IslandWindow : Window
 
         AnimateToState(_stateMachine.CurrentState);
         UpdateCompactDisplay();
+        UpdatePaws();
+        PlacePaws();
     }
 
     private double _islandTopOffsetDip = 10; // how far below the top of the screen the island sits
@@ -1604,7 +1582,9 @@ public partial class IslandWindow : Window
 
     private void EvaluateAndApplyWindowLayer(bool allowBackgroundTransition)
     {
-        if (UpdateTuck())
+        bool tucked = UpdateTuck();
+        UpdatePaws();
+        if (tucked)
         {
             UpdatePinIndicators();
             return;
@@ -1952,7 +1932,8 @@ public partial class IslandWindow : Window
 
         _interactiveSession = state != IslandState.Compact;
         _isHoverRevealed = state != IslandState.Compact;
-        _isFullscreenBlocked = false;
+        _openedOverFullscreen |= _isFullscreenBlocked && state != IslandState.Compact;
+        SetFullscreenBlocked(false);
         if (!_qaHoverLock)
             _pointerMonitor.SetPaused(false);
         _waitForPointerEntryOnNextExpand = state != IslandState.Compact && _stateMachine.CurrentState == IslandState.Compact;
@@ -1975,7 +1956,8 @@ public partial class IslandWindow : Window
         _interactiveSession = expanding;
         if (expanding)
         {
-            _isFullscreenBlocked = false;
+            _openedOverFullscreen |= _isFullscreenBlocked;
+            SetFullscreenBlocked(false);
             _pointerMonitor.SetPaused(false);
             _waitForPointerEntryOnNextExpand = true;
             EvaluateAndApplyWindowLayer(allowBackgroundTransition: false);
@@ -1988,6 +1970,11 @@ public partial class IslandWindow : Window
     {
         if (_stateMachine.CurrentState == IslandState.Compact)
             SetHeaderExtras(false);
+        if (nextState == IslandState.Compact && _openedOverFullscreen)
+        {
+            _openedOverFullscreen = false;
+            EvaluateFullscreenVisibility();
+        }
         if (_isPeeking && nextState != IslandState.Compact)
             EndPeek();
         UpdateMicDot();
@@ -2202,6 +2189,7 @@ public partial class IslandWindow : Window
         OnTuckStateChanged(nextState);
         if (nextState != IslandState.Compact || !UpdateTuck())
             MoveTuck(0);
+        UpdatePaws();
 
         _previousVisualState = nextState;
         AnimateToState(nextState, profile);
@@ -4569,13 +4557,13 @@ public partial class IslandWindow : Window
 
     private void OnAgentNotificationReady(AgentNotification notif)
     {
-        if (_isFullscreenBlocked && !notif.IsHighPriority)
+        bool waiting = notif.State is AgentActivityState.WaitingForApproval or AgentActivityState.WaitingForUserInput;
+        if (_isFullscreenBlocked && !waiting)
             return;
 
         if (_stateMachine.CurrentState == IslandState.AgentActivity)
             return;
 
-        bool waiting = notif.State is AgentActivityState.WaitingForApproval or AgentActivityState.WaitingForUserInput;
         if (waiting && (_handledWaiting.Contains(notif.SessionKey) || HasStoppedWaiting(notif.SessionKey)))
             return;
 
@@ -4601,10 +4589,11 @@ public partial class IslandWindow : Window
         });
     }
 
-    private void RefreshAgentElapsedTick()
+    internal void RefreshAgentElapsedTick()
     {
         var now = DateTimeOffset.UtcNow;
         bool staleChanged = _agentRouter.EvaluateStaleSessions(now);
+        UpdatePaws();
         if (staleChanged)
             EvaluateAndApplyWindowLayer(allowBackgroundTransition: true); // a silent session no longer holds the island up
 
@@ -6803,8 +6792,6 @@ public partial class IslandWindow : Window
     {
         if (!IsBoardShowing || MotionIsOff)
             _notificationTimer.Stop();
-        else if (_isFullscreenBlocked)
-            return;
         else if (_boardKind == NotificationKind.TimerDone)
             FlapBoard.BlinkAgain();
         else
@@ -6853,15 +6840,15 @@ public partial class IslandWindow : Window
             return;
         }
 
-        bool hiddenByFullscreen = _isFullscreenBlocked && notification.Priority < NotificationPriority.High;
-        if (hiddenByFullscreen && _notificationService.HasStaying)
-        {
-            _notificationService.DismissCurrentAndAdvance(); // keep the agent that is waiting
-            return;
-        }
-        if (!_settings.NotificationsEnabled || hiddenByFullscreen)
+        if (!_settings.NotificationsEnabled)
         {
             _notificationService.ClearAll();
+            return;
+        }
+        EvaluateFullscreenVisibility(); // an app may have gone full screen since the last look
+        if (_isFullscreenBlocked || _openedOverFullscreen)
+        {
+            _notificationService.DropPassing();
             return;
         }
 

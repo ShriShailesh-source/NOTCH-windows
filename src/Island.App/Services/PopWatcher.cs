@@ -81,7 +81,7 @@ public sealed class PopWatcher : IDisposable
         {
             _ticks++;
             if (_island().Blocked)
-                _pill.Dismiss();
+                HideNow();
 
             CheckPower();
             CheckClipboard();
@@ -98,11 +98,16 @@ public sealed class PopWatcher : IDisposable
     /// <summary>True while the pointer is on a pop-up, so the island underneath should not open.</summary>
     public bool PointerOnPopUp => _pill.IsVisible && _pill.IsMouseOver;
 
+    /// <summary>An app went full screen: whatever is showing goes away at once.</summary>
+    public void HideNow() => _pill.HideNow();
+
     private bool Allowed => _settings().NotificationsEnabled && !_island().Blocked;
 
     private void Pop(string key, UIElement content, TimeSpan duration)
     {
         var island = _island();
+        if (island.Blocked)
+            return;
         var settings = _settings();
         // Over the pill when it is closed, under the panel when it is open
         _pill.Pop(key, content, duration, island.Open ? island.Below : island.Top,
@@ -399,7 +404,8 @@ public sealed class PopWatcher : IDisposable
 
     private void CheckMeetings()
     {
-        if (!Allowed || !_settings().CalendarEnabled || _pill.CurrentKey == "screenshot")
+        bool fullscreen = _island().Blocked;
+        if (!_settings().NotificationsEnabled || !_settings().CalendarEnabled || _pill.CurrentKey == "screenshot")
             return;
 
         var now = DateTimeOffset.Now;
@@ -411,6 +417,8 @@ public sealed class PopWatcher : IDisposable
             var link = meeting.JoinUrl ?? MeetingLink.Find(meeting.Location, meeting.Description);
             if (link is null || !_announcedMeetings.Add($"{meeting.Id}@{meeting.StartTime.UtcTicks}"))
                 continue;
+            if (fullscreen)
+                continue; // it has had its turn, so it doesn't turn up late afterwards
 
             var title = Label(meeting.Subject, 13, FontWeights.SemiBold, Brushes.White);
             title.MaxWidth = 190;

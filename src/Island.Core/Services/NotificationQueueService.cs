@@ -23,11 +23,6 @@ public sealed class NotificationQueueService
         get { lock (_sync) return _queue.Count; }
     }
 
-    public bool HasStaying
-    {
-        get { lock (_sync) return _queue.Append(_active).Any(n => n is { StaysUntilHandled: true }); }
-    }
-
     public event EventHandler<IslandNotification?>? ActiveNotificationChanged;
 
     public void Enqueue(IslandNotification notification)
@@ -129,6 +124,17 @@ public sealed class NotificationQueueService
         }
 
         ActiveNotificationChanged?.Invoke(this, next);
+    }
+
+    /// <summary>Quietly forgets every alert except the ones that wait to be dealt with.</summary>
+    public void DropPassing()
+    {
+        lock (_sync)
+        {
+            _queue.RemoveAll(n => !n.StaysUntilHandled);
+            if (_active is not { StaysUntilHandled: true })
+                _active = TakeNextLocked();
+        }
     }
 
     /// <param name="keep">Alerts to hold on to. They wait silently until the island closes again.</param>

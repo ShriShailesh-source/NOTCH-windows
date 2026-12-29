@@ -132,6 +132,18 @@ public sealed class PopPill : Window
         _shell.BeginAnimation(OpacityProperty, fade);
     }
 
+    /// <summary>Gone at once, without the fade.</summary>
+    public void HideNow()
+    {
+        _timer.Stop();
+        _closeVersion++;
+        _closing = false;
+        CurrentKey = null;
+        _shell.Child = null;
+        if (IsVisible)
+            Hide();
+    }
+
     private void Place(Point anchor)
     {
         double left = anchor.X - ActualWidth / 2;

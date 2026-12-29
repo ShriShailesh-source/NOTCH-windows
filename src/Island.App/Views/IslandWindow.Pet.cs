@@ -40,7 +40,8 @@ public partial class IslandWindow
     private void PlacePeeker()
     {
         bool show = _settings.PetEnabled && _stateMachine.CurrentState == IslandState.Compact;
-        Peeker.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        // Its place is kept while the paws are out walking, so pointing there still brings the pill
+        Peeker.Visibility = !show ? Visibility.Collapsed : ArePawsOut ? Visibility.Hidden : Visibility.Visible;
         if (!show)
             return;
 
@@ -59,6 +60,8 @@ public partial class IslandWindow
 
     private void CelebrateWithPet()
     {
+        if (_isFullscreenBlocked)
+            return;
         _petCelebratesUntilUtc = DateTime.UtcNow.AddSeconds(12);
         UpdatePet();
         var done = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(12.2) };
