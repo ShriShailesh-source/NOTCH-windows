@@ -40,8 +40,8 @@ public partial class IslandWindow
     private void PlacePeeker()
     {
         bool show = _settings.PetEnabled && _stateMachine.CurrentState == IslandState.Compact;
-        // Its place is kept while the paws are out walking, so pointing there still brings the pill
-        Peeker.Visibility = !show ? Visibility.Collapsed : ArePawsOut ? Visibility.Hidden : Visibility.Visible;
+        // Its place is kept while the small one is out walking, so pointing there still brings the pill
+        Peeker.Visibility = !show ? Visibility.Collapsed : IsPetWalking ? Visibility.Hidden : Visibility.Visible;
         if (!show)
             return;
 

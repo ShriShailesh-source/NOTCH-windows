@@ -1294,7 +1294,7 @@ public partial class IslandWindow : Window
         {
             _targetMonitor = _monitorService.ResolveTargetMonitor(_settings.SelectedMonitorDeviceName);
             RepositionFixedHost();
-            PlacePaws();
+            PlaceWalkingPet();
         });
     }
 
@@ -1403,8 +1403,8 @@ public partial class IslandWindow : Window
 
         AnimateToState(_stateMachine.CurrentState);
         UpdateCompactDisplay();
-        UpdatePaws();
-        PlacePaws();
+        UpdateWalkingPet();
+        PlaceWalkingPet();
     }
 
     private double _islandTopOffsetDip = 10; // how far below the top of the screen the island sits
@@ -1583,7 +1583,7 @@ public partial class IslandWindow : Window
     private void EvaluateAndApplyWindowLayer(bool allowBackgroundTransition)
     {
         bool tucked = UpdateTuck();
-        UpdatePaws();
+        UpdateWalkingPet();
         if (tucked)
         {
             UpdatePinIndicators();
@@ -2189,7 +2189,7 @@ public partial class IslandWindow : Window
         OnTuckStateChanged(nextState);
         if (nextState != IslandState.Compact || !UpdateTuck())
             MoveTuck(0);
-        UpdatePaws();
+        UpdateWalkingPet();
 
         _previousVisualState = nextState;
         AnimateToState(nextState, profile);
@@ -4593,7 +4593,7 @@ public partial class IslandWindow : Window
     {
         var now = DateTimeOffset.UtcNow;
         bool staleChanged = _agentRouter.EvaluateStaleSessions(now);
-        UpdatePaws();
+        UpdateWalkingPet();
         if (staleChanged)
             EvaluateAndApplyWindowLayer(allowBackgroundTransition: true); // a silent session no longer holds the island up
 

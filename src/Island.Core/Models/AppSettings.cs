@@ -21,7 +21,7 @@ public sealed class AppSettings
     public bool HoverHighlightEnabled { get; set; } = true;
     public bool PetEnabled { get; set; } = true;
     public bool KeepAgentPillVisible { get; set; }
-    public bool WalkingPawsEnabled { get; set; } = true;
+    public bool WalkingPetEnabled { get; set; } = true;
 
     // Fullscreen, Gaming & Interaction
     public bool HideInFullscreen { get; set; } = true;
@@ -221,7 +221,7 @@ public sealed class AppSettings
         HoverHighlightEnabled = HoverHighlightEnabled,
         PetEnabled = PetEnabled,
         KeepAgentPillVisible = KeepAgentPillVisible,
-        WalkingPawsEnabled = WalkingPawsEnabled,
+        WalkingPetEnabled = WalkingPetEnabled,
         HideInFullscreen = HideInFullscreen,
         HideInGames = HideInGames,
         RestoreAfterFullscreen = RestoreAfterFullscreen,

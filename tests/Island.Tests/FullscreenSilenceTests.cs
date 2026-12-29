@@ -42,7 +42,7 @@ public sealed class FullscreenSilenceTests : IDisposable
         r.Pump();
         Assert.Equal(Visibility.Hidden, r.Win.HostRootGrid.Visibility);
         Assert.Equal(IslandState.Compact, r.States.CurrentState);
-        Assert.False(r.Win.ArePawsOut);
+        Assert.False(r.Win.IsPetWalking);
         Assert.False(r.Win.QaHasAutoRevealActivity());
     }
 
@@ -123,12 +123,12 @@ public sealed class FullscreenSilenceTests : IDisposable
     });
 
     [Fact]
-    public void ARunningTimerAnOpenPanelAndTheWalkingPaws_AllGo() => WithIsland(r =>
+    public void ARunningTimerAnOpenPanelAndTheWalkingPet_AllGo() => WithIsland(r =>
     {
         r.Send("claude", "a", "UserPromptSubmit");
         r.Timer.StartPreset(5);
         r.Win.EndAgentPillTimeForTest();
-        Assert.True(r.Win.ArePawsOut);
+        Assert.True(r.Win.IsPetWalking);
         r.States.TransitionTo(IslandState.ExpandedHub);
         r.Pump();
         Enter(r);

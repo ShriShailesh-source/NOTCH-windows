@@ -20,7 +20,7 @@ public partial class IslandWindow
         HostRootGrid.Visibility = blocked ? Visibility.Hidden : Visibility.Visible;
         if (blocked)
             _popWatcher?.HideNow();
-        UpdatePaws();
+        UpdateWalkingPet();
     }
 
     private void EnterFullscreen()

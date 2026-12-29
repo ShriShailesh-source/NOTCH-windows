@@ -55,7 +55,7 @@ public partial class IslandWindow
             started = true;
         }
         if (started)
-            _pawsFromUtc = DateTime.UtcNow + AgentPillTime;
+            _petWalksFromUtc = DateTime.UtcNow + AgentPillTime;
         foreach (var gone in _announcedTurns.Keys.Except(sessions.Select(s => s.SessionKey)).ToList())
             _announcedTurns.Remove(gone);
 
@@ -189,7 +189,7 @@ public partial class IslandWindow
     internal void EndAgentPillTimeForTest()
     {
         _tuckTimer?.Stop();
-        _agentPillUntilUtc = _pawsFromUtc = default;
+        _agentPillUntilUtc = _petWalksFromUtc = default;
         EvaluateAndApplyWindowLayer(allowBackgroundTransition: true);
     }
 
@@ -231,7 +231,7 @@ public partial class IslandWindow
         if (_tuckTarget == 0 && (double)GetValue(TuckAmountProperty) == 0)
             SetTuckLift(0);
         PlaceTuck();
-        UpdatePaws();
+        UpdateWalkingPet();
     }
 
     private void SetTuckLift(double lift)

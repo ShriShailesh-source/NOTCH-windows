@@ -518,10 +518,10 @@
 
                                     <Grid Margin="0,4">
                                         <StackPanel Margin="0,0,56,0">
-                                            <TextBlock Text="Walking paws" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="The pet's paws walk along the top of the screen while an agent works. Needs the Island Pet and Windows animations" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                            <TextBlock Text="Walking pet" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="A small pet swings along the top of the screen while an agent works. Needs the Island Pet and Windows animations" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
-                                        <CheckBox x:Name="WalkingPawsCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
+                                        <CheckBox x:Name="WalkingPetCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
                                 </StackPanel>
                             </Border>

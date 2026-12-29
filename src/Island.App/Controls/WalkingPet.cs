@@ -10,11 +10,16 @@ using Island.Core.Models;
 
 namespace Island.App.Controls;
 
-/// <summary>The pet's two paws, walking along the top edge of the screen in a thin window of their own.
+/// <summary>A half-size pet swinging hand over hand along the top edge of the screen, in a thin window of its own.
 /// Clicks go through it and it never takes focus.</summary>
-public sealed class WalkingPaws : Window
+public sealed class WalkingPet : Window
 {
     private readonly Canvas _strip = new();
+    private static readonly Brush Light = new SolidColorBrush(Color.FromRgb(0xF5, 0xF7, 0xFA));
+    private static readonly Brush Dark = new SolidColorBrush(Color.FromRgb(0x0A, 0x0B, 0x0F));
+
+    private readonly TranslateTransform _head = new();
+    private readonly RotateTransform _lean = new();
     private readonly TranslateTransform _left = new();
     private readonly TranslateTransform _right = new();
     private readonly ScaleTransform _size = new(1, 1);
@@ -22,7 +27,7 @@ public sealed class WalkingPaws : Window
     private readonly DispatcherTimer _timer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(40) };
     private double _walkWidth;
 
-    public WalkingPaws()
+    public WalkingPet()
     {
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
@@ -36,9 +41,11 @@ public sealed class WalkingPaws : Window
         WindowStartupLocation = WindowStartupLocation.Manual;
         Left = Top = -5000;
         Width = Height = 1;
-        Title = "ISLAND paws";
+        Title = "ISLAND walking pet";
 
         _strip.LayoutTransform = _size;
+        _strip.ClipToBounds = true;
+        _strip.Children.Add(Head());
         _strip.Children.Add(Paw(_left));
         _strip.Children.Add(Paw(_right));
         Content = _strip;
@@ -59,12 +66,12 @@ public sealed class WalkingPaws : Window
     /// <summary>Starts walking along the top of a screen given in real pixels, or moves there if already walking.</summary>
     public void Walk(PixelRect screen, double scale)
     {
-        // Whole steps only, so on most screens the strip is exactly 14 pixels high
+        // Whole steps only, so on most screens the strip is exactly 18 pixels high
         int factor = Math.Max(1, (int)scale);
         if (!IsVisible)
             Show();
         NativeMethods.SetWindowPos(new WindowInteropHelper(this).Handle, NativeMethods.HWND_TOPMOST,
-            screen.Left, screen.Top, screen.Width, (int)PawWalk.StripHeight * factor, NativeMethods.SWP_NOACTIVATE);
+            screen.Left, screen.Top, screen.Width, (int)PetSwing.StripHeight * factor, NativeMethods.SWP_NOACTIVATE);
         double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
         _size.ScaleX = _size.ScaleY = factor / dpi;
         _walkWidth = (double)screen.Width / factor;
@@ -92,7 +99,9 @@ public sealed class WalkingPaws : Window
 
     private void Step()
     {
-        var at = PawWalk.At(_clock.Elapsed.TotalSeconds, _walkWidth);
+        var at = PetSwing.At(_clock.Elapsed.TotalSeconds, _walkWidth);
+        _head.X = at.HeadX;
+        _lean.Angle = at.Lean;
         _left.X = at.LeftX;
         _left.Y = at.LeftY;
         _right.X = at.RightX;
@@ -101,9 +110,26 @@ public sealed class WalkingPaws : Window
 
     private static Rectangle Paw(TranslateTransform place) => new()
     {
-        Width = PawWalk.PawSize, Height = PawWalk.PawSize - 1, RadiusX = 4.5, RadiusY = 4.5,
-        Fill = new SolidColorBrush(Color.FromRgb(0xF5, 0xF7, 0xFA)),
-        Stroke = new SolidColorBrush(Color.FromRgb(0x0A, 0x0B, 0x0F)), StrokeThickness = 1,
-        RenderTransform = place
+        Width = PetSwing.PawSize, Height = PetSwing.PawSize, RadiusX = 3, RadiusY = 3,
+        Fill = Light, Stroke = Dark, StrokeThickness = 1, RenderTransform = place
     };
+
+    // Drawn around the point it hangs from. The top goes on past the edge, so no gap opens as it leans
+    private Canvas Head()
+    {
+        var head = new Canvas { RenderTransform = new TransformGroup { Children = { _lean, _head } } };
+        head.Children.Add(new Path
+        {
+            Data = Geometry.Parse("M-12.5,-4 L12.5,-4 L12.5,5 A12.5,10.5 0 0 1 -12.5,5 Z"),
+            Fill = Light, Stroke = Dark, StrokeThickness = 1
+        });
+        foreach (double x in new[] { -5.2, 2.8 })
+        {
+            var eye = new Rectangle { Width = 2.4, Height = 3.6, RadiusX = 1.2, RadiusY = 1.2, Fill = Dark };
+            Canvas.SetLeft(eye, x);
+            Canvas.SetTop(eye, 5);
+            head.Children.Add(eye);
+        }
+        return head;
+    }
 }

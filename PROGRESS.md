@@ -4,6 +4,8 @@
 Completed — **Live Download Verification & BITS/Fullscreen Reliability Fixes** Verified (`144 / 144` tests, `--qa-verify-ui` `ExitCode 0`, Live `PID 44452` Real BITS `0%→98%→Done` + Downloader-Only Screen + Auto-Retreat, Local Only)
 
 ## Completed Tasks
+- **Walking pet (29 Dec 2026)**: replaces the walking paws. A half-size pet (26x16 head, two eyes, a paw each side) swings hand over hand along the top 18px while an agent works, under the same rules; the big pet is hidden meanwhile. Code: `WalkingPet.cs`, `PetSwing.cs`, `IslandWindow.WalkingPet.cs`; the setting is now `Walking pet` (`WalkingPetEnabled`).
+  - Verification: `256 / 256` tests with ISLAND stopped, `--qa-verify-ui` `9 / 9`, self-tests `33 / 33`.
 - **Walking paws and silent full screen (29 Dec 2026)**: while an agent works and its pill has had its 4 seconds, the pet's two paws walk along the top edge in a click-through window (`WalkingPaws.cs`, `IslandWindow.Paws.cs`, switch `Walking paws`). While any app is full screen nothing is drawn, whatever its priority; afterwards only a waiting agent or an undismissed finished timer shows (`IslandWindow.Fullscreen.cs`). Full screen is noticed as the window changes size, and still counts when another screen has the focus.
   - Verification: `256 / 256` tests with ISLAND stopped, `--qa-verify-ui` `9 / 9`, self-tests `33 / 33`.
 - **Agent pill tucks away (29 Dec 2026)**: when an agent starts a turn the pill shows for 4 seconds, then slides up past the top of the screen and leaves the pet (or a 4px sliver). Pointing at it shows the pill; new steps don't. Clicks pass through while tucked. `Keep agent pill visible` in Settings > Behaviour brings the old way back. Code: `IslandWindow.Tuck.cs`.
