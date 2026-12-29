@@ -23,6 +23,11 @@ public sealed class NotificationQueueService
         get { lock (_sync) return _queue.Count; }
     }
 
+    public bool HasStaying
+    {
+        get { lock (_sync) return _queue.Append(_active).Any(n => n is { StaysUntilHandled: true }); }
+    }
+
     public event EventHandler<IslandNotification?>? ActiveNotificationChanged;
 
     public void Enqueue(IslandNotification notification)
@@ -43,15 +48,23 @@ public sealed class NotificationQueueService
                 return;
             }
 
+            // One alert per waiting agent is enough, however often it repeats itself
+            if (notification.StaysUntilHandled &&
+                _queue.Append(_active).Any(n => n is { StaysUntilHandled: true } && n.Kind == notification.Kind && n.AgentSessionKey == notification.AgentSessionKey))
+            {
+                return;
+            }
+
             if (_active is null)
             {
                 _active = notification;
                 nextToEmit = _active;
                 changed = true;
             }
-            else if (notification.Priority > _active.Priority && _active.Kind == NotificationKind.Media && notification.Kind != NotificationKind.Media)
+            else if ((_active.StaysUntilHandled && (!notification.StaysUntilHandled || notification.Kind != _active.Kind)) ||
+                     (notification.Priority > _active.Priority && _active.Kind == NotificationKind.Media && notification.Kind != NotificationKind.Media))
             {
-                // High priority system/battery alerts preempt low/normal notifications cleanly
+                // High priority system/battery alerts preempt low/normal notifications cleanly. One that stays gives way to anything newer
                 _queue.Insert(0, _active);
                 _active = notification;
                 nextToEmit = _active;
@@ -61,7 +74,7 @@ public sealed class NotificationQueueService
             {
                 // Keep queue bounded so stale bursts don't linger endlessly
                 if (_queue.Count >= 6)
-                    _queue.RemoveAt(0);
+                    _queue.RemoveAt(Math.Max(0, _queue.FindIndex(n => !n.StaysUntilHandled)));
                 _queue.Add(notification);
             }
         }
@@ -75,20 +88,7 @@ public sealed class NotificationQueueService
         IslandNotification? next = null;
         lock (_sync)
         {
-            if (_queue.Count > 0)
-            {
-                // Pick highest priority waiting item (preserving FIFO among equals)
-                int bestIndex = 0;
-                for (int i = 1; i < _queue.Count; i++)
-                {
-                    if (_queue[i].Priority > _queue[bestIndex].Priority)
-                        bestIndex = i;
-                }
-
-                next = _queue[bestIndex];
-                _queue.RemoveAt(bestIndex);
-            }
-
+            next = TakeNextLocked();
             _active = next;
         }
 
@@ -96,14 +96,50 @@ public sealed class NotificationQueueService
         return next;
     }
 
-    public void ClearAll()
+    private IslandNotification? TakeNextLocked()
+    {
+        if (_queue.Count == 0)
+            return null;
+
+        // Pick highest priority waiting item (preserving FIFO among equals); one that stays would hold up the rest, so it goes last
+        static int Rank(IslandNotification n) => n.StaysUntilHandled ? -1 : (int)n.Priority;
+        int bestIndex = 0;
+        for (int i = 1; i < _queue.Count; i++)
+        {
+            if (Rank(_queue[i]) > Rank(_queue[bestIndex]))
+                bestIndex = i;
+        }
+
+        var next = _queue[bestIndex];
+        _queue.RemoveAt(bestIndex);
+        return next;
+    }
+
+    /// <summary>Takes away the alerts that stay on screen once they no longer apply.</summary>
+    public void RemoveStaying(Func<IslandNotification, bool> isOver)
+    {
+        IslandNotification? next;
+        lock (_sync)
+        {
+            _queue.RemoveAll(n => n.StaysUntilHandled && isOver(n));
+            if (_active is not { StaysUntilHandled: true } || !isOver(_active))
+                return;
+            next = TakeNextLocked();
+            _active = next;
+        }
+
+        ActiveNotificationChanged?.Invoke(this, next);
+    }
+
+    /// <param name="keep">Alerts to hold on to. They wait silently until the island closes again.</param>
+    public void ClearAll(Func<IslandNotification, bool>? keep = null)
     {
         bool hadActive;
         lock (_sync)
         {
             hadActive = _active is not null;
-            _queue.Clear();
-            _active = null;
+            _queue.RemoveAll(n => keep?.Invoke(n) != true);
+            _active = TakeNextLocked();
         }
 
         if (hadActive)

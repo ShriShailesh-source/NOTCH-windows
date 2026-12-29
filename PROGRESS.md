@@ -4,6 +4,8 @@
 Completed — **Live Download Verification & BITS/Fullscreen Reliability Fixes** Verified (`144 / 144` tests, `--qa-verify-ui` `ExitCode 0`, Live `PID 44452` Real BITS `0%→98%→Done` + Downloader-Only Screen + Auto-Retreat, Local Only)
 
 ## Completed Tasks
+- **Split-flap boards for waiting agents and timers (29 Dec 2026)**: `CLAUDE NEEDS YOU` (and the other agents) stays until clicked, right-clicked or answered, and flips again every 5 seconds. Other alerts show first, then it returns. `TIME'S UP` stays until clicked and blinks twice every 10 seconds; its dismiss button shows on hover. Errors and other alerts keep the card.
+  - Verification: `225 / 225` tests with ISLAND stopped, `--qa-verify-ui` `9 / 9`, self-tests `33 / 33`. `FileWrittenDirectlyToFinalName_SeenByRealWatcher_Completes` failed once in eight full runs and has not been explained.
 - **Split-flap "Done" board (29 Dec 2026)**: when any agent finishes, a small pill flips to CLAUDE / CODEX / ANTIGRAVITY / CHATGPT / AGENT DONE, holds for 3 seconds and closes. Other alerts and the working pill are unchanged.
   - Verification: `210 / 210` tests with ISLAND stopped, `--qa-verify-ui` `9 / 9`, self-tests `33 / 33`.
 - **Claude's questions show "Needs your answer" (29 Dec 2026)**: a reply whose last paragraph asks something, and the `AskUserQuestion` tool, now count as waiting for you. The reply text is only checked, never kept. The idle reminder no longer changes or repeats a waiting state, and typing the answer starts a new turn.

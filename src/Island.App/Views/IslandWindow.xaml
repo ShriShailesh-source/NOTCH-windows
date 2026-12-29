@@ -257,10 +257,22 @@
                       HorizontalAlignment="Center" VerticalAlignment="Top"
                       Background="Transparent"
                       Cursor="Hand"
+                      MouseEnter="OnNotificationHoverChanged"
+                      MouseLeave="OnNotificationHoverChanged"
+                      ContextMenuOpening="OnNotificationRightClicked"
                       MouseLeftButtonUp="OnNotificationBodyClicked">
-                    <!-- Shown instead of the card when an agent finishes -->
-                    <controls:SplitFlapBoard x:Name="DoneBoard" Visibility="Collapsed"
+                    <!-- Shown instead of the card when an agent finishes or needs you, or a timer ends -->
+                    <controls:SplitFlapBoard x:Name="FlapBoard" Visibility="Collapsed"
                                              HorizontalAlignment="Center" VerticalAlignment="Top" Margin="12,8,12,0" />
+                    <Button x:Name="BoardDismissBtn" Visibility="Collapsed"
+                            Style="{StaticResource IslandIconButtonStyle}"
+                            Width="22" Height="22" VerticalAlignment="Top"
+                            Click="OnDismissNotificationClicked" ToolTip="Dismiss">
+                        <Path Width="8" Height="8" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.6"
+                              Data="M1,1 L9,9 M9,1 L1,9" />
+                    </Button>
                     <Grid x:Name="NotificationCard" Margin="16,12,14,12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="46" />

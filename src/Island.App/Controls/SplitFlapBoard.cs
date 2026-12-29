@@ -16,22 +16,31 @@ public sealed class SplitFlapBoard : FrameworkElement
     private const double TileWidth = 19, TileHeight = 26, TileGap = 2, WordGap = 9;
     private const double FirstLock = 0.4;
     private const double OneFlip = 0.08;
+    private const double BlinkSeconds = 1.4; // both blinks together
     private const string Letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
     // The tiles are dark in every theme, so their colours are fixed too
     private static readonly Brush TopHalf = Frozen(0x2B, 0x2D, 0x34);
     private static readonly Brush BottomHalf = Frozen(0x22, 0x24, 0x2A);
     private static readonly Brush NameBrush = Frozen(0xFF, 0xFF, 0xFF);
-    private static readonly Brush DoneBrush = Frozen(0x5C, 0xD6, 0x9C); // the green of a finished agent
+    public static readonly Brush Green = Frozen(0x5C, 0xD6, 0x9C);
+    public static readonly Brush Orange = Frozen(0xF2, 0xB4, 0x5C);
     private static readonly Pen SplitLine = FrozenPen(0x0A, 0x0B, 0x0F);
     private static readonly Typeface Mono = new(new FontFamily("Cascadia Mono, Consolas"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
 
     private readonly Random _random = new();
     private string _name = string.Empty;
     private string _word = string.Empty;
+    private Brush _wordBrush = Green;
+    private string _letters = string.Empty; // the text without its spaces, one tile each
+    private double[] _tileX = Array.Empty<double>();
+    private double[] _lockAt = Array.Empty<double>();
     private char[][] _reels = Array.Empty<char[]>(); // per tile: the final letter first, then the ones shown before it
     private TimeSpan? _startedAt;
     private double _elapsed = FlipSeconds;
+    private double _runsFrom;
+    private double _runsFor;
+    private bool _blink;
     private bool _running;
 
     public SplitFlapBoard()
@@ -40,39 +49,84 @@ public sealed class SplitFlapBoard : FrameworkElement
         Unloaded += (_, _) => Stop();
     }
 
-    public string Text => $"{_name} {_word}";
+    public string Text => $"{_name} {_word}".Trim();
     public bool IsFlipping => _running;
 
-    public void Show(string name, string word, bool animate)
+    public void Show(string name, string word, Brush wordBrush, bool animate, bool blink = false)
     {
         Stop();
         _name = name;
         _word = word;
-        int count = name.Length + word.Length;
-        Width = count * (TileWidth + TileGap) - TileGap * 2 + WordGap;
+        _wordBrush = wordBrush;
+        _letters = Text.Replace(" ", string.Empty);
+        _tileX = new double[_letters.Length];
+        double x = 0;
+        int tile = 0;
+        foreach (char c in Text)
+        {
+            if (c == ' ')
+            {
+                x += WordGap - TileGap;
+                continue;
+            }
+            _tileX[tile++] = x;
+            x += TileWidth + TileGap;
+        }
+        Width = x - TileGap;
         AutomationProperties.SetName(this, Text);
 
-        _reels = new char[count][];
-        for (int i = 0; i < count; i++)
+        SpinFrom(0, startOnText: false);
+        if (animate)
+            Run(blink);
+        InvalidateVisual();
+    }
+
+    /// <summary>Flips the coloured words away and back; the name stays still.</summary>
+    public void FlipWordAgain()
+    {
+        Stop();
+        SpinFrom(_name.Length, startOnText: true);
+        Run(blink: false);
+        InvalidateVisual();
+    }
+
+    /// <summary>Two more soft dips, with the letters in place.</summary>
+    public void BlinkAgain()
+    {
+        Stop();
+        Run(blink: true, from: FlipSeconds);
+    }
+
+    private void SpinFrom(int first, bool startOnText)
+    {
+        int last = _letters.Length - 1;
+        _lockAt = new double[_letters.Length];
+        _reels = new char[_letters.Length][];
+        for (int i = 0; i < _letters.Length; i++)
         {
-            var reel = new char[(int)Math.Ceiling(LockTime(i) / OneFlip) + 1];
-            reel[0] = i < name.Length ? name[i] : word[i - name.Length];
+            if (i >= first)
+                _lockAt[i] = last == first ? FlipSeconds : FirstLock + (FlipSeconds - FirstLock) * (i - first) / (last - first);
+            var reel = new char[(int)Math.Ceiling(_lockAt[i] / OneFlip) + 1];
+            reel[0] = _letters[i];
             for (int k = 1; k < reel.Length; k++)
             {
                 do reel[k] = Letters[_random.Next(Letters.Length)];
-                while (reel[k] == reel[k - 1]);
+                while (reel[k] == reel[k - 1] || reel[k] == reel[0]);
             }
+            if (startOnText)
+                reel[^1] = _letters[i];
             _reels[i] = reel;
         }
+    }
 
-        _elapsed = animate ? 0 : FlipSeconds;
-        if (animate)
-        {
-            _startedAt = null;
-            _running = true;
-            AmbientFrames.Add(OnFrame);
-        }
-        InvalidateVisual();
+    private void Run(bool blink, double from = 0)
+    {
+        _blink = blink;
+        _runsFor = blink ? FlipSeconds + BlinkSeconds : FlipSeconds;
+        _elapsed = _runsFrom = from;
+        _startedAt = null;
+        _running = true;
+        AmbientFrames.Add(OnFrame);
     }
 
     public void Stop()
@@ -81,8 +135,16 @@ public sealed class SplitFlapBoard : FrameworkElement
             return;
         _running = false;
         AmbientFrames.Remove(OnFrame);
+        _blink = false;
         _elapsed = FlipSeconds;
         InvalidateVisual();
+    }
+
+    /// <summary>How strongly the board shows at a moment: two soft dips once the letters are in.</summary>
+    internal static double BlinkOpacity(double seconds)
+    {
+        double t = (seconds - FlipSeconds) / BlinkSeconds;
+        return t is <= 0 or >= 1 ? 1 : 1 - 0.5 * Math.Pow(Math.Sin(t * 2 * Math.PI), 2);
     }
 
     /// <summary>The letters on the board at a moment, for tests.</summary>
@@ -90,28 +152,15 @@ public sealed class SplitFlapBoard : FrameworkElement
     {
         var shown = new char[_reels.Length];
         for (int i = 0; i < shown.Length; i++)
-            shown[i] = _reels[i][Math.Min((int)Math.Ceiling(Math.Max(0, LockTime(i) - seconds) / OneFlip - 1e-6), _reels[i].Length - 1)];
+            shown[i] = _reels[i][Math.Min((int)Math.Ceiling(Math.Max(0, _lockAt[i] - seconds) / OneFlip - 1e-6), _reels[i].Length - 1)];
         return new string(shown);
-    }
-
-    internal void HoldAtForTest(double seconds)
-    {
-        Stop();
-        _elapsed = seconds;
-        InvalidateVisual();
-    }
-
-    private double LockTime(int tile)
-    {
-        int last = _name.Length + _word.Length - 1;
-        return last <= 0 ? FlipSeconds : FirstLock + (FlipSeconds - FirstLock) * tile / last;
     }
 
     private void OnFrame(TimeSpan now)
     {
         _startedAt ??= now;
-        _elapsed = (now - _startedAt.Value).TotalSeconds;
-        if (_elapsed >= FlipSeconds)
+        _elapsed = _runsFrom + (now - _startedAt.Value).TotalSeconds;
+        if (_elapsed >= _runsFor)
             Stop();
         else
             InvalidateVisual();
@@ -122,12 +171,12 @@ public sealed class SplitFlapBoard : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        if (_blink)
+            dc.PushOpacity(BlinkOpacity(_elapsed));
         for (int i = 0; i < _reels.Length; i++)
-        {
-            bool isWord = i >= _name.Length;
-            double x = i * (TileWidth + TileGap) + (isWord ? WordGap - TileGap : 0);
-            DrawTile(dc, x, _reels[i], LockTime(i) - _elapsed, isWord ? DoneBrush : NameBrush, dpi);
-        }
+            DrawTile(dc, _tileX[i], _reels[i], _lockAt[i] - _elapsed, i >= _name.Length ? _wordBrush : NameBrush, dpi);
+        if (_blink)
+            dc.Pop();
     }
 
     private static void DrawTile(DrawingContext dc, double x, char[] reel, double remaining, Brush ink, double dpi)

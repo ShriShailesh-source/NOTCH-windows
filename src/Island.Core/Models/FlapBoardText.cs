@@ -2,10 +2,12 @@ using Island.Core.Intelligence;
 
 namespace Island.Core.Models;
 
-/// <summary>The short agent names shown on the split-flap "Done" board.</summary>
-public static class DoneBoardText
+/// <summary>The words shown on the split-flap board.</summary>
+public static class FlapBoardText
 {
     public const string Done = "DONE";
+    public const string NeedsYou = "NEEDS YOU";
+    public const string TimesUp = "TIME'S UP";
 
     public static string NameFor(AgentKind? agent) => agent switch
     {

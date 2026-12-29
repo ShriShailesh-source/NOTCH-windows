@@ -9,7 +9,8 @@ public enum NotificationKind
     WindowsToast = 4,
     AgentDone = 5,
     AgentWaiting = 6,
-    AgentError = 7
+    AgentError = 7,
+    TimerDone = 8
 }
 
 public enum NotificationPriority
@@ -32,5 +33,7 @@ public sealed record IslandNotification
     /// <summary>Set for agent alerts, so a click can open that session.</summary>
     public string? AgentSessionKey { get; init; }
     public Intelligence.AgentKind? Agent { get; init; }
+    /// <summary>Has no time limit. Anything newer is shown first, then this comes back.</summary>
+    public bool StaysUntilHandled { get; init; }
     public DateTimeOffset CreatedUtc { get; init; } = DateTimeOffset.UtcNow;
 }

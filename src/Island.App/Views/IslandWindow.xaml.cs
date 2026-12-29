@@ -376,6 +376,11 @@ public partial class IslandWindow : Window
         _notificationTimer = new DispatcherTimer(DispatcherPriority.Normal);
         _notificationTimer.Tick += (_, _) =>
         {
+            if (_notificationService.ActiveNotification is { StaysUntilHandled: true })
+            {
+                RepeatBoardMotion();
+                return;
+            }
             _notificationTimer.Stop();
             AdvanceOrCloseNotification();
         };
@@ -689,6 +694,7 @@ public partial class IslandWindow : Window
         EventHandler onPresence = (_, _) => Dispatcher.BeginInvoke(() =>
         {
             _primaryAgentSession = _agentRouter.GetPrimarySession();
+            ClearAnsweredAlerts();
             if (_stateMachine.CurrentState == IslandState.AgentActivity)
                 RenderAgentActivityView();
             else if (_stateMachine.CurrentState == IslandState.ExpandedHub)
@@ -711,7 +717,8 @@ public partial class IslandWindow : Window
             {
                 Title = $"{label} Complete",
                 Subtitle = "Your Live Activity timer finished",
-                Kind = NotificationKind.Info,
+                Kind = NotificationKind.TimerDone,
+                StaysUntilHandled = true,
                 Priority = NotificationPriority.High,
                 Duration = TimeSpan.FromSeconds(Math.Max(_settings.NotificationDurationSeconds, 5))
             });
@@ -1258,6 +1265,7 @@ public partial class IslandWindow : Window
             _pointerMonitor.SetPaused(false);
             EmergeCleanlyFromFullscreen();
         }
+        ReturnToWaitingAlert();
     }
 
     private void EmergeCleanlyFromFullscreen()
@@ -1340,7 +1348,8 @@ public partial class IslandWindow : Window
         CompactPanel.HorizontalAlignment = align;
         PeekPanel.HorizontalAlignment = align;
         NotificationPanel.HorizontalAlignment = align;
-        DoneBoard.HorizontalAlignment = align;
+        FlapBoard.HorizontalAlignment = align;
+        BoardDismissBtn.HorizontalAlignment = align;
         ExpandedHubPanel.HorizontalAlignment = align;
         MediaPanel.HorizontalAlignment = align;
         CalendarPanel.HorizontalAlignment = align;
@@ -1434,8 +1443,13 @@ public partial class IslandWindow : Window
         if (_isPeeking && state == IslandState.Compact)
             return PeekGeometry;
 
-        if (_doneBoardOn && state == IslandState.Notification)
-            return new IslandGeometry(DoneBoard.Width + 24, 42, 12);
+        if (_boardKind is not null && state == IslandState.Notification)
+        {
+            // In the middle the pill grows both ways, so the letters stay where they are
+            double button = BoardDismissBtn.Visibility != Visibility.Visible ? 0
+                : _settings.PositionAnchor is IslandPositionAnchor.TopLeft or IslandPositionAnchor.TopRight ? 28 : 56;
+            return new IslandGeometry(FlapBoard.Width + 24 + button, 42, 12);
+        }
 
         bool hasMedia = IsActivelyPlayingMedia;
         bool hasAgent = (_settings.AgentIntelligenceEnabled && (_primaryAgentSession?.HasCompactBannerActivity() == true))
@@ -2152,11 +2166,13 @@ public partial class IslandWindow : Window
             FileDropPanel.Render();
         }
 
-        if (_doneBoardOn && nextState != IslandState.Notification)
+        if (_boardKind is not null && nextState != IslandState.Notification)
         {
-            _doneBoardOn = false;
+            _boardKind = null;
             UpdateCompactDisplay(); // gives the edge its lights back
         }
+        if (nextState == IslandState.Compact)
+            ReturnToWaitingAlert();
 
         _previousVisualState = nextState;
         AnimateToState(nextState, profile);
@@ -2722,8 +2738,8 @@ public partial class IslandWindow : Window
 
         bool showAgent = _settings.AgentIntelligenceEnabled && (_primaryAgentSession?.HasCompactBannerActivity() == true);
         AgentComet.Active = showAgent && _primaryAgentSession is { IsActivelyWorking: true }
-            && _settings.AnimationsEnabled && !effectiveReducedMotion && !IsDoneBoardShowing;
-        bool progressOnEdge = UpdateEdgeProgress(downloadsForSnapshot, _settings.AnimationsEnabled && !effectiveReducedMotion && !IsDoneBoardShowing);
+            && _settings.AnimationsEnabled && !effectiveReducedMotion && !IsBoardShowing;
+        bool progressOnEdge = UpdateEdgeProgress(downloadsForSnapshot, _settings.AnimationsEnabled && !effectiveReducedMotion && !IsBoardShowing);
         UpdateHoverLights();
         bool showMedia = IsActivelyPlayingMedia;
         bool showLive = _latestLiveActivity.IsActive;
@@ -2780,7 +2796,7 @@ public partial class IslandWindow : Window
 
             // The comet replaces the static agent rim, so only one thing moves on the edge
             bool auroraActive = (isLivePulse || kind != ActivityVisualKind.Neutral)
-                && !IsDoneBoardShowing
+                && !IsBoardShowing
                 && !(AgentComet.Active && kind == ActivityVisualKind.Agent)
                 && !(progressOnEdge && kind is not (ActivityVisualKind.Warning or ActivityVisualKind.Error));
             SignatureMotionEffects.ApplyAuroraEdge(
@@ -3226,7 +3242,7 @@ public partial class IslandWindow : Window
     {
         bool on = (IsMouseOver || _stateMachine.CurrentState != IslandState.Compact)
             && _settings.AnimationsEnabled && !_settings.ReducedMotion && !ThemePalette.IsSystemReducedMotionEnabled()
-            && !AgentComet.Active && !ProgressEdge.IsShowing && !IsDoneBoardShowing
+            && !AgentComet.Active && !ProgressEdge.IsShowing && !IsBoardShowing
             && _stateMachine.CurrentState != IslandState.Media; // the music screen has its own glow and lines
         LiquidLight.Active = on;
     }
@@ -4496,6 +4512,7 @@ public partial class IslandWindow : Window
     private void OnAgentSessionUpdated(AgentSession session)
     {
         _primaryAgentSession = _agentRouter.GetPrimarySession();
+        ClearAnsweredAlerts();
         if (string.IsNullOrEmpty(_selectedAgentSessionKey))
             _selectedAgentSessionKey = session.SessionKey;
 
@@ -4525,8 +4542,13 @@ public partial class IslandWindow : Window
         if (_stateMachine.CurrentState == IslandState.AgentActivity)
             return;
 
+        bool waiting = notif.State is AgentActivityState.WaitingForApproval or AgentActivityState.WaitingForUserInput;
+        if (waiting && (_handledWaiting.Contains(notif.SessionKey) || HasStoppedWaiting(notif.SessionKey)))
+            return;
+
         _notificationService.Enqueue(new IslandNotification
         {
+            StaysUntilHandled = waiting,
             Title = notif.Title,
             Subtitle = notif.Subtitle,
             Kind = notif.State switch
@@ -6713,11 +6735,81 @@ public partial class IslandWindow : Window
 
     #region Notifications
 
-    private static readonly TimeSpan DoneBoardHold = TimeSpan.FromSeconds(3);
-    private bool _doneBoardOn;
+    private static readonly TimeSpan BoardHold = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan WaitingFlipEvery = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan TimerBlinkEvery = TimeSpan.FromSeconds(10);
+    private NotificationKind? _boardKind; // which alert is on the split-flap board, if any
+    private readonly HashSet<string> _handledWaiting = new(); // clicked or dismissed, and still waiting
 
     // The board has a plain edge: no comet, glow or liquid light while it is up
-    private bool IsDoneBoardShowing => _doneBoardOn && _stateMachine.CurrentState == IslandState.Notification;
+    private bool IsBoardShowing => _boardKind is not null && _stateMachine.CurrentState == IslandState.Notification;
+
+    private bool MotionIsOff => !_settings.AnimationsEnabled || _settings.ReducedMotion || ThemePalette.IsSystemReducedMotionEnabled();
+
+    // An agent that has only gone quiet still needs its answer
+    private bool HasStoppedWaiting(string? sessionKey)
+        => _agentRouter.StateManager.GetSession(sessionKey ?? string.Empty) is not { } s
+            || !(s.IsStale || s.State is AgentActivityState.WaitingForApproval or AgentActivityState.WaitingForUserInput);
+
+    private void ClearAnsweredAlerts()
+    {
+        _handledWaiting.RemoveWhere(HasStoppedWaiting);
+        _notificationService.RemoveStaying(n => n.Kind == NotificationKind.AgentWaiting && HasStoppedWaiting(n.AgentSessionKey));
+    }
+
+    // Opening something else covers the board; it comes back when the island closes again
+    private void ReturnToWaitingAlert()
+    {
+        bool Hidden() => !_isFullscreenBlocked && _stateMachine.CurrentState == IslandState.Compact
+            && _notificationService.ActiveNotification is { StaysUntilHandled: true };
+        if (Hidden())
+            Dispatcher.BeginInvoke(() => { if (Hidden()) OnActiveNotificationChanged(_notificationService.ActiveNotification); });
+    }
+
+    private void RepeatBoardMotion()
+    {
+        if (!IsBoardShowing || MotionIsOff)
+            _notificationTimer.Stop();
+        else if (_isFullscreenBlocked)
+            return;
+        else if (_boardKind == NotificationKind.TimerDone)
+            FlapBoard.BlinkAgain();
+        else
+            FlapBoard.FlipWordAgain();
+    }
+
+    private void OnNotificationHoverChanged(object sender, MouseEventArgs e) => ShowBoardButton(NotificationPanel.IsMouseOver);
+
+    internal void ShowBoardButton(bool hovering)
+    {
+        bool show = hovering && IsBoardShowing && _boardKind == NotificationKind.TimerDone;
+        if (show == (BoardDismissBtn.Visibility == Visibility.Visible))
+            return;
+
+        double beside = FlapBoard.Width + 18;
+        BoardDismissBtn.Margin = _settings.PositionAnchor switch
+        {
+            IslandPositionAnchor.TopLeft => new Thickness(beside, 10, 0, 0),
+            IslandPositionAnchor.TopRight => new Thickness(0, 10, beside, 0),
+            _ => new Thickness(FlapBoard.Width + 34, 10, 0, 0)
+        };
+        BoardDismissBtn.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (IsBoardShowing)
+            AnimateToState(IslandState.Notification);
+    }
+
+    // Right-clicking a waiting agent's board puts it away; everywhere else it opens the menu
+    private void OnNotificationRightClicked(object sender, ContextMenuEventArgs e) => e.Handled = DismissWaitingBoard();
+
+    internal bool DismissWaitingBoard()
+    {
+        if (!IsBoardShowing || _notificationService.ActiveNotification is not { Kind: NotificationKind.AgentWaiting } active)
+            return false;
+        _handledWaiting.Add(active.AgentSessionKey ?? string.Empty);
+        _notificationTimer.Stop();
+        AdvanceOrCloseNotification();
+        return true;
+    }
 
     private void OnActiveNotificationChanged(IslandNotification? notification)
     {
@@ -6728,7 +6820,13 @@ public partial class IslandWindow : Window
             return;
         }
 
-        if (!_settings.NotificationsEnabled || (_isFullscreenBlocked && notification.Priority < NotificationPriority.High))
+        bool hiddenByFullscreen = _isFullscreenBlocked && notification.Priority < NotificationPriority.High;
+        if (hiddenByFullscreen && _notificationService.HasStaying)
+        {
+            _notificationService.DismissCurrentAndAdvance(); // keep the agent that is waiting
+            return;
+        }
+        if (!_settings.NotificationsEnabled || hiddenByFullscreen)
         {
             _notificationService.ClearAll();
             return;
@@ -6765,34 +6863,46 @@ public partial class IslandWindow : Window
             ShowNotificationIconGlyph(notification.Kind);
         }
 
-        bool wasBoard = _doneBoardOn;
+        bool wasBoard = _boardKind is not null;
         bool alreadyOpen = _stateMachine.CurrentState == IslandState.Notification;
-        bool still = !_settings.AnimationsEnabled || _settings.ReducedMotion || ThemePalette.IsSystemReducedMotionEnabled();
-        _doneBoardOn = notification.Kind == NotificationKind.AgentDone;
-        DoneBoard.Visibility = _doneBoardOn ? Visibility.Visible : Visibility.Collapsed;
-        NotificationCard.Visibility = _doneBoardOn ? Visibility.Collapsed : Visibility.Visible;
-        if (_doneBoardOn)
-            DoneBoard.Show(DoneBoardText.NameFor(notification.Agent), DoneBoardText.Done, animate: !still);
+        bool still = MotionIsOff;
+        bool onBoard = notification.Kind is NotificationKind.AgentDone or NotificationKind.AgentWaiting or NotificationKind.TimerDone;
+        _boardKind = onBoard ? notification.Kind : null;
+        FlapBoard.Visibility = onBoard ? Visibility.Visible : Visibility.Collapsed;
+        NotificationCard.Visibility = onBoard ? Visibility.Collapsed : Visibility.Visible;
+        BoardDismissBtn.Visibility = Visibility.Collapsed;
+        string agentName = FlapBoardText.NameFor(notification.Agent);
+        if (notification.Kind == NotificationKind.AgentDone)
+            FlapBoard.Show(agentName, FlapBoardText.Done, SplitFlapBoard.Green, animate: !still);
+        else if (notification.Kind == NotificationKind.AgentWaiting)
+            FlapBoard.Show(agentName, FlapBoardText.NeedsYou, SplitFlapBoard.Orange, animate: !still);
+        else if (notification.Kind == NotificationKind.TimerDone)
+            FlapBoard.Show(string.Empty, FlapBoardText.TimesUp, SplitFlapBoard.Orange, animate: !still, blink: true);
         else
-            DoneBoard.Stop();
+            FlapBoard.Stop();
+        NotificationPanel.Width = onBoard ? Math.Max(416, FlapBoard.Width + 24) : 416;
 
         _stateMachine.TransitionTo(IslandState.Notification);
 
-        if (_doneBoardOn || wasBoard)
+        if (onBoard || wasBoard)
         {
             UpdateCompactDisplay();
             if (alreadyOpen)
             {
                 // One alert after another: the pill changes size while the contents fade over
                 AnimateToState(IslandState.Notification);
-                ContentTransitionHelper.CrossfadeElement(_doneBoardOn ? DoneBoard : NotificationCard,
+                ContentTransitionHelper.CrossfadeElement(onBoard ? FlapBoard : NotificationCard,
                     _settings.AnimationsEnabled, _settings.ReducedMotion, _settings.AnimationSpeed);
             }
         }
 
+        ShowBoardButton(NotificationPanel.IsMouseOver);
+
         _notificationTimer.Stop();
-        if (_doneBoardOn)
-            _notificationTimer.Interval = still ? DoneBoardHold : DoneBoardHold + TimeSpan.FromSeconds(SplitFlapBoard.FlipSeconds);
+        if (notification.StaysUntilHandled)
+            _notificationTimer.Interval = notification.Kind == NotificationKind.TimerDone ? TimerBlinkEvery : WaitingFlipEvery;
+        else if (onBoard)
+            _notificationTimer.Interval = still ? BoardHold : BoardHold + TimeSpan.FromSeconds(SplitFlapBoard.FlipSeconds);
         else
             _notificationTimer.Interval = notification.Duration > TimeSpan.FromSeconds(1)
                 ? notification.Duration
@@ -6839,8 +6949,10 @@ public partial class IslandWindow : Window
 
         if (!string.IsNullOrEmpty(active?.AgentSessionKey))
         {
-            // Other agents' alerts are listed in the same view, so the whole queue can go
-            _notificationService.ClearAll();
+            if (active.StaysUntilHandled)
+                _handledWaiting.Add(active.AgentSessionKey);
+            // Other agents' alerts are listed in the same view, so only a finished timer has to wait
+            _notificationService.ClearAll(keep: n => n.Kind == NotificationKind.TimerDone);
             _isHoverRevealed = true;
             _interactiveSession = true;
             _stateMachine.TransitionTo(IslandState.AgentActivity);
@@ -6852,7 +6964,7 @@ public partial class IslandWindow : Window
         }
         else if (active?.Kind == NotificationKind.Media && _settings.MediaIntegrationEnabled)
         {
-            _notificationService.ClearAll();
+            _notificationService.ClearAll(keep: n => n.StaysUntilHandled);
             _stateMachine.TransitionTo(IslandState.Media);
         }
         else
