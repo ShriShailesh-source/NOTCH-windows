@@ -35,7 +35,7 @@ It stays out of the way of other windows when idle, and can hide during fullscre
 
 Windows 11, 64-bit. No developer tools needed.
 
-1. Download `ISLAND-beta.zip` from [Releases](https://github.com/ShriShailesh-source/NOTCH-windows/releases).
+1. Download `ISLAND-beta.zip` from [Releases](https://github.com/ShriShailesh-source/NOTCH-windows/releases/latest).
 2. Right-click it, choose **Extract All**, and open the folder.
 3. Double-click `Install.bat`.
 
