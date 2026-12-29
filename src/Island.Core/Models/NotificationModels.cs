@@ -31,5 +31,6 @@ public sealed record IslandNotification
     public byte[]? ThumbnailBytes { get; init; }
     /// <summary>Set for agent alerts, so a click can open that session.</summary>
     public string? AgentSessionKey { get; init; }
+    public Intelligence.AgentKind? Agent { get; init; }
     public DateTimeOffset CreatedUtc { get; init; } = DateTimeOffset.UtcNow;
 }

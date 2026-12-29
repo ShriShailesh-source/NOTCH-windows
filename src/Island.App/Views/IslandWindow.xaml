@@ -258,7 +258,10 @@
                       Background="Transparent"
                       Cursor="Hand"
                       MouseLeftButtonUp="OnNotificationBodyClicked">
-                    <Grid Margin="16,12,14,12">
+                    <!-- Shown instead of the card when an agent finishes -->
+                    <controls:SplitFlapBoard x:Name="DoneBoard" Visibility="Collapsed"
+                                             HorizontalAlignment="Center" VerticalAlignment="Top" Margin="12,8,12,0" />
+                    <Grid x:Name="NotificationCard" Margin="16,12,14,12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="46" />
                             <ColumnDefinition Width="*" />

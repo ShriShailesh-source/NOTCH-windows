@@ -9,6 +9,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Island.App.Animation;
+using Island.App.Controls;
 using Island.App.Services;
 using Island.App.Themes;
 using Island.Core.Intelligence;
@@ -1339,6 +1340,7 @@ public partial class IslandWindow : Window
         CompactPanel.HorizontalAlignment = align;
         PeekPanel.HorizontalAlignment = align;
         NotificationPanel.HorizontalAlignment = align;
+        DoneBoard.HorizontalAlignment = align;
         ExpandedHubPanel.HorizontalAlignment = align;
         MediaPanel.HorizontalAlignment = align;
         CalendarPanel.HorizontalAlignment = align;
@@ -1431,6 +1433,9 @@ public partial class IslandWindow : Window
         // Keep the peek size if anything refreshes the compact island while the date is showing.
         if (_isPeeking && state == IslandState.Compact)
             return PeekGeometry;
+
+        if (_doneBoardOn && state == IslandState.Notification)
+            return new IslandGeometry(DoneBoard.Width + 24, 42, 12);
 
         bool hasMedia = IsActivelyPlayingMedia;
         bool hasAgent = (_settings.AgentIntelligenceEnabled && (_primaryAgentSession?.HasCompactBannerActivity() == true))
@@ -2147,6 +2152,12 @@ public partial class IslandWindow : Window
             FileDropPanel.Render();
         }
 
+        if (_doneBoardOn && nextState != IslandState.Notification)
+        {
+            _doneBoardOn = false;
+            UpdateCompactDisplay(); // gives the edge its lights back
+        }
+
         _previousVisualState = nextState;
         AnimateToState(nextState, profile);
     }
@@ -2711,8 +2722,8 @@ public partial class IslandWindow : Window
 
         bool showAgent = _settings.AgentIntelligenceEnabled && (_primaryAgentSession?.HasCompactBannerActivity() == true);
         AgentComet.Active = showAgent && _primaryAgentSession is { IsActivelyWorking: true }
-            && _settings.AnimationsEnabled && !effectiveReducedMotion;
-        bool progressOnEdge = UpdateEdgeProgress(downloadsForSnapshot, _settings.AnimationsEnabled && !effectiveReducedMotion);
+            && _settings.AnimationsEnabled && !effectiveReducedMotion && !IsDoneBoardShowing;
+        bool progressOnEdge = UpdateEdgeProgress(downloadsForSnapshot, _settings.AnimationsEnabled && !effectiveReducedMotion && !IsDoneBoardShowing);
         UpdateHoverLights();
         bool showMedia = IsActivelyPlayingMedia;
         bool showLive = _latestLiveActivity.IsActive;
@@ -2769,6 +2780,7 @@ public partial class IslandWindow : Window
 
             // The comet replaces the static agent rim, so only one thing moves on the edge
             bool auroraActive = (isLivePulse || kind != ActivityVisualKind.Neutral)
+                && !IsDoneBoardShowing
                 && !(AgentComet.Active && kind == ActivityVisualKind.Agent)
                 && !(progressOnEdge && kind is not (ActivityVisualKind.Warning or ActivityVisualKind.Error));
             SignatureMotionEffects.ApplyAuroraEdge(
@@ -3214,7 +3226,7 @@ public partial class IslandWindow : Window
     {
         bool on = (IsMouseOver || _stateMachine.CurrentState != IslandState.Compact)
             && _settings.AnimationsEnabled && !_settings.ReducedMotion && !ThemePalette.IsSystemReducedMotionEnabled()
-            && !AgentComet.Active && !ProgressEdge.IsShowing
+            && !AgentComet.Active && !ProgressEdge.IsShowing && !IsDoneBoardShowing
             && _stateMachine.CurrentState != IslandState.Media; // the music screen has its own glow and lines
         LiquidLight.Active = on;
     }
@@ -4527,6 +4539,7 @@ public partial class IslandWindow : Window
             Priority = notif.IsHighPriority ? NotificationPriority.High : NotificationPriority.Normal,
             SourceApp = GetAgentDisplayName(notif.Agent),
             AgentSessionKey = notif.SessionKey,
+            Agent = notif.Agent,
             Duration = TimeSpan.FromSeconds(notif.IsHighPriority
                 ? Math.Max(_settings.NotificationDurationSeconds, 6)
                 : _settings.NotificationDurationSeconds)
@@ -6700,6 +6713,12 @@ public partial class IslandWindow : Window
 
     #region Notifications
 
+    private static readonly TimeSpan DoneBoardHold = TimeSpan.FromSeconds(3);
+    private bool _doneBoardOn;
+
+    // The board has a plain edge: no comet, glow or liquid light while it is up
+    private bool IsDoneBoardShowing => _doneBoardOn && _stateMachine.CurrentState == IslandState.Notification;
+
     private void OnActiveNotificationChanged(IslandNotification? notification)
     {
         if (notification is null)
@@ -6746,12 +6765,38 @@ public partial class IslandWindow : Window
             ShowNotificationIconGlyph(notification.Kind);
         }
 
+        bool wasBoard = _doneBoardOn;
+        bool alreadyOpen = _stateMachine.CurrentState == IslandState.Notification;
+        bool still = !_settings.AnimationsEnabled || _settings.ReducedMotion || ThemePalette.IsSystemReducedMotionEnabled();
+        _doneBoardOn = notification.Kind == NotificationKind.AgentDone;
+        DoneBoard.Visibility = _doneBoardOn ? Visibility.Visible : Visibility.Collapsed;
+        NotificationCard.Visibility = _doneBoardOn ? Visibility.Collapsed : Visibility.Visible;
+        if (_doneBoardOn)
+            DoneBoard.Show(DoneBoardText.NameFor(notification.Agent), DoneBoardText.Done, animate: !still);
+        else
+            DoneBoard.Stop();
+
         _stateMachine.TransitionTo(IslandState.Notification);
 
+        if (_doneBoardOn || wasBoard)
+        {
+            UpdateCompactDisplay();
+            if (alreadyOpen)
+            {
+                // One alert after another: the pill changes size while the contents fade over
+                AnimateToState(IslandState.Notification);
+                ContentTransitionHelper.CrossfadeElement(_doneBoardOn ? DoneBoard : NotificationCard,
+                    _settings.AnimationsEnabled, _settings.ReducedMotion, _settings.AnimationSpeed);
+            }
+        }
+
         _notificationTimer.Stop();
-        _notificationTimer.Interval = notification.Duration > TimeSpan.FromSeconds(1)
-            ? notification.Duration
-            : TimeSpan.FromSeconds(_settings.NotificationDurationSeconds);
+        if (_doneBoardOn)
+            _notificationTimer.Interval = still ? DoneBoardHold : DoneBoardHold + TimeSpan.FromSeconds(SplitFlapBoard.FlipSeconds);
+        else
+            _notificationTimer.Interval = notification.Duration > TimeSpan.FromSeconds(1)
+                ? notification.Duration
+                : TimeSpan.FromSeconds(_settings.NotificationDurationSeconds);
         _notificationTimer.Start();
     }
 

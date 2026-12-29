@@ -26,4 +26,5 @@
 - [x] **`--qa-verify-ui` repaired**: ignores the real mouse, matches current sizes and defaults, leaves the Windows startup entry alone (`9 / 9`)
 - [x] **Claude stays "Done" when idle**: `idle_prompt` no longer turns a finished session into "Needs your answer" (`191 / 191` tests)
 - [x] **Claude's questions show "Needs your answer"**: replies ending with a question and multiple-choice questions (`201 / 201` tests)
+- [x] **Split-flap "Done" board** for every agent (`210 / 210` tests)
 - [ ] **Before a wider release**: code signing, updates, licence file, screen reader names, a check on who may send events to the local port and pipe

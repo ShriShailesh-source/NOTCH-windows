@@ -4,6 +4,8 @@
 Completed — **Live Download Verification & BITS/Fullscreen Reliability Fixes** Verified (`144 / 144` tests, `--qa-verify-ui` `ExitCode 0`, Live `PID 44452` Real BITS `0%→98%→Done` + Downloader-Only Screen + Auto-Retreat, Local Only)
 
 ## Completed Tasks
+- **Split-flap "Done" board (29 Dec 2026)**: when any agent finishes, a small pill flips to CLAUDE / CODEX / ANTIGRAVITY / CHATGPT / AGENT DONE, holds for 3 seconds and closes. Other alerts and the working pill are unchanged.
+  - Verification: `210 / 210` tests with ISLAND stopped, `--qa-verify-ui` `9 / 9`, self-tests `33 / 33`.
 - **Claude's questions show "Needs your answer" (29 Dec 2026)**: a reply whose last paragraph asks something, and the `AskUserQuestion` tool, now count as waiting for you. The reply text is only checked, never kept. The idle reminder no longer changes or repeats a waiting state, and typing the answer starts a new turn.
   - Verification: `201 / 201` tests with ISLAND stopped, `--qa-verify-ui` `9 / 9`. Self-tests `33 / 33` in two of three runs; `Opens LiveActivity` failed once and has not been explained.
 - **Claude stays "Done" when idle (29 Dec 2026)**: Claude Code sends an `idle_prompt` notification about a minute after it finishes, which turned "Done" into "Needs your answer". It no longer changes a finished session. Permission requests and questions still show as before.
