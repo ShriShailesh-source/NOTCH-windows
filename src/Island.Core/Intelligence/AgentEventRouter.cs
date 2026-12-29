@@ -175,12 +175,22 @@ public sealed class AgentEventRouter
                 return null;
             }
 
-            // Claude Code reports "idle" about a minute after finishing; a finished session stays finished
+            // Claude Code reports "idle" about a minute after finishing or asking; neither is news
             if (ev.IsIdleReminder &&
                 _stateManager.GetSession(ev.SessionKey)?.State is AgentActivityState.Completed
                     or AgentActivityState.Failed
                     or AgentActivityState.Cancelled
-                    or AgentActivityState.Disconnected)
+                    or AgentActivityState.Disconnected
+                    or AgentActivityState.WaitingForApproval
+                    or AgentActivityState.WaitingForUserInput)
+            {
+                return null;
+            }
+
+            // The permission reminder that follows a multiple-choice question is about that same question
+            if (ev.State == AgentActivityState.WaitingForApproval &&
+                ev.EventType.Equals("Notification", StringComparison.OrdinalIgnoreCase) &&
+                _stateManager.GetSession(ev.SessionKey) is { State: AgentActivityState.WaitingForUserInput, LastToolName: "AskUserQuestion" })
             {
                 return null;
             }
@@ -212,7 +222,9 @@ public sealed class AgentEventRouter
                 ev.State,
                 ts,
                 _historyService,
-                settings.AgentHistoryRetentionDays);
+                settings.AgentHistoryRetentionDays,
+                isAnswer: previousState == AgentActivityState.WaitingForUserInput &&
+                          ev.EventType.Equals("UserPromptSubmit", StringComparison.OrdinalIgnoreCase));
 
             session.IsStale = false;
             session.ProjectName = string.IsNullOrWhiteSpace(ev.ProjectName) ? session.ProjectName : ev.ProjectName;

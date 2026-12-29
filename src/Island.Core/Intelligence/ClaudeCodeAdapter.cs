@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Island.Core.Intelligence;
 
@@ -71,7 +72,16 @@ public sealed class ClaudeCodeAdapter : IAgentAdapter
                 }
             }
 
+            // Only checked for a question here; the reply text itself is never kept
+            bool endsWithQuestion = hookEvent.Equals("Stop", StringComparison.OrdinalIgnoreCase) &&
+                                    EndsWithQuestion(AgentJsonHelper.GetString(root, "last_assistant_message"));
+
             var state = MapState(hookEvent, toolName, commandSummary, notifType, isToolFailure, errorMsg);
+            if (endsWithQuestion && state == AgentActivityState.Completed)
+            {
+                state = AgentActivityState.WaitingForUserInput;
+                message = "Claude asked you a question";
+            }
             string summary = BuildSummary(hookEvent, project, state, toolName, filePath, commandSummary, message);
 
             string taskTitle = AgentJsonHelper.SanitizePathOrText(AgentJsonHelper.GetString(root, "task_title", "taskTitle", "task_name"), 72);
@@ -126,6 +136,21 @@ public sealed class ClaudeCodeAdapter : IAgentAdapter
         }
     }
 
+    /// <summary>True when the last paragraph of a reply asks something. Code blocks and quoted text do not count.</summary>
+    internal static bool EndsWithQuestion(string reply)
+    {
+        if (string.IsNullOrWhiteSpace(reply))
+            return false;
+
+        string text = Regex.Replace(reply.Replace("\r\n", "\n"), @"```.*?(```|\z)", string.Empty, RegexOptions.Singleline);
+        string? last = Regex.Split(text, @"\n\s*\n")
+            .Select(p => p.Trim())
+            .LastOrDefault(p => p.Length > 0 && !p.StartsWith('>'));
+
+        // A question mark inside a link or a word is not the end of a sentence
+        return last is not null && Regex.IsMatch(last, @"[?？][""'”’)\]*_`]*(\s|$)");
+    }
+
     private static AgentActivityState MapState(
         string hookEvent,
         string toolName,
@@ -146,6 +171,9 @@ public sealed class ClaudeCodeAdapter : IAgentAdapter
             return AgentActivityState.Completed;
         if (ev is "posttoolusefailure")
             return AgentActivityState.Failed;
+        // Claude asks its multiple-choice questions through this tool
+        if (ev is "pretooluse" or "permissionrequest" && toolName.Equals("AskUserQuestion", StringComparison.OrdinalIgnoreCase))
+            return AgentActivityState.WaitingForUserInput;
         if (ev is "permissionrequest")
             return AgentActivityState.WaitingForApproval;
         if (ev is "notification")

@@ -242,9 +242,12 @@ public sealed class AgentSessionStateManager
         AgentActivityState nextState,
         DateTimeOffset newTurnStartedUtc,
         AgentHistoryService historyService,
-        int retentionDays)
+        int retentionDays,
+        bool isAnswer = false)
     {
-        bool previousTerminal = session.State is AgentActivityState.Completed
+        // A reply that ended with a question finished its turn, so typing the answer starts a new one
+        var finishedState = isAnswer ? AgentActivityState.Completed : session.State;
+        bool previousTerminal = finishedState is AgentActivityState.Completed
             or AgentActivityState.Failed
             or AgentActivityState.Cancelled;
         bool incomingActive = nextState is AgentActivityState.Initialising
@@ -271,7 +274,7 @@ public sealed class AgentSessionStateManager
             SessionId = $"{session.SessionId}#turn-{session.TurnIndex}",
             ProjectName = session.ProjectName,
             WorkingDirectory = session.WorkingDirectory,
-            State = session.State,
+            State = finishedState,
             TaskTitle = session.TaskTitle,
             TaskDescription = session.TaskDescription,
             CurrentActivity = session.CurrentActivity,
@@ -288,7 +291,7 @@ public sealed class AgentSessionStateManager
             IsSimulated = session.IsSimulated,
             DetectionMethod = session.DetectionMethod,
             Confidence = session.Confidence,
-            ProgressPercent = session.State == AgentActivityState.Completed && session.DetectionMethod != AgentDetectionMethod.BrowserUiObserver
+            ProgressPercent = finishedState == AgentActivityState.Completed && session.DetectionMethod != AgentDetectionMethod.BrowserUiObserver
                 ? 100.0
                 : null
         };
