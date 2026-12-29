@@ -1,0 +1,80 @@
+using System.Windows;
+using System.Windows.Threading;
+using Island.App.Views;
+using Island.Core.Intelligence;
+using Island.Core.Models;
+using Island.Core.Services;
+using Island.Core.State;
+
+namespace Island.Tests;
+
+/// <summary>An island window with its services, for tests that follow what it shows.</summary>
+internal sealed class IslandRig(IslandWindow win, IslandStateMachine states, NotificationQueueService queue,
+    LiveActivityService timer, AgentEventRouter router, AppSettings settings)
+{
+    public IslandWindow Win => win;
+    public AppSettings Settings => settings;
+    public LiveActivityService Timer => timer;
+    public IslandStateMachine States => states;
+    public NotificationQueueService Queue => queue;
+    public string Board => win.FlapBoard.Visibility == Visibility.Visible ? win.FlapBoard.Text : "(card)";
+
+    public void Pump() => Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+
+    public void Send(string source, string session, string hookEvent, string extra = "")
+    {
+        router.Ingest(new RawAgentBridgeEnvelope
+        {
+            Source = source, HookEvent = hookEvent, PayloadJson = $$"""{"session_id":"{{session}}"{{extra}}}"""
+        }, settings);
+        Pump();
+    }
+
+    public void FinishTimer()
+    {
+        timer.StartPreset(1);
+        typeof(LiveActivityService).GetField("_runStartedUtc", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .SetValue(timer, DateTimeOffset.UtcNow.AddMinutes(-2));
+        timer.Tick();
+        Pump();
+    }
+
+    public void TimeUp() { queue.DismissCurrentAndAdvance(); Pump(); }
+
+    public void Click()
+    {
+        win.NotificationPanel.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(
+            System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+        Pump();
+    }
+
+    public void Wait(int ms)
+    {
+        var frame = new DispatcherFrame();
+        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) };
+        t.Tick += (_, _) => { t.Stop(); frame.Continue = false; };
+        t.Start();
+        Dispatcher.PushFrame(frame);
+    }
+
+    public static void Run(string dir, Action<IslandRig> test, Action<AppSettings>? change = null) => WpfTestHost.Run(() =>
+    {
+        var settingsSvc = new SettingsService(Path.Combine(dir, "settings.json"));
+        var settings = settingsSvc.Current;
+        settings.AnimationsEnabled = false;
+        settings.NotificationsEnabled = true;
+        change?.Invoke(settings);
+        settingsSvc.Update(settings);
+        var history = new AgentHistoryService(Path.Combine(dir, "history.json"));
+        var router = new AgentEventRouter(history);
+        using var engine = new UnifiedIntelligenceEngine(router, settings, Path.Combine(dir, "memory.json"));
+        var states = new IslandStateMachine();
+        var queue = new NotificationQueueService();
+        var timer = new LiveActivityService();
+        var win = new IslandWindow(settingsSvc, new DisplayMonitorService(), new SmtcMediaService(),
+            new CalendarService(Path.Combine(dir, "cal.json")), new SystemMonitorService(), queue, timer,
+            new FullscreenDetectorService(), router, history, states, suppressEnvironmentHooks: true, intelligenceEngine: engine);
+        try { test(new IslandRig(win, states, queue, timer, router, settings)); }
+        finally { win.Close(); }
+    });
+}

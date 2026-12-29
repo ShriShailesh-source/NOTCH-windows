@@ -73,6 +73,7 @@ public partial class SettingsWindow : Window
             HoverZoneHeightSlider.Value = s.HoverZoneHeightPx;
             HoverHighlightCheck.IsChecked = s.HoverHighlightEnabled;
             PetCheck.IsChecked = s.PetEnabled;
+            KeepAgentPillCheck.IsChecked = s.KeepAgentPillVisible;
 
             HideFullscreenCheck.IsChecked = s.HideInFullscreen;
             HideGamesCheck.IsChecked = s.HideInGames;
@@ -320,6 +321,7 @@ public partial class SettingsWindow : Window
         updated.HoverZoneHeightPx = (int)HoverZoneHeightSlider.Value;
         updated.HoverHighlightEnabled = HoverHighlightCheck.IsChecked == true;
         updated.PetEnabled = PetCheck.IsChecked == true;
+        updated.KeepAgentPillVisible = KeepAgentPillCheck.IsChecked == true;
         updated.HideInFullscreen = HideFullscreenCheck.IsChecked == true;
         updated.HideInGames = HideGamesCheck.IsChecked == true;
         updated.RestoreAfterFullscreen = RestoreFullscreenCheck.IsChecked == true;

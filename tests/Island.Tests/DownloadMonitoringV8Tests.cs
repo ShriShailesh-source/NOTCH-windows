@@ -261,6 +261,7 @@ public sealed class DownloadMonitoringV8Tests : IDisposable
             settings.RadarMonitorDownloads = true;
             settings.AgentIntelligenceEnabled = true;
             settings.ChatGptBrowserBridgeEnabled = true;
+            settings.KeepAgentPillVisible = true; // with it off, see AgentPillTuckTests
             settings.AnimationsEnabled = false;
             settingsSvc.Update(settings);
 

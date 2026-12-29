@@ -503,6 +503,16 @@
                                         </StackPanel>
                                         <CheckBox x:Name="PetCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
+
+                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,9" />
+
+                                    <Grid Margin="0,4">
+                                        <StackPanel Margin="0,0,56,0">
+                                            <TextBlock Text="Keep agent pill visible" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="When off, the pill shows for 4 seconds when an agent starts, then tucks away at the top. Point at the pet to see it" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <CheckBox x:Name="KeepAgentPillCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
+                                    </Grid>
                                 </StackPanel>
                             </Border>
 

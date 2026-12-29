@@ -483,6 +483,7 @@ public partial class App : Application
 
             var sNoAnim = settingsSvc.Current;
             sNoAnim.AnimationsEnabled = false;
+            sNoAnim.KeepAgentPillVisible = true; // so the pictures show the pill
             settingsSvc.Update(sNoAnim);
 
             var today = DateOnly.FromDateTime(DateTime.Now);

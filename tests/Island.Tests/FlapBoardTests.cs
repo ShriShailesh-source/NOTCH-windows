@@ -96,63 +96,7 @@ public sealed class FlapBoardTests : IDisposable
         Assert.Equal(1, levels[^1]);
     }
 
-    private sealed class Rig(IslandWindow win, IslandStateMachine states, NotificationQueueService queue,
-        LiveActivityService timer, AgentEventRouter router, AppSettings settings)
-    {
-        public IslandWindow Win => win;
-        public IslandStateMachine States => states;
-        public NotificationQueueService Queue => queue;
-        public string Board => win.FlapBoard.Visibility == Visibility.Visible ? win.FlapBoard.Text : "(card)";
-
-        public void Pump() => Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
-
-        public void Send(string source, string session, string hookEvent, string extra = "")
-        {
-            router.Ingest(new RawAgentBridgeEnvelope
-            {
-                Source = source, HookEvent = hookEvent, PayloadJson = $$"""{"session_id":"{{session}}"{{extra}}}"""
-            }, settings);
-            Pump();
-        }
-
-        public void FinishTimer()
-        {
-            timer.StartPreset(1);
-            typeof(LiveActivityService).GetField("_runStartedUtc", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
-                .SetValue(timer, DateTimeOffset.UtcNow.AddMinutes(-2));
-            timer.Tick();
-            Pump();
-        }
-
-        public void TimeUp() { queue.DismissCurrentAndAdvance(); Pump(); }
-
-        public void Click()
-        {
-            win.NotificationPanel.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(
-                System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
-            Pump();
-        }
-    }
-
-    private void WithIsland(Action<Rig> test) => WpfTestHost.Run(() =>
-    {
-        var settingsSvc = new SettingsService(Path.Combine(_dir, "settings.json"));
-        var settings = settingsSvc.Current;
-        settings.AnimationsEnabled = false;
-        settings.NotificationsEnabled = true;
-        settingsSvc.Update(settings);
-        var history = new AgentHistoryService(Path.Combine(_dir, "history.json"));
-        var router = new AgentEventRouter(history);
-        using var engine = new UnifiedIntelligenceEngine(router, settings, Path.Combine(_dir, "memory.json"));
-        var states = new IslandStateMachine();
-        var queue = new NotificationQueueService();
-        var timer = new LiveActivityService();
-        var win = new IslandWindow(settingsSvc, new DisplayMonitorService(), new SmtcMediaService(),
-            new CalendarService(Path.Combine(_dir, "cal.json")), new SystemMonitorService(), queue, timer,
-            new FullscreenDetectorService(), router, history, states, suppressEnvironmentHooks: true, intelligenceEngine: engine);
-        try { test(new Rig(win, states, queue, timer, router, settings)); }
-        finally { win.Close(); }
-    });
+    private void WithIsland(Action<IslandRig> test) => IslandRig.Run(_dir, test);
 
     [Fact]
     public void Done_ShowsOneBoardAfterAnother_AndErrorsKeepTheCard() => WithIsland(r =>

@@ -316,7 +316,7 @@ public partial class IslandWindow : Window
         };
 
         _pointerMonitor = new PointerProximityMonitor(
-            GetHoverActivationRectPx,
+            GetPointerZonePx,
             GetExpandedInteractionRectPx,
             OnHoverActivated,
             OnHoverGraceExpired);
@@ -867,7 +867,7 @@ public partial class IslandWindow : Window
             return;
 
         _pointerMonitor.Configure(
-            hoverActivationEnabled: _settings.HoverActivationEnabled,
+            hoverActivationEnabled: _settings.HoverActivationEnabled || _tucked,
             sensitivity: _settings.HoverSensitivity,
             collapseDelayMs: _settings.HoverCollapseDelayMs,
             monitorTopPx: _targetMonitor.BoundsPx.Top);
@@ -879,7 +879,7 @@ public partial class IslandWindow : Window
 
     private PixelRect? GetExpandedInteractionRectPx()
     {
-        if (!IsLoaded || CapsuleRoot.ActualWidth <= 0 || (_stateMachine.CurrentState == IslandState.Compact && !_isPeeking))
+        if (!IsLoaded || CapsuleRoot.ActualWidth <= 0 || (_stateMachine.CurrentState == IslandState.Compact && !_isPeeking && !_pillHovered))
             return null;
 
         try
@@ -901,9 +901,16 @@ public partial class IslandWindow : Window
 
     private void OnHoverActivated()
     {
-        if (_suppressEnvironmentHooks || _isFullscreenBlocked || !_settings.HoverActivationEnabled)
+        if (_suppressEnvironmentHooks || _isFullscreenBlocked || !(_settings.HoverActivationEnabled || _tucked))
             return;
         if (_popWatcher?.PointerOnPopUp == true)
+            return;
+        if (_tucked)
+        {
+            ShowPillFromTuck();
+            return;
+        }
+        if (_pillHovered)
             return;
 
         // Interruptible re-entry: if collapsing or retreating mid-flight, reverse seamlessly!
@@ -1148,6 +1155,9 @@ public partial class IslandWindow : Window
 
     private void OnHoverGraceExpired()
     {
+        if (HidePillAfterHover())
+            return;
+
         if (_suppressOutsideCollapse || IsFileDropOpen || IsWaitingOnUser || IsDraggingControl ||
             IsAnyDropdownOrPopupOpen() || IsActivelyTypingInInput())
         {
@@ -1210,6 +1220,7 @@ public partial class IslandWindow : Window
                 var cg = GetTargetGeometry(IslandState.Compact);
                 _motionPhase = IslandMotionPhase.EmergingToCompact;
                 _hoverEmergencePendingExpand = false;
+                MoveTuck(0);
                 _animator.AnimateTo(new SpringStateSnapshot(cg.Width, cg.Height, cg.CornerRadius, 1.0, 1.0, 0.45), MotionProfile.Emergence);
             }
         }
@@ -1270,6 +1281,9 @@ public partial class IslandWindow : Window
 
     private void EmergeCleanlyFromFullscreen()
     {
+        if (UpdateTuck())
+            return;
+
         if (IsPinnedEffective || HasAutoRevealActivity())
         {
             EvaluateAndApplyWindowLayer(allowBackgroundTransition: true);
@@ -1415,6 +1429,8 @@ public partial class IslandWindow : Window
         UpdateCompactDisplay();
     }
 
+    private double _islandTopOffsetDip = 10; // how far below the top of the screen the island sits
+
     private void RepositionFixedHost()
     {
         Width = FixedHostWidth;
@@ -1428,8 +1444,10 @@ public partial class IslandWindow : Window
             _settings.TopMarginPx,
             _settings.HorizontalOffsetPx);
 
+        double scale = _targetMonitor.ScaleFactor > 0.25 ? _targetMonitor.ScaleFactor : 1.0;
+        _islandTopOffsetDip = topDip - _targetMonitor.BoundsPx.Top / scale;
         Left = leftDip - (ShadowPadX / 2.0);
-        Top = topDip - ShadowPadTop;
+        Top = topDip - ShadowPadTop - _tuckLift;
     }
 
     private bool IsActivelyPlayingMedia
@@ -1468,21 +1486,18 @@ public partial class IslandWindow : Window
         };
         return fitted is double h
             ? geometry with { Height = Math.Min(geometry.Height, h) }
-            : geometry;
+            : _tucked && state == IslandState.Compact ? geometry with { Width = TuckedWidth } : geometry;
     }
 
     private bool HasAutoRevealActivity()
+        => !_isFullscreenBlocked && (HasOtherRevealActivity() || (IsAgentBusy() && IsAgentPillUp()));
+
+    // Everything but an agent that keeps the pill on screen
+    private bool HasOtherRevealActivity()
     {
-        if (_isFullscreenBlocked)
-            return false;
 
         // A running timer stays on screen; pausing, resetting or finishing lets the island tuck away again
         if (_latestLiveActivity.IsActive && _latestLiveActivity.IsRunning)
-            return true;
-
-        // An AI that is busy or waiting for you stays on screen too
-        if (_settings.AgentIntelligenceEnabled &&
-            _agentRouter.GetSessionsSnapshot().Any(s => s.HasCompactBannerActivity() && (s.IsActivelyWorking || s.IsWaiting)))
             return true;
 
         // Otherwise Automatic background mode auto-reveals only for downloads in progress (and 4s completion settle).
@@ -1589,9 +1604,16 @@ public partial class IslandWindow : Window
 
     private void EvaluateAndApplyWindowLayer(bool allowBackgroundTransition)
     {
+        if (UpdateTuck())
+        {
+            UpdatePinIndicators();
+            return;
+        }
+
         if (_suppressEnvironmentHooks)
         {
             UpdatePinIndicators();
+            MoveTuck(0);
             return;
         }
 
@@ -1609,6 +1631,8 @@ public partial class IslandWindow : Window
             return;
 
         ApplyWindowLayer(desired);
+        if (_motionPhase is not (IslandMotionPhase.RetreatingBehind or IslandMotionPhase.HiddenBehind))
+            MoveTuck(0); // when it is fading out instead, it goes back once nobody can see it
     }
 
     private void ApplyWindowLayer(IslandWindowLayer layer)
@@ -1708,6 +1732,8 @@ public partial class IslandWindow : Window
 
     private void StartRetreatToBackground(IslandWindowLayer targetBgLayer)
     {
+        _tucked = false;
+        _pillHovered = false;
         CancelPeek();
         _currentLayer = targetBgLayer;
         _motionPhase = IslandMotionPhase.RetreatingBehind;
@@ -2173,6 +2199,9 @@ public partial class IslandWindow : Window
         }
         if (nextState == IslandState.Compact)
             ReturnToWaitingAlert();
+        OnTuckStateChanged(nextState);
+        if (nextState != IslandState.Compact || !UpdateTuck())
+            MoveTuck(0);
 
         _previousVisualState = nextState;
         AnimateToState(nextState, profile);
@@ -2369,7 +2398,7 @@ public partial class IslandWindow : Window
             return;
         }
 
-        double shadowStrength = state == IslandState.Compact ? 0.45 : 1.0;
+        double shadowStrength = _tucked ? 0 : state == IslandState.Compact ? 0.45 : 1.0;
         _animator.AnimateTo(
             new SpringStateSnapshot(target.Width, target.Height, target.CornerRadius, 1.0, 1.0, shadowStrength),
             profile);
@@ -2411,6 +2440,8 @@ public partial class IslandWindow : Window
         CapsuleRoot.CornerRadius = new CornerRadius(clampedCorner);
         UpdateSplitBubble();
         PlacePeeker();
+        if (_tuckTarget > 0 || _tuckShift.Y != 0)
+            PlaceTuck();
 
         CapsuleScaleTransform.ScaleX = clampedScale;
         CapsuleScaleTransform.ScaleY = clampedScale;
@@ -2471,6 +2502,7 @@ public partial class IslandWindow : Window
         {
             SetZOrderAndClickThrough(_currentLayer);
             _motionPhase = IslandMotionPhase.HiddenBehind;
+            MoveTuck(0, animate: false);
             return;
         }
 
@@ -2738,8 +2770,8 @@ public partial class IslandWindow : Window
 
         bool showAgent = _settings.AgentIntelligenceEnabled && (_primaryAgentSession?.HasCompactBannerActivity() == true);
         AgentComet.Active = showAgent && _primaryAgentSession is { IsActivelyWorking: true }
-            && _settings.AnimationsEnabled && !effectiveReducedMotion && !IsBoardShowing;
-        bool progressOnEdge = UpdateEdgeProgress(downloadsForSnapshot, _settings.AnimationsEnabled && !effectiveReducedMotion && !IsBoardShowing);
+            && _settings.AnimationsEnabled && !effectiveReducedMotion && !IsEdgePlain;
+        bool progressOnEdge = UpdateEdgeProgress(downloadsForSnapshot, _settings.AnimationsEnabled && !effectiveReducedMotion && !IsEdgePlain);
         UpdateHoverLights();
         bool showMedia = IsActivelyPlayingMedia;
         bool showLive = _latestLiveActivity.IsActive;
@@ -2796,7 +2828,7 @@ public partial class IslandWindow : Window
 
             // The comet replaces the static agent rim, so only one thing moves on the edge
             bool auroraActive = (isLivePulse || kind != ActivityVisualKind.Neutral)
-                && !IsBoardShowing
+                && !IsEdgePlain
                 && !(AgentComet.Active && kind == ActivityVisualKind.Agent)
                 && !(progressOnEdge && kind is not (ActivityVisualKind.Warning or ActivityVisualKind.Error));
             SignatureMotionEffects.ApplyAuroraEdge(
@@ -2807,7 +2839,7 @@ public partial class IslandWindow : Window
                 effectiveReducedMotion,
                 _settings.AnimationIntensity);
 
-            bool shouldPulse = isLivePulse && _motionPhase is not (IslandMotionPhase.HiddenBehind or IslandMotionPhase.RetreatingBehind);
+            bool shouldPulse = isLivePulse && !_tucked && _motionPhase is not (IslandMotionPhase.HiddenBehind or IslandMotionPhase.RetreatingBehind);
             SignatureMotionEffects.SetFocusPulse(
                 CompactStatusDot.Visibility == Visibility.Visible ? CompactStatusDot : CompactAgentBadge,
                 shouldPulse,
@@ -3005,7 +3037,7 @@ public partial class IslandWindow : Window
                 SignatureMotionEffects.AnimateWidthSmooth(CompactProgressFill, _lastCompactProgressWidth, w, _settings.AnimationsEnabled, effectiveReducedMotion, _settings.AnimationIntensity);
                 _lastCompactProgressWidth = w;
             }
-            else if (AgentComet.Active)
+            else if (AgentComet.Active || _tucked)
             {
                 StopCompactSlide(); // the light round the edge already shows that it is working
             }
@@ -3242,7 +3274,7 @@ public partial class IslandWindow : Window
     {
         bool on = (IsMouseOver || _stateMachine.CurrentState != IslandState.Compact)
             && _settings.AnimationsEnabled && !_settings.ReducedMotion && !ThemePalette.IsSystemReducedMotionEnabled()
-            && !AgentComet.Active && !ProgressEdge.IsShowing && !IsBoardShowing
+            && !AgentComet.Active && !ProgressEdge.IsShowing && !IsEdgePlain
             && _stateMachine.CurrentState != IslandState.Media; // the music screen has its own glow and lines
         LiquidLight.Active = on;
     }
@@ -4513,6 +4545,7 @@ public partial class IslandWindow : Window
     {
         _primaryAgentSession = _agentRouter.GetPrimarySession();
         ClearAnsweredAlerts();
+        NoteAgentStarts();
         if (string.IsNullOrEmpty(_selectedAgentSessionKey))
             _selectedAgentSessionKey = session.SessionKey;
 

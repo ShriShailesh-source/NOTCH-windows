@@ -4,6 +4,8 @@
 Completed — **Live Download Verification & BITS/Fullscreen Reliability Fixes** Verified (`144 / 144` tests, `--qa-verify-ui` `ExitCode 0`, Live `PID 44452` Real BITS `0%→98%→Done` + Downloader-Only Screen + Auto-Retreat, Local Only)
 
 ## Completed Tasks
+- **Agent pill tucks away (29 Dec 2026)**: when an agent starts a turn the pill shows for 4 seconds, then slides up past the top of the screen and leaves the pet (or a 4px sliver). Pointing at it shows the pill; new steps don't. Clicks pass through while tucked. `Keep agent pill visible` in Settings > Behaviour brings the old way back. Code: `IslandWindow.Tuck.cs`.
+  - Verification: `234 / 234` tests with ISLAND stopped, `--qa-verify-ui` `9 / 9`, self-tests `33 / 33`.
 - **Split-flap boards for waiting agents and timers (29 Dec 2026)**: `CLAUDE NEEDS YOU` (and the other agents) stays until clicked, right-clicked or answered, and flips again every 5 seconds. Other alerts show first, then it returns. `TIME'S UP` stays until clicked and blinks twice every 10 seconds; its dismiss button shows on hover. Errors and other alerts keep the card.
   - Verification: `225 / 225` tests with ISLAND stopped, `--qa-verify-ui` `9 / 9`, self-tests `33 / 33`. `FileWrittenDirectlyToFinalName_SeenByRealWatcher_Completes` failed once in eight full runs and has not been explained.
 - **Split-flap "Done" board (29 Dec 2026)**: when any agent finishes, a small pill flips to CLAUDE / CODEX / ANTIGRAVITY / CHATGPT / AGENT DONE, holds for 3 seconds and closes. Other alerts and the working pill are unchanged.
