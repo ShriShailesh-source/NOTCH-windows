@@ -7,7 +7,7 @@ using Island.Core.State;
 
 namespace Island.App.Views;
 
-/// <summary>The Done board drops in and stays until the pointer moves onto it, it is clicked, or a minute has passed.</summary>
+/// <summary>With the pet off, a finished agent gets a split-flap board. It drops in and stays until the pointer moves onto it, it is clicked, or a minute has passed.</summary>
 public partial class IslandWindow
 {
     private const double DropSeconds = 0.5;
@@ -42,16 +42,19 @@ public partial class IslandWindow
     // another alert, an open panel underneath, or the same agent already at work again
     private void UpdateDoneTime()
     {
-        if (_notificationService.ActiveNotification is not { Kind: NotificationKind.AgentDone } done || _boardKind is null)
+        if (_notificationService.ActiveNotification is not { Kind: NotificationKind.AgentDone } done
+            || _boardKind is null || DoneSign.IsClimbing)
             return;
 
         bool wanted = _notificationService.PendingCount > 0 || _doneOverPanel || !IsBoardShowing
             || _agentRouter.StateManager.GetSession(done.AgentSessionKey ?? string.Empty) is { IsActivelyWorking: true };
-        double full = DoneStays.TotalMilliseconds;
-        double shortly = BoardHold.TotalMilliseconds + (MotionIsOff ? 0 : (DropSeconds + SplitFlapBoard.FlipSeconds) * 1000);
+        double full = (_signUp ? SignStays : DoneStays).TotalMilliseconds;
+        double shortly = BoardHold.TotalMilliseconds + (MotionIsOff ? 0 : (_signUp ? SignPet.DropSeconds : DropSeconds + SplitFlapBoard.FlipSeconds) * 1000);
         double end = _doneShownAt + (wanted ? Math.Min(shortly, full) : full);
         if (_doneTouchedAt is { } touched)
             end = Math.Min(end, touched + DoneLeavesAfterTouch.TotalMilliseconds);
+        if (_signUp)
+            end = Math.Max(end, _signLeftAt + 500); // time to come back after slipping off the edge
 
         _notificationTimer.Stop();
         _notificationTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(1, end - Environment.TickCount64));
@@ -67,7 +70,7 @@ public partial class IslandWindow
     /// <summary>The pointer is on the board. It only counts when the pointer came to the board, not the board to the pointer.</summary>
     internal void PointerEnteredDone(int x, int y)
     {
-        if (!IsDoneShowing || _doneTouchedAt is not null
+        if (!IsDoneShowing || _signUp || _doneTouchedAt is not null
             || Environment.TickCount64 - _doneShownAt < ArrivalMs || (x == _doneCursor.X && y == _doneCursor.Y))
             return;
         _doneTouchedAt = Environment.TickCount64;

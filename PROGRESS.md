@@ -4,6 +4,8 @@
 Completed — **Live Download Verification & BITS/Fullscreen Reliability Fixes** Verified (`144 / 144` tests, `--qa-verify-ui` `ExitCode 0`, Live `PID 44452` Real BITS `0%→98%→Done` + Downloader-Only Screen + Auto-Retreat, Local Only)
 
 ## Completed Tasks
+- **The pet waves a DONE sign (29 Dec 2026)**: a small pill names the agent, and the pet drops down under it with one dip, waves a green sign for 3 seconds, holds still, and climbs back up after 10 seconds. It stays while the pointer is on it. With the pet off, the split-flap Done board comes instead. Code: `SignPet.cs`, `IslandWindow.DoneSign.cs`.
+  - Verification: `305 / 305` tests with ISLAND stopped, `--qa-verify-ui` `9 / 9`, self-tests `33 / 33`.
 - **Done board that is easier to notice (29 Dec 2026)**: it drops in with one small dip, flips, turns the DONE tiles green and then stands still. It closes 1 second after the pointer moves onto it (a pointer already there does not count), on a click, or after 60 seconds. It keeps to about 5 seconds when another alert is waiting, a panel was open, or the same agent is working again. Code: `IslandWindow.DoneBoard.cs`, `SplitFlapBoard.cs`.
   - Verification: `294 / 294` tests with ISLAND stopped, `--qa-verify-ui` `9 / 9`, self-tests `33 / 33`.
 - **Updates, less CPU and a security check (29 Dec 2026)**:

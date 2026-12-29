@@ -372,7 +372,8 @@ public partial class IslandWindow : Window
                 return;
             }
             _notificationTimer.Stop();
-            AdvanceOrCloseNotification();
+            if (!SignStaysOrClimbs())
+                AdvanceOrCloseNotification();
         };
 
         _downloadRefreshTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(500) };
@@ -1449,6 +1450,8 @@ public partial class IslandWindow : Window
         if (_isPeeking && state == IslandState.Compact)
             return PeekGeometry;
 
+        if (_signUp && state == IslandState.Notification)
+            return SignPill();
         if (_boardKind is not null && state == IslandState.Notification)
         {
             // In the middle the pill grows both ways, so the letters stay where they are
@@ -2192,6 +2195,7 @@ public partial class IslandWindow : Window
         if (_boardKind is not null && nextState != IslandState.Notification)
         {
             UpdateDoneTime(); // covered by something: no longer worth a whole minute
+            HideSign();
             _boardKind = null;
             UpdateCompactDisplay(); // gives the edge its lights back
         }
@@ -2439,6 +2443,7 @@ public partial class IslandWindow : Window
         CapsuleRoot.CornerRadius = new CornerRadius(clampedCorner);
         UpdateSplitBubble();
         PlacePeeker();
+        PlaceSign();
         if (_tuckTarget > 0 || _tuckShift.Y != 0)
             PlaceTuck();
 
@@ -6800,6 +6805,7 @@ public partial class IslandWindow : Window
         ShowBoardButton(NotificationPanel.IsMouseOver);
         if (NotificationPanel.IsMouseOver)
             OnPointerEnteredBoard();
+        OnSignPointerChanged();
     }
 
     internal void ShowBoardButton(bool hovering)
@@ -6893,11 +6899,17 @@ public partial class IslandWindow : Window
         bool still = MotionIsOff;
         bool onBoard = notification.Kind is NotificationKind.AgentDone or NotificationKind.AgentWaiting or NotificationKind.TimerDone;
         _boardKind = onBoard ? notification.Kind : null;
-        FlapBoard.Visibility = onBoard ? Visibility.Visible : Visibility.Collapsed;
+        HideSign();
+        _signUp = notification.Kind == NotificationKind.AgentDone && _settings.PetEnabled;
+        FlapBoard.Visibility = onBoard && !_signUp ? Visibility.Visible : Visibility.Collapsed;
+        DoneNameText.Visibility = _signUp ? Visibility.Visible : Visibility.Collapsed;
         NotificationCard.Visibility = onBoard ? Visibility.Collapsed : Visibility.Visible;
         BoardDismissBtn.Visibility = Visibility.Collapsed;
         string agentName = FlapBoardText.NameFor(notification.Agent);
-        if (notification.Kind == NotificationKind.AgentDone)
+        DoneNameText.Text = agentName;
+        if (_signUp)
+            FlapBoard.Stop();
+        else if (notification.Kind == NotificationKind.AgentDone)
             FlapBoard.Show(agentName, FlapBoardText.Done, SplitFlapBoard.Green, animate: !still, fill: true, delay: DropSeconds);
         else if (notification.Kind == NotificationKind.AgentWaiting)
             FlapBoard.Show(agentName, FlapBoardText.NeedsYou, SplitFlapBoard.Orange, animate: !still);
@@ -6905,7 +6917,7 @@ public partial class IslandWindow : Window
             FlapBoard.Show(string.Empty, FlapBoardText.TimesUp, SplitFlapBoard.Orange, animate: !still, blink: true);
         else
             FlapBoard.Stop();
-        NotificationPanel.Width = onBoard ? Math.Max(416, FlapBoard.Width + 24) : 416;
+        NotificationPanel.Width = onBoard && !_signUp ? Math.Max(416, FlapBoard.Width + 24) : 416;
 
         _stateMachine.TransitionTo(IslandState.Notification);
 
@@ -6916,12 +6928,14 @@ public partial class IslandWindow : Window
             {
                 // One alert after another: the pill changes size while the contents fade over
                 AnimateToState(IslandState.Notification);
-                if (notification.Kind != NotificationKind.AgentDone)
-                    ContentTransitionHelper.CrossfadeElement(onBoard ? FlapBoard : NotificationCard,
+                if (_signUp || notification.Kind != NotificationKind.AgentDone)
+                    ContentTransitionHelper.CrossfadeElement(_signUp ? DoneNameText : onBoard ? FlapBoard : NotificationCard,
                         _settings.AnimationsEnabled, _settings.ReducedMotion, _settings.AnimationSpeed);
             }
         }
-        if (notification.Kind == NotificationKind.AgentDone && !still)
+        if (_signUp)
+            ShowSign();
+        else if (notification.Kind == NotificationKind.AgentDone && !still)
             DropBoardIn(wasHidden);
 
         ShowBoardButton(NotificationPanel.IsMouseOver);

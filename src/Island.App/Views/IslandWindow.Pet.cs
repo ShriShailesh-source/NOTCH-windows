@@ -45,17 +45,21 @@ public partial class IslandWindow
         if (!show)
             return;
 
+        var spot = new Thickness(PillLeft() + 18, CapsuleRoot.Margin.Top + CapsuleRoot.Height - 4, 0, 0);
+        if (Peeker.Margin != spot)
+            Peeker.Margin = spot;
+    }
+
+    private double PillLeft()
+    {
         double pill = CapsuleRoot.Width;
         double host = HostRootGrid.ActualWidth > 0 ? HostRootGrid.ActualWidth : Width;
-        double pillLeft = _settings.PositionAnchor switch
+        return _settings.PositionAnchor switch
         {
             IslandPositionAnchor.TopLeft => CapsuleRoot.Margin.Left,
             IslandPositionAnchor.TopRight => host - CapsuleRoot.Margin.Right - pill,
             _ => (host - pill) / 2
         };
-        var spot = new Thickness(pillLeft + 18, CapsuleRoot.Margin.Top + CapsuleRoot.Height - 4, 0, 0);
-        if (Peeker.Margin != spot)
-            Peeker.Margin = spot;
     }
 
     private void CelebrateWithPet()

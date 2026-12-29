@@ -17,7 +17,7 @@ internal sealed class IslandRig(IslandWindow win, IslandStateMachine states, Not
     public LiveActivityService Timer => timer;
     public IslandStateMachine States => states;
     public NotificationQueueService Queue => queue;
-    public string Board => win.FlapBoard.Visibility == Visibility.Visible ? win.FlapBoard.Text : "(card)";
+    public string Board => win.DoneSign.Visibility == Visibility.Visible ? win.DoneNameText.Text + " DONE" : win.FlapBoard.Visibility == Visibility.Visible ? win.FlapBoard.Text : "(card)";
 
     public void Pump() => Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
 

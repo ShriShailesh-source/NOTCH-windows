@@ -96,7 +96,7 @@ public sealed class FlapBoardTests : IDisposable
         Assert.Equal(1, levels[^1]);
     }
 
-    private void WithIsland(Action<IslandRig> test) => IslandRig.Run(_dir, test);
+    private void WithIsland(Action<IslandRig> test) => IslandRig.Run(_dir, test, s => s.PetEnabled = false);
 
     [Fact]
     public void Done_ShowsOneBoardAfterAnother_AndErrorsKeepTheCard() => WithIsland(r =>

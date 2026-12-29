@@ -8,14 +8,14 @@ using Xunit;
 
 namespace Island.Tests;
 
-/// <summary>The Done board drops in, turns green and waits to be noticed.</summary>
+/// <summary>With the pet off, the Done board drops in, turns green and waits to be noticed.</summary>
 public sealed class DoneBoardTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("island-doneboard").FullName;
     public void Dispose() { try { Directory.Delete(_dir, recursive: true); } catch (IOException) { } }
 
     private void WithIsland(Action<IslandRig> test, bool animate = false)
-        => IslandRig.Run(_dir, test, s => s.AnimationsEnabled = animate);
+        => IslandRig.Run(_dir, test, s => { s.AnimationsEnabled = animate; s.PetEnabled = false; });
 
     private static void Finish(IslandRig r)
     {

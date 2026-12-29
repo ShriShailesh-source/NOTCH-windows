@@ -19,8 +19,8 @@ public enum PetMood
 /// <summary>Someone peeking out from under the island, holding the edge. The top 4px overlap the pill.</summary>
 public sealed class IslandPet : Canvas
 {
-    private static readonly Brush Dark = Frozen(Color.FromRgb(0x0A, 0x0B, 0x0F));
-    private static readonly Brush Plain = Frozen(Color.FromRgb(0xF5, 0xF7, 0xFA));
+    internal static readonly Brush Dark = Frozen(Color.FromRgb(0x0A, 0x0B, 0x0F));
+    internal static readonly Brush Plain = Frozen(Color.FromRgb(0xF5, 0xF7, 0xFA));
     private static readonly Brush Asking = Frozen(Color.FromRgb(0xFF, 0xB4, 0x5C));
     private static readonly Brush Done = Frozen(Color.FromRgb(0x8F, 0xF0, 0xBF));
 
@@ -136,7 +136,7 @@ public sealed class IslandPet : Canvas
         }
     }
 
-    private static void Place(Canvas canvas, UIElement child, double left, double top)
+    internal static void Place(Canvas canvas, UIElement child, double left, double top)
     {
         SetLeft(child, left);
         SetTop(child, top);
@@ -174,13 +174,13 @@ public sealed class IslandPet : Canvas
 
     private static Rectangle Eye() => new() { Width = 3.4, Height = 4.8, RadiusX = 1.7, RadiusY = 1.7, Fill = Dark };
 
-    private static Path Smile() => new()
+    internal static Path Smile() => new()
     {
         Data = Geometry.Parse("M0,3 Q2.5,-1 5,3"), Stroke = Dark, StrokeThickness = 1.5,
         StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round
     };
 
-    private static Rectangle Paw() => new()
+    internal static Rectangle Paw() => new()
     {
         Width = 9, Height = 8, RadiusX = 4, RadiusY = 4, Stroke = Dark, StrokeThickness = 1
     };

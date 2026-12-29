@@ -33,4 +33,5 @@
 - [x] **Walking pet**: a half-size pet on monkey bars instead of the two paws (`256 / 256` tests)
 - [x] **Updates from inside the app, less CPU while an agent works, safer handling of outside events** (`280 / 280` tests)
 - [x] **Done board that waits to be noticed** (`294 / 294` tests)
+- [x] **The pet waves a DONE sign when an agent finishes** (`305 / 305` tests)
 - [ ] **Before a wider release**: code signing, licence file, screen reader names

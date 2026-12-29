@@ -264,6 +264,12 @@
                     <!-- Shown instead of the card when an agent finishes or needs you, or a timer ends -->
                     <controls:SplitFlapBoard x:Name="FlapBoard" Visibility="Collapsed"
                                              HorizontalAlignment="Center" VerticalAlignment="Top" Margin="12,8,12,0" />
+                    <!-- The agent's name on the small pill while the pet holds its DONE sign -->
+                    <Grid Height="32" VerticalAlignment="Top">
+                        <TextBlock x:Name="DoneNameText" Visibility="Collapsed"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Style="{StaticResource Type.Body}" FontSize="12.5" FontWeight="SemiBold" />
+                    </Grid>
                     <Button x:Name="BoardDismissBtn" Visibility="Collapsed"
                             Style="{StaticResource IslandIconButtonStyle}"
                             Width="22" Height="22" VerticalAlignment="Top"
@@ -1751,6 +1757,10 @@
         <controls:IslandPet x:Name="Peeker" Visibility="Collapsed" Cursor="Hand"
                             HorizontalAlignment="Left" VerticalAlignment="Top"
                             MouseLeftButtonUp="OnPetClicked" />
+        <controls:SignPet x:Name="DoneSign" Cursor="Hand"
+                          HorizontalAlignment="Left" VerticalAlignment="Top"
+                          MouseEnter="OnSignHoverChanged" MouseLeave="OnSignHoverChanged"
+                          MouseLeftButtonUp="OnNotificationBodyClicked" />
 
         <!-- Second activity, e.g. a timer while music holds the pill -->
         <Border x:Name="SplitBubble" Visibility="Collapsed"
