@@ -48,6 +48,8 @@ public sealed class DownloadActivityService : IDisposable
     private readonly Dictionary<string, DownloadTrackerState> _byPath = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DownloadStatus> _knownBitsStates = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<DownloadItem> _completedRecent = new();
+    // Final path -> size of files already reported as completed, so later touches of the same file are not a new download
+    private readonly Dictionary<string, long> _finishedFileSizes = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<FileSystemWatcher> _watchers = new();
     private readonly List<string> _watchedDirectories = new();
 
@@ -587,6 +589,16 @@ public sealed class DownloadActivityService : IDisposable
         bool isPartial = isPartialOverride ?? PartialExtensions.Contains(ext);
         long bytes = observedBytes ?? TryReadFileLength(fullPath) ?? 0;
 
+        // Browsers and virus scanners touch a file again after its final rename
+        lock (_sync)
+        {
+            if (!isPartial && !_byPath.ContainsKey(fullPath) &&
+                _finishedFileSizes.TryGetValue(fullPath, out long finishedSize) && finishedSize == bytes)
+            {
+                return null;
+            }
+        }
+
         string rawStrippedName = isPartial ? StripPartialExtension(fileName) : fileName;
         bool isOpaqueTemp = isPartial && IsOpaqueTempDownloadName(rawStrippedName);
         bool isBitsTemp = isPartial && Regex.IsMatch(rawStrippedName, @"^BIT[0-9A-F]{3,5}$", RegexOptions.IgnoreCase);
@@ -879,6 +891,10 @@ public sealed class DownloadActivityService : IDisposable
                 };
             }
 
+            // Firefox creates an empty file under the final name while the .part file grows
+            if (_byPath.TryGetValue(newPath, out var placeholder) && !placeholder.IsExplicitExternalFeed)
+                _byPath.Remove(newPath);
+
             ArchiveFinishedLocked(completed);
         }
 
@@ -912,6 +928,7 @@ public sealed class DownloadActivityService : IDisposable
         DownloadItem? cancelled = null;
         lock (_sync)
         {
+            _finishedFileSizes.Remove(fullPath);
             if (_byPath.Remove(fullPath, out var tracker) && tracker.Item.IsConfirmedDownload)
             {
                 if (tracker.IsExplicitExternalFeed)
@@ -941,12 +958,16 @@ public sealed class DownloadActivityService : IDisposable
         return cancelled;
     }
 
-    /// <summary>
-    /// Samples active downloads on disk (even when FileSystemWatcher misses buffered OS size writes),
-    /// transitions Paused <-> Downloading on disk changes, and detects stalled/interrupted downloads cleanly.
-    /// </summary>
     private static readonly TimeSpan ExternalFeedSilenceTimeout = TimeSpan.FromMinutes(2);
 
+    // How long a file under its final name must stop growing before it can count as finished
+    private static readonly TimeSpan DirectFileSettleTime = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Samples active downloads on disk (even when FileSystemWatcher misses buffered OS size writes),
+    /// transitions Paused <-> Downloading on disk changes, completes files written straight to their final name,
+    /// and detects stalled/interrupted downloads cleanly.
+    /// </summary>
     public bool RefreshActiveDownloads(DateTimeOffset? nowUtc = null, TimeSpan? interruptionTimeout = null)
     {
         var now = nowUtc ?? DateTimeOffset.UtcNow;
@@ -1034,6 +1055,30 @@ public sealed class DownloadActivityService : IDisposable
                 if (tracker.Item.Status == DownloadStatus.Paused)
                     continue;
 
+                // No rename marks the end of a file written straight to its final name,
+                // so it is finished once it stops growing and the writer has closed it.
+                if (!tracker.IsExplicitExternalFeed &&
+                    tracker.Item.IsConfirmedDownload &&
+                    tracker.Item.BytesDownloaded > 0 &&
+                    !PartialExtensions.Contains(Path.GetExtension(path)) &&
+                    (now - tracker.LastGrowthUtc) >= DirectFileSettleTime &&
+                    IsClosedByWriter(path))
+                {
+                    var completed = tracker.Item with
+                    {
+                        TotalBytes = tracker.Item.BytesDownloaded,
+                        SpeedBytesPerSecond = null,
+                        EstimatedRemaining = null,
+                        Status = DownloadStatus.Completed,
+                        LastUpdatedUtc = now,
+                        CompletedUtc = now
+                    };
+                    _byPath.Remove(path);
+                    ArchiveFinishedLocked(completed);
+                    updates.Add(completed);
+                    continue;
+                }
+
                 // External feeds report repeatedly while active (the extension polls every 500 ms),
                 // so a long silence means the browser or job went away without a final event.
                 bool externalFeedSilent = tracker.IsExplicitExternalFeed &&
@@ -1066,7 +1111,11 @@ public sealed class DownloadActivityService : IDisposable
         if (updates.Count > 0)
         {
             foreach (var u in updates)
+            {
+                if (!u.IsActive)
+                    AppLogger.Info($"Download[{u.SourceApplication}]: status={u.Status} file='{u.FileName}' bytes={u.BytesDownloaded}/{u.TotalBytes?.ToString() ?? "?"}");
                 DownloadUpdated?.Invoke(this, u);
+            }
             DownloadsChanged?.Invoke(this, EventArgs.Empty);
             return true;
         }
@@ -1181,6 +1230,13 @@ public sealed class DownloadActivityService : IDisposable
         _completedRecent.Insert(0, item);
         if (_completedRecent.Count > 40)
             _completedRecent.RemoveRange(40, _completedRecent.Count - 40);
+
+        if (item.Status == DownloadStatus.Completed && Path.IsPathRooted(item.DestinationPath))
+        {
+            if (_finishedFileSizes.Count >= 200)
+                _finishedFileSizes.Clear();
+            _finishedFileSizes[item.DestinationPath] = TryReadFileLength(item.DestinationPath) ?? item.BytesDownloaded;
+        }
     }
 
     private static TimeSpan? ComputeEta(long downloaded, long? total, double? speedBps, DownloadStatus status)
@@ -1378,6 +1434,20 @@ public sealed class DownloadActivityService : IDisposable
         {
         }
         return null;
+    }
+
+    /// <summary>True when no process has the file open for writing.</summary>
+    private static bool IsClosedByWriter(string path)
+    {
+        try
+        {
+            using var probe = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private void OnWatcherChanged(object sender, FileSystemEventArgs e)
