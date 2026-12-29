@@ -24,4 +24,5 @@
 - [x] **Plain words, honest privacy, one clock format** (`181 / 181` tests, `33 / 33` self-tests)
 - [x] **Finished downloads stuck on "Downloading"**: direct-to-final-name downloads complete, late file changes do not add them again (`187 / 187` tests, `33 / 33` self-tests)
 - [x] **`--qa-verify-ui` repaired**: ignores the real mouse, matches current sizes and defaults, leaves the Windows startup entry alone (`9 / 9`)
+- [x] **Claude stays "Done" when idle**: `idle_prompt` no longer turns a finished session into "Needs your answer" (`191 / 191` tests)
 - [ ] **Before a wider release**: code signing, updates, licence file, screen reader names, a check on who may send events to the local port and pipe

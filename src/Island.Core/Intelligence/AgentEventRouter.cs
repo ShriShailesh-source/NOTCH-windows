@@ -175,6 +175,16 @@ public sealed class AgentEventRouter
                 return null;
             }
 
+            // Claude Code reports "idle" about a minute after finishing; a finished session stays finished
+            if (ev.IsIdleReminder &&
+                _stateManager.GetSession(ev.SessionKey)?.State is AgentActivityState.Completed
+                    or AgentActivityState.Failed
+                    or AgentActivityState.Cancelled
+                    or AgentActivityState.Disconnected)
+            {
+                return null;
+            }
+
             // Deduplicate identical consecutive events within 400ms
             string sig = $"{ev.SessionKey}|{ev.EventType}|{ev.State}|{ev.ToolName}|{ev.FilePath}|{ev.CommandLine}|{ev.TaskSummary}";
             if (_recentEventHashes.TryGetValue(ev.SessionKey, out var prev) &&

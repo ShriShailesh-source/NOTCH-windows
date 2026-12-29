@@ -105,6 +105,8 @@ public sealed class ClaudeCodeAdapter : IAgentAdapter
                 CommandLine = AgentJsonHelper.SanitizePathOrText(commandSummary, 180),
                 ApprovalRequired = state == AgentActivityState.WaitingForApproval,
                 InputRequired = state == AgentActivityState.WaitingForUserInput,
+                IsIdleReminder = hookEvent.Equals("Notification", StringComparison.OrdinalIgnoreCase) &&
+                                 notifType.Equals("idle_prompt", StringComparison.OrdinalIgnoreCase),
                 IsObserved = true,
                 TaskSummary = AgentJsonHelper.SanitizePathOrText(summary, 160),
                 ErrorMessage = AgentJsonHelper.SanitizePathOrText(errorMsg, 220),

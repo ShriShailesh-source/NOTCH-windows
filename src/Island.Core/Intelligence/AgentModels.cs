@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Island.Core.Intelligence;
 
@@ -132,6 +133,10 @@ public sealed record AgentEvent
     public string LinkedSessionId { get; init; } = string.Empty;
     public bool ApprovalRequired { get; init; }
     public bool InputRequired { get; init; }
+
+    /// <summary>The agent only reports that it has been sitting idle; it is not asking anything.</summary>
+    [JsonIgnore]
+    public bool IsIdleReminder { get; init; }
     public bool IsObserved { get; init; } = true;
     public string TaskSummary { get; init; } = string.Empty;
     public string ErrorMessage { get; init; } = string.Empty;
