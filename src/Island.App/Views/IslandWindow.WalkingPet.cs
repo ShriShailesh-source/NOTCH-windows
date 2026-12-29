@@ -23,7 +23,7 @@ public partial class IslandWindow
 
         // After the pill has gone, or after its few seconds when something keeps it on screen
         return _tucked
-            ? (double)GetValue(TuckAmountProperty) >= 1
+            ? !_tuckSliding
             : !ShouldTuck() && !_agentPillOwed && DateTime.UtcNow >= _petWalksFromUtc && DateTime.UtcNow >= _agentPillUntilUtc;
     }
 

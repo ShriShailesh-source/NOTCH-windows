@@ -29,6 +29,7 @@ public partial class IslandWindow
     private bool _tucked;
     private bool _pillHovered;
     private double _tuckTarget;
+    private bool _tuckSliding;
     private double _tuckLift; // only when the island sits so low that its window misses the top of the screen
 
     internal TimeSpan AgentPillTime { get; set; } = TimeSpan.FromSeconds(4);
@@ -207,6 +208,7 @@ public partial class IslandWindow
         if (_tuckTarget == target && (from == target || animate))
             return;
         _tuckTarget = target;
+        _tuckSliding = true; // the amount itself already reads as arrived until the first frame
         if (target > 0)
             SetTuckLift(Math.Max(0, -ScreenTopInHost()));
 
@@ -222,12 +224,17 @@ public partial class IslandWindow
             EasingFunction = new CubicEase { EasingMode = target > 0 ? EasingMode.EaseInOut : EasingMode.EaseOut },
             FillBehavior = FillBehavior.Stop
         };
-        slide.Completed += (_, _) => EndTuckMove();
+        slide.Completed += (_, _) =>
+        {
+            if (_tuckTarget == target)
+                EndTuckMove();
+        };
         BeginAnimation(TuckAmountProperty, slide);
     }
 
     private void EndTuckMove()
     {
+        _tuckSliding = false;
         if (_tuckTarget == 0 && (double)GetValue(TuckAmountProperty) == 0)
             SetTuckLift(0);
         PlaceTuck();

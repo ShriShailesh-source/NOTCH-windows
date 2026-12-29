@@ -90,6 +90,37 @@ public sealed class WalkingPetTests : IDisposable
     });
 
     [Fact]
+    public void HeComesOutOnce_AfterThePillHasSlidAway() => WithIsland(r =>
+    {
+        r.Send("claude", "a", "UserPromptSubmit");
+        r.Win.EndAgentPillTimeForTest();
+        AssertComesOutOnce(r);
+
+        r.Win.HoverTuckedForTest(true);
+        r.Wait(600);
+        r.Win.HoverTuckedForTest(false);
+        AssertComesOutOnce(r);
+    });
+
+    private static void AssertComesOutOnce(IslandRig r)
+    {
+        Assert.True(r.Win.IsTucked);
+        Assert.False(r.Win.IsPetWalking, "he came out before the pill had gone");
+        bool before = false;
+        int changes = 0;
+        for (int i = 0; i < 40; i++)
+        {
+            r.Win.RefreshAgentElapsedTick();
+            if (r.Win.IsPetWalking != before)
+                changes++;
+            before = r.Win.IsPetWalking;
+            r.Wait(20);
+        }
+        Assert.True(before);
+        Assert.Equal(1, changes);
+    }
+
+    [Fact]
     public void WithThePillKeptOnScreen_HeGoesOutAfterItsTime() => WithIsland(r =>
     {
         Start(r);

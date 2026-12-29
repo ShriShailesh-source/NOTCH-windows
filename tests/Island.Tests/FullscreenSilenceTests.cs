@@ -127,6 +127,7 @@ public sealed class FullscreenSilenceTests : IDisposable
     {
         r.Send("claude", "a", "UserPromptSubmit");
         r.Timer.StartPreset(5);
+        r.Pump(); // the timer now holds the pill up
         r.Win.EndAgentPillTimeForTest();
         Assert.True(r.Win.IsPetWalking);
         r.States.TransitionTo(IslandState.ExpandedHub);
