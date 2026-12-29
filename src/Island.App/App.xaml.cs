@@ -33,6 +33,7 @@ public partial class App : Application
     private IslandStateMachine? _stateMachine;
     private WallpaperService? _wallpaperService;
     private TrayIconService? _trayService;
+    private Updater? _updater;
     private UnifiedIntelligenceEngine? _intelligenceEngine;
     private AgentPresenceService? _agentPresenceService;
 
@@ -175,6 +176,7 @@ public partial class App : Application
                 agentPresenceService: _agentPresenceService);
 
             _islandWindow.OpenSettingsRequested += (_, _) => OpenSettings();
+            _islandWindow.UpdateAlertClicked += (_, _) => OpenSettings(openUpdates: true);
             _islandWindow.OpenIntegrationsDiagnosticsRequested += (_, _) => OpenSettings(openIntegrationsTab: true);
             _islandWindow.OpenWallpapersRequested += (_, _) => OpenWallpapers();
             _islandWindow.OpenCommandCentreRequested += (_, _) => OpenCommandCentre();
@@ -204,6 +206,10 @@ public partial class App : Application
             // Not only on the very first run: a tour cut short by a restart should come back
             if (!_settingsService.Current.OnboardingCompleted)
                 OpenOnboarding();
+
+            _updater = new Updater(new UpdateService(), () => _settingsService.Current.CheckForUpdates, typeof(App).Assembly.GetName().Version!);
+            _updater.Found += AnnounceUpdate;
+            _updater.Start();
 
             AppLogger.Info($"ISLAND {VersionLabel} started cleanly.");
         }
@@ -255,7 +261,27 @@ public partial class App : Application
         }
     }
 
-    private void OpenSettings(bool openIntegrationsTab = false)
+    private void AnnounceUpdate(UpdateInfo update)
+    {
+        string version = update.Version.ToString();
+        if (_settingsService is null || _settingsWindow is { IsLoaded: true } ||
+            !_settingsService.Current.NotificationsEnabled || _settingsService.Current.AnnouncedVersion == version)
+            return;
+
+        var settings = _settingsService.Current.Clone();
+        settings.AnnouncedVersion = version;
+        _settingsService.Update(settings);
+        _notificationService?.Enqueue(new IslandNotification
+        {
+            Title = $"ISLAND {version} is out",
+            Subtitle = "Click to update",
+            Kind = NotificationKind.Update,
+            SourceApp = "ISLAND",
+            Duration = TimeSpan.FromSeconds(10)
+        });
+    }
+
+    private void OpenSettings(bool openIntegrationsTab = false, bool openUpdates = false)
     {
         if (_settingsService is null || _startupService is null || _monitorService is null ||
             _hookInstaller is null || _agentHistoryService is null)
@@ -268,11 +294,13 @@ public partial class App : Application
         {
             if (openIntegrationsTab)
                 _settingsWindow.NavIntegrations.IsChecked = true;
+            if (openUpdates)
+                _settingsWindow.ShowUpdates();
             _settingsWindow.Activate();
             return;
         }
 
-        _settingsWindow = new SettingsWindow(_settingsService, _startupService, _monitorService, _hookInstaller, _agentHistoryService, _agentRouter, _agentPresenceService, _agentPipeServer, _intelligenceEngine);
+        _settingsWindow = new SettingsWindow(_settingsService, _startupService, _monitorService, _hookInstaller, _agentHistoryService, _agentRouter, _agentPresenceService, _agentPipeServer, _intelligenceEngine, _updater);
         if (openIntegrationsTab)
             _settingsWindow.NavIntegrations.IsChecked = true;
         _settingsWindow.OpenWallpapersRequested += (_, _) => OpenWallpapers();
@@ -292,6 +320,8 @@ public partial class App : Application
         };
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Show();
+        if (openUpdates)
+            _settingsWindow.ShowUpdates();
         _settingsWindow.Activate();
     }
 
@@ -401,18 +431,12 @@ public partial class App : Application
                     case string ctrl when ctrl.StartsWith("control:", StringComparison.OrdinalIgnoreCase):
                         _intelligenceEngine.QuickControls.OpenSystemShortcut(ctrl["control:".Length..]);
                         break;
-                    case "launch_path":
-                    case "open_path":
+                    case "launch_path": // from the app list and the person's own folders
+                    case "open_path":   // from agents and downloads, so never run
                         if (!string.IsNullOrWhiteSpace(target))
                         {
-                            try
-                            {
-                                if (System.IO.Directory.Exists(target))
-                                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{target}\"") { UseShellExecute = true });
-                                else if (System.IO.File.Exists(target))
-                                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true });
-                            }
-                            catch { }
+                            try { SafeOpen.Path(target, mayRun: actionKind == "launch_path"); }
+                            catch (Exception ex) { AppLogger.Warn($"Could not open the item: {ex.Message}"); }
                         }
                         break;
                 }
@@ -1524,6 +1548,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _updater?.Dispose();
         _trayService?.Dispose();
         _agentPipeServer?.Dispose();
         _mediaService?.Dispose();

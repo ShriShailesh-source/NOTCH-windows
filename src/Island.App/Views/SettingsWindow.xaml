@@ -660,6 +660,24 @@
                                         </StackPanel>
                                         <CheckBox x:Name="StartWithWindowsCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>
+                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,9" />
+
+                                    <Grid Margin="0,4">
+                                        <StackPanel Margin="0,0,56,0">
+                                            <TextBlock Text="Look for updates" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="Asks GitHub about once a day and tells you. Nothing is installed until you click" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <CheckBox x:Name="UpdateCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
+                                    </Grid>
+                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,9" />
+
+                                    <Grid x:Name="UpdateRow" Margin="0,4">
+                                        <StackPanel Margin="0,0,180,0" VerticalAlignment="Center">
+                                            <TextBlock Text="Version" Style="{StaticResource Type.Body}" />
+                                            <TextBlock x:Name="UpdateStatusText" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <Button x:Name="UpdateButton" Style="{StaticResource SecondaryGlassButtonStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="14,7" Content="Check now" Click="OnUpdateClicked" />
+                                    </Grid>
                                 </StackPanel>
                             </Border>
                         </StackPanel>

@@ -10,7 +10,8 @@ public enum NotificationKind
     AgentDone = 5,
     AgentWaiting = 6,
     AgentError = 7,
-    TimerDone = 8
+    TimerDone = 8,
+    Update = 9
 }
 
 public enum NotificationPriority

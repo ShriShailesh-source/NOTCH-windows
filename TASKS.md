@@ -31,4 +31,5 @@
 - [x] **Agent pill tucks away** after 4 seconds, with a switch to keep it (`234 / 234` tests)
 - [x] **Walking paws** while an agent works, and **nothing on screen in full screen** (`256 / 256` tests)
 - [x] **Walking pet**: a half-size pet on monkey bars instead of the two paws (`256 / 256` tests)
-- [ ] **Before a wider release**: code signing, updates, licence file, screen reader names, a check on who may send events to the local port and pipe
+- [x] **Updates from inside the app, less CPU while an agent works, safer handling of outside events** (`280 / 280` tests)
+- [ ] **Before a wider release**: code signing, licence file, screen reader names

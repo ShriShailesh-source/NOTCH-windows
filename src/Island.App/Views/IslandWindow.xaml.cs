@@ -239,6 +239,7 @@ public partial class IslandWindow : Window
     }
 
     public event EventHandler? OpenSettingsRequested;
+    public event EventHandler? UpdateAlertClicked;
     public event EventHandler? OpenIntegrationsDiagnosticsRequested;
     public event EventHandler? OpenWallpapersRequested;
     public event EventHandler? OpenCommandCentreRequested;
@@ -4611,7 +4612,10 @@ public partial class IslandWindow : Window
             if (_primaryAgentSession is { } ps && ps.HasCompactBannerActivity(now))
             {
                 if (ps.IsActivelyWorking)
-                    UpdateCompactDisplay();
+                {
+                    if (!_tucked) // nobody can see the time then, and coming back redraws it
+                        UpdateCompactDisplay();
+                }
                 else if (ps.Agent != AgentKind.ChatGPT || ps.State != AgentActivityState.Composing)
                     CompactSecondaryText.Text = ps.FormattedElapsed;
             }
@@ -5971,14 +5975,6 @@ public partial class IslandWindow : Window
         }
     }
 
-    // Only documents and pictures open directly. Anything else is just shown in its folder,
-    // because opening a script or program would run it.
-    private static bool IsSafeToOpen(string path)
-        => Path.GetExtension(path).ToLowerInvariant() is
-            ".txt" or ".md" or ".json" or ".xml" or ".yml" or ".yaml" or ".toml" or ".csv" or ".log" or
-            ".cs" or ".xaml" or ".csproj" or ".c" or ".h" or ".cpp" or ".java" or ".rs" or ".go" or ".ts" or ".tsx" or ".css" or
-            ".png" or ".jpg" or ".jpeg" or ".gif" or ".pdf";
-
     private void ExecuteAgentAction(AgentAction action)
     {
         try
@@ -5986,21 +5982,11 @@ public partial class IslandWindow : Window
             switch (action.Kind)
             {
                 case AgentActionKind.OpenProjectDirectory:
-                    if (Directory.Exists(action.Target))
-                        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{action.Target}\"") { UseShellExecute = true });
-                    break;
                 case AgentActionKind.OpenActiveFile:
-                    if (File.Exists(action.Target))
-                    {
-                        if (IsSafeToOpen(action.Target))
-                            Process.Start(new ProcessStartInfo(action.Target) { UseShellExecute = true });
-                        else
-                            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{action.Target}\"") { UseShellExecute = true });
-                    }
+                    SafeOpen.Path(action.Target, mayRun: false);
                     break;
                 case AgentActionKind.OpenTerminal:
-                    if (Directory.Exists(action.Target))
-                        Process.Start(new ProcessStartInfo("cmd.exe", $"/K cd /d \"{action.Target}\"") { UseShellExecute = true });
+                    SafeOpen.Terminal(action.Target);
                     break;
                 case AgentActionKind.OpenAgentApp:
                     if (!string.IsNullOrWhiteSpace(action.Target))
@@ -6981,6 +6967,11 @@ public partial class IslandWindow : Window
             RenderAgentActivityView();
             if (!_suppressEnvironmentHooks)
                 _pointerMonitor.SetExpandedHoverTracking(true, waitForEntryFirst: true);
+        }
+        else if (active?.Kind == NotificationKind.Update)
+        {
+            AdvanceOrCloseNotification();
+            UpdateAlertClicked?.Invoke(this, EventArgs.Empty);
         }
         else if (active?.Kind == NotificationKind.Media && _settings.MediaIntegrationEnabled)
         {

@@ -14,6 +14,7 @@ public sealed class NamedPipeAgentBridgeServer : IDisposable
 {
     public const string PipeName = "ISLAND_Intelligence_Bridge";
     private const int MaxPayloadBytes = 1024 * 1024;
+    private static readonly TimeSpan ReadLimit = TimeSpan.FromSeconds(5); // the bridge sends at once and leaves
 
     private readonly CancellationTokenSource _cts = new();
     private readonly object _diagSync = new();
@@ -57,7 +58,7 @@ public sealed class NamedPipeAgentBridgeServer : IDisposable
                     PipeDirection.In,
                     NamedPipeServerStream.MaxAllowedServerInstances,
                     PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous);
+                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
                 await server.WaitForConnectionAsync(ct).ConfigureAwait(false);
 
@@ -87,12 +88,14 @@ public sealed class NamedPipeAgentBridgeServer : IDisposable
         {
             try
             {
+                using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                limit.CancelAfter(ReadLimit);
                 using var ms = new MemoryStream();
                 var buffer = new byte[4096];
                 int total = 0;
                 while (total < MaxPayloadBytes)
                 {
-                    int read = await server.ReadAsync(buffer.AsMemory(0, Math.Min(buffer.Length, MaxPayloadBytes - total)), ct).ConfigureAwait(false);
+                    int read = await server.ReadAsync(buffer.AsMemory(0, Math.Min(buffer.Length, MaxPayloadBytes - total)), limit.Token).ConfigureAwait(false);
                     if (read <= 0) break;
                     ms.Write(buffer, 0, read);
                     total += read;

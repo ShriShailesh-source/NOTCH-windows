@@ -61,6 +61,8 @@ public sealed class WalkingPet : Window
         long style = NativeMethods.GetWindowLongPtr(hwnd, NativeMethods.GWL_EXSTYLE).ToInt64()
             | NativeMethods.WS_EX_TRANSPARENT | NativeMethods.WS_EX_NOACTIVATE | NativeMethods.WS_EX_TOOLWINDOW;
         NativeMethods.SetWindowLongPtr(hwnd, NativeMethods.GWL_EXSTYLE, new IntPtr(style));
+        // A see-through window drawn by the graphics card is copied back for every frame, which costs more than this small drawing
+        HwndSource.FromHwnd(hwnd)!.CompositionTarget!.RenderMode = RenderMode.SoftwareOnly;
     }
 
     /// <summary>Starts walking along the top of a screen given in real pixels, or moves there if already walking.</summary>

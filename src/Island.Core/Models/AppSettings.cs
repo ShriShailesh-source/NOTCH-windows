@@ -23,6 +23,11 @@ public sealed class AppSettings
     public bool KeepAgentPillVisible { get; set; }
     public bool WalkingPetEnabled { get; set; } = true;
 
+    // Updates
+    public bool CheckForUpdates { get; set; } = true;
+    /// <summary>The last version an alert was shown for, so each is announced once.</summary>
+    public string AnnouncedVersion { get; set; } = string.Empty;
+
     // Fullscreen, Gaming & Interaction
     public bool HideInFullscreen { get; set; } = true;
     public bool HideInGames { get; set; } = true;
@@ -222,6 +227,8 @@ public sealed class AppSettings
         PetEnabled = PetEnabled,
         KeepAgentPillVisible = KeepAgentPillVisible,
         WalkingPetEnabled = WalkingPetEnabled,
+        CheckForUpdates = CheckForUpdates,
+        AnnouncedVersion = AnnouncedVersion,
         HideInFullscreen = HideInFullscreen,
         HideInGames = HideInGames,
         RestoreAfterFullscreen = RestoreAfterFullscreen,

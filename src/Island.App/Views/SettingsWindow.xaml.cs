@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Island.App.Services;
 using Island.Core.Intelligence;
 using Island.Core.Models;
 using Island.Core.Services;
@@ -19,6 +20,7 @@ public partial class SettingsWindow : Window
     private readonly NamedPipeAgentBridgeServer? _pipeServer;
     private readonly UnifiedIntelligenceEngine? _intelligence;
     private readonly Dictionary<AgentKind, string> _lastTestMessages = new();
+    private readonly Updater? _updater;
     private bool _isLoading;
 
     public event EventHandler? OpenWallpapersRequested;
@@ -35,7 +37,8 @@ public partial class SettingsWindow : Window
         AgentEventRouter? agentRouter = null,
         AgentPresenceService? presenceService = null,
         NamedPipeAgentBridgeServer? pipeServer = null,
-        UnifiedIntelligenceEngine? intelligence = null)
+        UnifiedIntelligenceEngine? intelligence = null,
+        Updater? updater = null)
     {
         _isLoading = true;
         InitializeComponent();
@@ -54,6 +57,41 @@ public partial class SettingsWindow : Window
 
         LoadControlsFromSettings(_settingsService.Current);
         RefreshIntegrationsPage();
+
+        _updater = updater;
+        if (updater is not null)
+        {
+            updater.Changed += ShowUpdateState;
+            Closed += (_, _) => updater.Changed -= ShowUpdateState;
+        }
+        ShowUpdateState();
+    }
+
+    public void ShowUpdates()
+    {
+        NavBehaviour.IsChecked = true;
+        UpdateLayout();
+        UpdateRow.BringIntoView();
+    }
+
+    private void ShowUpdateState()
+    {
+        UpdateStatusText.Text = _updater?.Status ?? string.Empty;
+        UpdateButton.IsEnabled = _updater is { Busy: false };
+        UpdateButton.Content = _updater?.Available is not { } update ? "Check now"
+            : _updater.CanInstall ? $"Update to {update.Version}" : "Open download page";
+    }
+
+    private async void OnUpdateClicked(object sender, RoutedEventArgs e)
+    {
+        if (_updater is null)
+            return;
+        if (_updater.Available is null)
+            await _updater.CheckAsync();
+        else if (_updater.CanInstall)
+            await _updater.InstallAsync();
+        else
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(UpdateService.ReleasesPage) { UseShellExecute = true });
     }
 
     private void LoadControlsFromSettings(AppSettings s)
@@ -75,6 +113,7 @@ public partial class SettingsWindow : Window
             PetCheck.IsChecked = s.PetEnabled;
             KeepAgentPillCheck.IsChecked = s.KeepAgentPillVisible;
             WalkingPetCheck.IsChecked = s.WalkingPetEnabled;
+            UpdateCheck.IsChecked = s.CheckForUpdates;
 
             HideFullscreenCheck.IsChecked = s.HideInFullscreen;
             HideGamesCheck.IsChecked = s.HideInGames;
@@ -324,6 +363,7 @@ public partial class SettingsWindow : Window
         updated.PetEnabled = PetCheck.IsChecked == true;
         updated.KeepAgentPillVisible = KeepAgentPillCheck.IsChecked == true;
         updated.WalkingPetEnabled = WalkingPetCheck.IsChecked == true;
+        updated.CheckForUpdates = UpdateCheck.IsChecked == true;
         updated.HideInFullscreen = HideFullscreenCheck.IsChecked == true;
         updated.HideInGames = HideGamesCheck.IsChecked == true;
         updated.RestoreAfterFullscreen = RestoreFullscreenCheck.IsChecked == true;

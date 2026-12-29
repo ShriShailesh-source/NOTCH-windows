@@ -8,6 +8,7 @@ using Xunit;
 
 namespace Island.Tests;
 
+[Collection("event pipe")] // the pipe has one name, so its tests take turns
 public class AgentPipelineTests : IDisposable
 {
     private readonly string _tempDir;

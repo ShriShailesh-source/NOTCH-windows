@@ -11,7 +11,8 @@ namespace Island.App.Services;
 /// </summary>
 public sealed class PointerProximityMonitor : IDisposable
 {
-    private const int CoarseIntervalMs = 60;
+    private const int CoarseIntervalMs = 100;
+    private const int StillAfterMs = 600;
     private const int ActiveIntervalMs = 16;
 
     private readonly Func<PixelRect> _getActivationRectPx;
@@ -31,6 +32,8 @@ public sealed class PointerProximityMonitor : IDisposable
     private long _dwellStartedTick;
     private long _outsideStartedTick;
     private bool _cooldownUntilExit;
+    private NativeMethods.POINT _lastPoint;
+    private long _lastMovedTick;
     private bool _disposed;
 
     public PointerProximityMonitor(
@@ -162,8 +165,13 @@ public sealed class PointerProximityMonitor : IDisposable
             return;
         }
 
-        // Adapt polling speed based on proximity to monitor top strip
-        bool nearTopStrip = pt.Y <= _monitorTopPx + 140;
+        // Look often only while the pointer is moving near the top of the screen
+        if (pt.X != _lastPoint.X || pt.Y != _lastPoint.Y)
+        {
+            _lastPoint = pt;
+            _lastMovedTick = now;
+        }
+        bool nearTopStrip = pt.Y <= _monitorTopPx + 140 && now - _lastMovedTick < StillAfterMs;
         SetInterval(nearTopStrip ? ActiveIntervalMs : CoarseIntervalMs);
 
         var activationRect = _getActivationRectPx();

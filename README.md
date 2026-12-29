@@ -2,6 +2,8 @@
 
 A Dynamic Island for Windows 11. A small black pill sits at the top of your screen, shows what is happening, and opens into more when you hover over it.
 
+![Claude starts working, the pill tucks away, a small pet swings along the top of the screen, then a board flips to CLAUDE DONE](docs/images/pet-and-done-board.png)
+
 Built with C#, .NET 8 and WPF. No Electron, WebView or background browser.
 
 ## What it does
@@ -11,7 +13,15 @@ Built with C#, .NET 8 and WPF. No Electron, WebView or background browser.
 - A second bubble when two things run at once, such as music and a timer
 - A date card when you first hover, then the full panel
 - Scroll to change the volume; swipe sideways to skip songs
-- A small pet that peeks out from underneath. It looks up when you come near, bobs while an agent works, and turns orange when one needs you
+- A small pet that peeks out from underneath. It looks up when you come near and turns orange when an agent needs you
+
+**While an AI agent works**
+- The pill shows for 4 seconds, then tucks away at the top of the screen. Point at the top to see it again
+- Meanwhile a half-size pet swings hand over hand along the top edge. Clicks go straight through it
+- A split-flap board flips to **CLAUDE DONE** when it finishes, or **CLAUDE NEEDS YOU** when it is waiting for you. That one stays until you deal with it. Codex, Antigravity and ChatGPT get their own
+- Timers have a board too: **TIME'S UP**
+
+Prefer the pill to stay, or no pet? Both are switches in Settings > Behaviour.
 
 **Pop-ups**
 - Charging, headphones connected, volume and brightness
@@ -29,7 +39,9 @@ Built with C#, .NET 8 and WPF. No Electron, WebView or background browser.
 - **Command Centre** (`Ctrl+Alt+Space`, or pick another shortcut in Settings): app launcher and quick commands
 - **Mini Tools** and a **File Drop** shelf
 
-It stays out of the way of other windows when idle, and can hide during fullscreen video and games.
+<img src="docs/images/agents.png" width="480" alt="The Agents panel with sample tasks from Antigravity and Codex">
+
+It stays out of the way of other windows when idle, and shows nothing at all while a video, game or other app is full screen.
 
 ## Install (testers)
 
@@ -40,6 +52,8 @@ Windows 11, 64-bit. No developer tools needed.
 3. Double-click `Install.bat`.
 
 The app is not code-signed, so Windows may warn you. Choose **More info > Run anyway** only if you got the zip from the link above.
+
+**Update it:** ISLAND tells you when a new version is out. Click the alert, or go to Settings > Behaviour > Version, and it downloads, installs and restarts itself. Version 9.0.2 and older can't do this, so install the next one by hand.
 
 **Remove it:** Windows Settings > Apps > Installed apps > ISLAND > Uninstall. Your settings and notes stay in `%LocalAppData%\ISLAND`; delete that folder to remove them too.
 
@@ -64,7 +78,7 @@ It installs to `%LocalAppData%\Programs\ISLAND`. `Uninstall-ISLAND.ps1` removes 
 
 ## Privacy
 
-Your data stays on your PC, including an activity history (recent downloads, builds and AI agent tasks, with the commands they run). It is off until you turn it on in the welcome tour or in Settings, where you can also clear it. The app goes online for weather (Open-Meteo, for the city you type in) and currency rates (open.er-api.com). Clipboard preview is off until you turn it on. Screenshot pop-ups can be turned off with notifications in Settings.
+Your data stays on your PC, including an activity history (recent downloads, builds and AI agent tasks, with the commands they run). It is off until you turn it on in the welcome tour or in Settings, where you can also clear it. The app goes online for weather (Open-Meteo, for the city you type in) and currency rates (open.er-api.com), and asks GitHub about once a day whether there is a new version. Settings > Behaviour > Look for updates turns that last one off. Clipboard preview is off until you turn it on. Screenshot pop-ups can be turned off with notifications in Settings.
 
 ## Testing
 

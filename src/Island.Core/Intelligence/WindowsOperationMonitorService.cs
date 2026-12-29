@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Management;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -286,39 +285,31 @@ public static class WindowsOperationMonitorService
         return null;
     }
 
+    private static readonly HashSet<string> ToolNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "dotnet", "MSBuild", "node", "npm", "python", "py", "git", "winget", "curl", "wget", "aria2c", "bitsadmin", "yt-dlp",
+        "msiexec", "robocopy", "xcopy", "7z", "7zG", "tar", "ffmpeg", "blender", "HandBrakeCLI", "cargo", "rustc", "pwsh", "powershell"
+    };
+
     public static IReadOnlyList<RawCommandProcess> QueryTargetProcessesWithCommandLines()
     {
         var list = new List<RawCommandProcess>();
-        try
+        foreach (var process in Process.GetProcesses())
         {
-            using var searcher = new ManagementObjectSearcher(
-                "SELECT ProcessId, Name, CommandLine, CreationDate FROM Win32_Process WHERE " +
-                "Name='dotnet.exe' OR Name='MSBuild.exe' OR Name='node.exe' OR Name='npm.exe' OR " +
-                "Name='python.exe' OR Name='py.exe' OR Name='git.exe' OR Name='winget.exe' OR " +
-                "Name='curl.exe' OR Name='wget.exe' OR Name='aria2c.exe' OR Name='bitsadmin.exe' OR Name='yt-dlp.exe' OR " +
-                "Name='msiexec.exe' OR Name='robocopy.exe' OR Name='xcopy.exe' OR Name='7z.exe' OR " +
-                "Name='7zG.exe' OR Name='tar.exe' OR Name='ffmpeg.exe' OR Name='blender.exe' OR " +
-                "Name='HandBrakeCLI.exe' OR Name='cargo.exe' OR Name='rustc.exe' OR Name='pwsh.exe' OR Name='powershell.exe'");
-            using var results = searcher.Get();
-            foreach (ManagementObject obj in results)
+            using (process)
             {
-                using (obj)
+                try
                 {
-                    if (obj["ProcessId"] is not uint pid) continue;
-                    string rawName = obj["Name"]?.ToString() ?? string.Empty;
-                    string cleanName = Path.GetFileNameWithoutExtension(rawName);
-                    string cmd = obj["CommandLine"]?.ToString() ?? string.Empty;
-                    DateTimeOffset started = DateTimeOffset.UtcNow;
-                    if (obj["CreationDate"] is string dmtf && !string.IsNullOrEmpty(dmtf))
-                    {
-                        try { started = ManagementDateTimeConverter.ToDateTime(dmtf).ToUniversalTime(); } catch { }
-                    }
-                    list.Add(new RawCommandProcess((int)pid, cleanName, cmd, started));
+                    string name = process.ProcessName;
+                    if (ToolNames.Contains(name))
+                        list.Add(new RawCommandProcess(process.Id, name, ProcessDetails.Read(process.Id).CommandLine,
+                            ProcessDetails.StartedUtc(process, DateTimeOffset.UtcNow)));
+                }
+                catch (InvalidOperationException)
+                {
+                    // It ended while being looked at
                 }
             }
-        }
-        catch
-        {
         }
         return list;
     }

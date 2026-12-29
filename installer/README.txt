@@ -10,6 +10,10 @@ ISLAND is not code-signed yet, so Windows may say it protected your PC.
 Only if you got the zip from the link below, choose More info, then Run anyway.
 https://github.com/ShriShailesh-source/NOTCH-windows/releases
 
+UPDATE
+ISLAND tells you when a new version is out. Click the alert, or open Settings > Behaviour > Version.
+Versions 9.0.2 and older can't do this: download the new zip and run Install.bat again.
+
 REMOVE
 Windows Settings > Apps > Installed apps > ISLAND > Uninstall, or run Uninstall.bat.
 Your settings and notes stay in %LocalAppData%\ISLAND. Delete that folder to remove them too.

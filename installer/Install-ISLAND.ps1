@@ -48,7 +48,11 @@ Get-Process -Name "ISLAND" -ErrorAction SilentlyContinue | Stop-Process -Force -
 Start-Sleep -Milliseconds 400
 
 if (Test-Path $InstallDir) {
-    Move-Item -LiteralPath $InstallDir -Destination $backupDir
+    # An agent may be using ISLAND-Bridge.exe for a moment, which keeps the folder in place
+    for ($try = 1; ; $try++) {
+        try { Move-Item -LiteralPath $InstallDir -Destination $backupDir; break }
+        catch { if ($try -ge 10) { throw }; Start-Sleep -Milliseconds 300 }
+    }
 }
 try {
     Move-Item -LiteralPath $stagingDir -Destination $InstallDir

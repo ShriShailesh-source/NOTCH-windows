@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.IO;
-using System.Management;
 using System.Text.RegularExpressions;
 using Island.Core.Services;
 
@@ -354,6 +353,7 @@ public sealed class AgentPresenceService
             "Antigravity", "language_server", "codex", "claude", "ChatGPT", "chrome", "msedge", "brave", "firefox"
         };
 
+        var withWindow = ProcessDetails.WithVisibleWindow();
         var matchedPids = new List<Process>();
         foreach (var proc in Process.GetProcesses())
         {
@@ -366,10 +366,10 @@ public sealed class AgentPresenceService
                 }
                 if (proc.ProcessName is "chrome" or "msedge" or "brave" or "firefox")
                 {
-                    // Skip background browser renderers with no visible ChatGPT window title (zero WMI overhead!)
-                    if (string.IsNullOrWhiteSpace(proc.MainWindowTitle) ||
-                        !proc.MainWindowTitle.Contains("ChatGPT", StringComparison.OrdinalIgnoreCase) ||
-                        proc.MainWindowTitle.Contains("Codex", StringComparison.OrdinalIgnoreCase))
+                    // Skip background browser renderers with no visible ChatGPT window title
+                    string title = withWindow.Contains(proc.Id) ? proc.MainWindowTitle : string.Empty;
+                    if (!title.Contains("ChatGPT", StringComparison.OrdinalIgnoreCase) ||
+                        title.Contains("Codex", StringComparison.OrdinalIgnoreCase))
                     {
                         proc.Dispose();
                         continue;
@@ -386,56 +386,22 @@ public sealed class AgentPresenceService
         if (matchedPids.Count == 0)
             return candidates;
 
-        // Query Win32_Process ONLY for matching names (fast WQL filter, avoids scanning 300+ OS processes!)
-        var wmiMeta = new Dictionary<int, (int? ParentPid, string ExePath, string CmdLine)>();
-        try
-        {
-            using var searcher = new ManagementObjectSearcher(
-                "SELECT ProcessId, ParentProcessId, ExecutablePath, CommandLine FROM Win32_Process " +
-                "WHERE Name='Antigravity.exe' OR Name='language_server.exe' OR Name='codex.exe' OR Name='claude.exe' OR Name='ChatGPT.exe'");
-            using var results = searcher.Get();
-            foreach (ManagementObject obj in results)
-            {
-                using (obj)
-                {
-                    if (obj["ProcessId"] is uint pid)
-                    {
-                        int? ppid = obj["ParentProcessId"] is uint p ? (int)p : null;
-                        string exe = obj["ExecutablePath"]?.ToString() ?? string.Empty;
-                        string cmd = obj["CommandLine"]?.ToString() ?? string.Empty;
-                        wmiMeta[(int)pid] = (ppid, exe, cmd);
-                    }
-                }
-            }
-        }
-        catch
-        {
-            // Fallback gracefully to Process API only if WMI fails
-        }
-
         foreach (var proc in matchedPids)
         {
             try
             {
-                wmiMeta.TryGetValue(proc.Id, out var meta);
-                string exePath = meta.ExePath ?? string.Empty;
-                if (string.IsNullOrWhiteSpace(exePath))
-                {
-                    try { exePath = proc.MainModule?.FileName ?? string.Empty; } catch { }
-                }
-
-                DateTimeOffset startUtc = DateTimeOffset.UtcNow;
-                try { startUtc = proc.StartTime.ToUniversalTime(); } catch { }
+                var (parentId, exePath, commandLine) = ProcessDetails.Read(proc.Id);
+                var startUtc = ProcessDetails.StartedUtc(proc, DateTimeOffset.UtcNow);
 
                 string title = string.Empty;
                 try { title = proc.MainWindowTitle ?? string.Empty; } catch { }
 
                 candidates.Add(new RawProcessInfo(
                     ProcessId: proc.Id,
-                    ParentProcessId: meta.ParentPid,
+                    ParentProcessId: parentId,
                     ProcessName: proc.ProcessName,
                     ExecutablePath: exePath,
-                    CommandLine: meta.CmdLine ?? string.Empty,
+                    CommandLine: commandLine,
                     MainWindowTitle: title,
                     StartedUtc: startUtc));
             }
