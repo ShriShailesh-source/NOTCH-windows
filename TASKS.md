@@ -23,4 +23,5 @@
 - [x] **Beta test fixes**: welcome tour on first run, Settings icons, Tasks `Add` button, weather card, single version source (`171 / 171` tests, `33 / 33` self-tests)
 - [x] **Plain words, honest privacy, one clock format** (`181 / 181` tests, `33 / 33` self-tests)
 - [x] **Finished downloads stuck on "Downloading"**: direct-to-final-name downloads complete, late file changes do not add them again (`187 / 187` tests, `33 / 33` self-tests)
+- [x] **`--qa-verify-ui` repaired**: ignores the real mouse, matches current sizes and defaults, leaves the Windows startup entry alone (`9 / 9`)
 - [ ] **Before a wider release**: code signing, updates, licence file, screen reader names, a check on who may send events to the local port and pipe

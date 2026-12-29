@@ -130,6 +130,12 @@ public partial class IslandWindow : Window
     internal IslandWindowLayer CurrentLayer => _currentLayer;
     internal IslandMotionPhase CurrentMotionPhase => _motionPhase;
     internal SpringStateSnapshot CurrentSpringSnapshot => _animator.CurrentSnapshot;
+    // The real mouse must not collapse the island while a self-check drives it
+    internal void IgnoreRealPointerForQa()
+    {
+        _qaHoverLock = true;
+        _pointerMonitor.SetPaused(true);
+    }
     internal void TriggerHoverForQa()
     {
         _qaHoverLock = true;

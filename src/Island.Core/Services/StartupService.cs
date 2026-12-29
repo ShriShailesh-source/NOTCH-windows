@@ -6,6 +6,10 @@ public sealed class StartupService
 {
     private const string RunRegistryPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
     private const string AppValueName = "ISLAND";
+    private readonly bool _readOnly;
+
+    /// <param name="readOnly">Self-checks pass true so they never change the real Windows startup entry.</param>
+    public StartupService(bool readOnly = false) => _readOnly = readOnly;
 
     public bool IsEnabled()
     {
@@ -24,6 +28,9 @@ public sealed class StartupService
 
     public bool SetEnabled(bool enable, string? executablePath = null)
     {
+        if (_readOnly)
+            return true;
+
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunRegistryPath, writable: true)

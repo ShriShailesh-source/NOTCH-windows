@@ -4,9 +4,12 @@
 Completed — **Live Download Verification & BITS/Fullscreen Reliability Fixes** Verified (`144 / 144` tests, `--qa-verify-ui` `ExitCode 0`, Live `PID 44452` Real BITS `0%→98%→Done` + Downloader-Only Screen + Auto-Retreat, Local Only)
 
 ## Completed Tasks
+- **`--qa-verify-ui` passes again (29 Dec 2026)**: the calendar failure came from the check, not the app. The real mouse was outside the test window, so the island closed itself mid-check. The check now ignores the real mouse, and its outdated expectations (home screen width, delayed slider saving, default accent) match the app.
+  - Self-checks no longer write the real Windows startup entry (`StartupService(readOnly: true)`).
+  - Verification: `187 / 187` tests with ISLAND stopped, `--qa-verify-ui` `9 / 9` three times in a row, `33 / 33` self-tests.
 - **Finished downloads stuck on "Downloading" (29 Dec 2026)**: a file written straight to its final name now completes once it has stopped growing for 2 seconds and the writer has closed it. Before, it stayed active for 25 seconds and was then filed as `Interrupted`.
   - A later change to an already completed file no longer adds it again, and an empty final-name file beside a `.part` file is cleared on rename. Completed and interrupted downloads found by the refresh are now logged.
-  - Verification: `187 / 187` tests with ISLAND stopped, `33 / 33` self-tests. With the installed beta build, a real Chrome download and a file written straight into Downloads were both logged as `Completed`. `--qa-verify-ui` fails at its rapid calendar toggle check with and without this change.
+  - Verification: `187 / 187` tests with ISLAND stopped, `33 / 33` self-tests. With the installed beta build, a real Chrome download and a file written straight into Downloads were both logged as `Completed`.
 - **Beta test fixes (26 Dec 2026)**: tested `dist/ISLAND-beta.zip` as a first-time user, fixed what was found, rebuilt and retested.
   - Welcome tour now opens on a fresh profile (`SettingsService` set `OnboardingCompleted` to true) and returns if interrupted; its cards fit three across.
   - Settings sidebar icons show; Tasks `Add` button no longer clipped; weather card without a city is one clear prompt.

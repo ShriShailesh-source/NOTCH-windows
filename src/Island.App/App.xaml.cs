@@ -455,7 +455,7 @@ public partial class App : Application
             var withHistory = settingsSvc.Current;
             withHistory.DesktopMemoryEnabled = true;
             settingsSvc.Update(withHistory);
-            var startupSvc = new StartupService();
+            var startupSvc = new StartupService(readOnly: true);
             var monitorSvc = new DisplayMonitorService();
             var mediaSvc = new SmtcMediaService();
             var calSvc = new CalendarService(tempCalPath);
@@ -967,6 +967,7 @@ public partial class App : Application
             s.AnimationsEnabled = true;
             s.ReducedMotion = false;
             s.NotificationsEnabled = false;
+            s.AutoCollapseOnOutsideClick = false;
             settingsSvc.Update(s);
 
             var monitorSvc = new DisplayMonitorService();
@@ -993,6 +994,7 @@ public partial class App : Application
             island.Left = -5000;
             island.Top = -5000;
             PumpFrames(160);
+            island.IgnoreRealPointerForQa();
 
             void WaitUi(int ms)
             {
@@ -1116,12 +1118,15 @@ public partial class App : Application
                 throw new InvalidOperationException("Event remained after UI Confirm Delete!");
             log.AppendLine("CALENDAR_DELETE_PASS: Two-step UI Delete cleared event and updated UI list.");
 
+            // Nearly the full width of whichever screen the hover opened
+            double OpenWidth() => IslandStateMachine.GetTargetGeometry(stateMachine.CurrentState, s, hasActiveMedia: false).Width - 6;
+
             // TEST 4: Hover Open (Emergence -> Expansion) -> InteractiveOverlay -> Hover Grace Exit -> Background Layer
             stateMachine.TransitionTo(IslandState.Compact);
             WaitUi(600);
             island.TriggerHoverForQa();
             WaitUi(840);
-            if (stateMachine.CurrentState == IslandState.Compact || island.CurrentLayer != IslandWindowLayer.InteractiveOverlay || island.CapsuleRoot.Width < 460)
+            if (stateMachine.CurrentState == IslandState.Compact || island.CurrentLayer != IslandWindowLayer.InteractiveOverlay || island.CapsuleRoot.Width < OpenWidth())
                 throw new InvalidOperationException($"Hover open failed! State={stateMachine.CurrentState}, Layer={island.CurrentLayer}, W={island.CapsuleRoot.Width}, Diag=[{island.QaHoverDiagnostics()}]");
 
             island.TriggerHoverExitForQa();
@@ -1151,7 +1156,7 @@ public partial class App : Application
             island.TriggerHoverForQa();
             double immediateAfterReenterW = island.CapsuleRoot.Width;
             WaitUi(780);
-            if (island.CapsuleRoot.Width < 460 || island.HostRootGrid.Opacity < 0.98)
+            if (island.CapsuleRoot.Width < OpenWidth() || island.HostRootGrid.Opacity < 0.98)
                 throw new InvalidOperationException($"Interrupt re-enter failed! W={island.CapsuleRoot.Width}, Opacity={island.HostRootGrid.Opacity}");
             if (immediateAfterReenterW < s.CompactWidth + 40)
                 throw new InvalidOperationException($"Interrupt snapped back to compact prematurely! ImmediateW={immediateAfterReenterW}");
@@ -1216,7 +1221,7 @@ public partial class App : Application
             // TEST 7: Appearance v9 live SettingsWindow controls, restart reload & Restore Defaults
             var swQa = new SettingsWindow(
                 settingsSvc,
-                new StartupService(),
+                new StartupService(readOnly: true),
                 monitorSvc,
                 new AgentHookInstallerService(System.IO.Path.Combine(tempQaDir, "diag.json")),
                 histSvc,
@@ -1235,7 +1240,7 @@ public partial class App : Application
             swQa.AnimIntensityCombo.SelectedIndex = 2; // Expressive
             swQa.CompactStyleCombo.SelectedIndex = 1; // Minimal
             swQa.CornerRadiusSlider.Value = 1.15;
-            PumpFrames(40);
+            WaitUi(600); // sliders save once they have been still for 400 ms
             var reloadedAfterSave = new SettingsService(tempSettings).Current;
             if (reloadedAfterSave.Accent != IslandAccentId.Violet ||
                 reloadedAfterSave.AnimationIntensity != AnimationIntensity.Expressive ||
@@ -1247,7 +1252,7 @@ public partial class App : Application
             swQa.RestoreAppearanceDefaultsBtn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             PumpFrames(30);
             var restored = new SettingsService(tempSettings).Current;
-            if (restored.Accent != IslandAccentId.IceBlue || restored.AnimationIntensity != AnimationIntensity.Balanced || restored.CornerRadiusScale != 1.0)
+            if (restored.Accent != AppSettings.Default.Accent || restored.AnimationIntensity != AppSettings.Default.AnimationIntensity || restored.CornerRadiusScale != AppSettings.Default.CornerRadiusScale)
                 throw new InvalidOperationException($"RestoreAppearanceDefaults failed: Accent={restored.Accent}, Intensity={restored.AnimationIntensity}");
             swQa.Close();
             log.AppendLine("APPEARANCE_V9_PASS: Appearance Accent/Intensity/CornerRadius/CompactStyle live preview, JSON persistence & Restore Defaults verified.");
