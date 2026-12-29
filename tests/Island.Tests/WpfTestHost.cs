@@ -8,11 +8,24 @@ namespace Island.Tests;
 internal static class WpfTestHost
 {
     private static readonly object InitSync = new();
+    private static readonly object OneAtATime = new();
     private static Dispatcher? _dispatcher;
 
     public static void Run(Action action)
     {
         EnsureStarted();
+        if (_dispatcher!.CheckAccess())
+        {
+            action();
+            return;
+        }
+        // All windows share one thread, so a test that waits would otherwise run another one inside its wait and be held up by it
+        lock (OneAtATime)
+            RunOnWindowThread(action);
+    }
+
+    private static void RunOnWindowThread(Action action)
+    {
         Exception? captured = null;
         _dispatcher!.Invoke(() =>
         {

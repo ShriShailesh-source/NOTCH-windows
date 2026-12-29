@@ -17,12 +17,14 @@ public sealed class SplitFlapBoard : FrameworkElement
     private const double FirstLock = 0.4;
     private const double OneFlip = 0.08;
     private const double BlinkSeconds = 1.4; // both blinks together
+    private const double FillSeconds = 0.2; // the colour coming up behind the word
     private const string Letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
     // The tiles are dark in every theme, so their colours are fixed too
     private static readonly Brush TopHalf = Frozen(0x2B, 0x2D, 0x34);
     private static readonly Brush BottomHalf = Frozen(0x22, 0x24, 0x2A);
     private static readonly Brush NameBrush = Frozen(0xFF, 0xFF, 0xFF);
+    private static readonly Brush DarkInk = Frozen(0x0A, 0x0B, 0x0F);
     public static readonly Brush Green = Frozen(0x5C, 0xD6, 0x9C);
     public static readonly Brush Orange = Frozen(0xF2, 0xB4, 0x5C);
     private static readonly Pen SplitLine = FrozenPen(0x0A, 0x0B, 0x0F);
@@ -41,6 +43,7 @@ public sealed class SplitFlapBoard : FrameworkElement
     private double _runsFrom;
     private double _runsFor;
     private bool _blink;
+    private bool _fill;
     private bool _running;
 
     public SplitFlapBoard()
@@ -52,12 +55,19 @@ public sealed class SplitFlapBoard : FrameworkElement
     public string Text => $"{_name} {_word}".Trim();
     public bool IsFlipping => _running;
 
-    public void Show(string name, string word, Brush wordBrush, bool animate, bool blink = false)
+    /// <summary>How far the word's tiles have turned to its colour, from 0 to 1.</summary>
+    internal double Filled => !_fill ? 0 : _elapsed >= EndsAt ? 1 : Math.Max(0, (_elapsed - FlipSeconds) / FillSeconds);
+
+    private double EndsAt => FlipSeconds + (_fill ? FillSeconds : 0);
+
+    public void Show(string name, string word, Brush wordBrush, bool animate, bool blink = false, bool fill = false, double delay = 0)
     {
         Stop();
         _name = name;
         _word = word;
         _wordBrush = wordBrush;
+        _fill = fill;
+        _elapsed = EndsAt;
         _letters = Text.Replace(" ", string.Empty);
         _tileX = new double[_letters.Length];
         double x = 0;
@@ -77,7 +87,7 @@ public sealed class SplitFlapBoard : FrameworkElement
 
         SpinFrom(0, startOnText: false);
         if (animate)
-            Run(blink);
+            Run(blink, from: -delay);
         InvalidateVisual();
     }
 
@@ -122,7 +132,7 @@ public sealed class SplitFlapBoard : FrameworkElement
     private void Run(bool blink, double from = 0)
     {
         _blink = blink;
-        _runsFor = blink ? FlipSeconds + BlinkSeconds : FlipSeconds;
+        _runsFor = blink ? FlipSeconds + BlinkSeconds : EndsAt;
         _elapsed = _runsFrom = from;
         _startedAt = null;
         _running = true;
@@ -136,7 +146,7 @@ public sealed class SplitFlapBoard : FrameworkElement
         _running = false;
         AmbientFrames.Remove(OnFrame);
         _blink = false;
-        _elapsed = FlipSeconds;
+        _elapsed = EndsAt;
         InvalidateVisual();
     }
 
@@ -174,7 +184,16 @@ public sealed class SplitFlapBoard : FrameworkElement
         if (_blink)
             dc.PushOpacity(BlinkOpacity(_elapsed));
         for (int i = 0; i < _reels.Length; i++)
-            DrawTile(dc, _tileX[i], _reels[i], _lockAt[i] - _elapsed, i >= _name.Length ? _wordBrush : NameBrush, dpi);
+        {
+            bool word = i >= _name.Length;
+            DrawTile(dc, _tileX[i], _reels[i], _lockAt[i] - _elapsed, word ? _wordBrush : NameBrush, dpi);
+            if (!word || Filled <= 0)
+                continue;
+            dc.PushOpacity(Filled);
+            DrawLetter(dc, _tileX[i], _reels[i][0], DarkInk, _wordBrush, dpi);
+            DrawSplit(dc, _tileX[i]);
+            dc.Pop();
+        }
         if (_blink)
             dc.Pop();
     }
@@ -200,7 +219,17 @@ public sealed class SplitFlapBoard : FrameworkElement
             else
                 DrawHalf(dc, x, reel[old - 1], ink, dpi, top: false, 2 * p - 1);
         }
-        dc.DrawLine(SplitLine, new Point(x, middle), new Point(x + TileWidth, middle));
+        DrawSplit(dc, x);
+    }
+
+    private static void DrawSplit(DrawingContext dc, double x)
+        => dc.DrawLine(SplitLine, new Point(x, TileHeight / 2), new Point(x + TileWidth, TileHeight / 2));
+
+    private static void DrawLetter(DrawingContext dc, double x, char letter, Brush ink, Brush tile, double dpi)
+    {
+        dc.DrawRoundedRectangle(tile, null, new Rect(x, 0, TileWidth, TileHeight), 3.5, 3.5);
+        var glyph = new FormattedText(letter.ToString(), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Mono, 17, ink, dpi);
+        dc.DrawText(glyph, new Point(x + (TileWidth - glyph.Width) / 2, (TileHeight - glyph.Height) / 2));
     }
 
     private static void DrawHalf(DrawingContext dc, double x, char letter, Brush ink, double dpi, bool top, double scale)
@@ -208,12 +237,9 @@ public sealed class SplitFlapBoard : FrameworkElement
         if (scale <= 0.01)
             return;
         const double middle = TileHeight / 2;
-        var tile = new Rect(x, 0, TileWidth, TileHeight);
         dc.PushTransform(new ScaleTransform(1, scale, 0, middle));
         dc.PushClip(new RectangleGeometry(new Rect(x, top ? 0 : middle, TileWidth, middle)));
-        dc.DrawRoundedRectangle(top ? TopHalf : BottomHalf, null, tile, 3.5, 3.5);
-        var glyph = new FormattedText(letter.ToString(), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Mono, 17, ink, dpi);
-        dc.DrawText(glyph, new Point(x + (TileWidth - glyph.Width) / 2, (TileHeight - glyph.Height) / 2));
+        DrawLetter(dc, x, letter, ink, top ? TopHalf : BottomHalf, dpi);
         dc.Pop();
         dc.Pop();
     }

@@ -25,6 +25,9 @@ public sealed class NotificationQueueService
 
     public event EventHandler<IslandNotification?>? ActiveNotificationChanged;
 
+    /// <summary>An alert has to wait for the one showing now.</summary>
+    public event EventHandler? Queued;
+
     public void Enqueue(IslandNotification notification)
     {
         ArgumentNullException.ThrowIfNull(notification);
@@ -76,6 +79,8 @@ public sealed class NotificationQueueService
 
         if (changed)
             ActiveNotificationChanged?.Invoke(this, nextToEmit);
+        else
+            Queued?.Invoke(this, EventArgs.Empty);
     }
 
     public IslandNotification? DismissCurrentAndAdvance()

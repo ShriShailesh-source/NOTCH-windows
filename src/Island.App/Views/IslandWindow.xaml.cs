@@ -679,6 +679,7 @@ public partial class IslandWindow : Window
         EventHandler<MediaSessionInfo> onMedia = (_, m) => Dispatcher.BeginInvoke(() => OnMediaUpdated(m));
         EventHandler<MediaSessionInfo> onTrack = (_, m) => Dispatcher.BeginInvoke(() => OnTrackChanged(m));
         EventHandler<IslandNotification?> onNotif = (_, n) => Dispatcher.BeginInvoke(() => OnActiveNotificationChanged(n));
+        EventHandler onQueued = (_, _) => Dispatcher.BeginInvoke(UpdateDoneTime);
         EventHandler<LiveActivitySnapshot> onLive = (_, snap) => Dispatcher.BeginInvoke(() => OnLiveActivityUpdated(snap));
         EventHandler<AgentSession> onAgentSess = (_, s) => Dispatcher.BeginInvoke(() => OnAgentSessionUpdated(s));
         EventHandler onPresence = (_, _) => Dispatcher.BeginInvoke(() =>
@@ -745,6 +746,7 @@ public partial class IslandWindow : Window
         _mediaService.MediaUpdated += onMedia;
         _mediaService.TrackChanged += onTrack;
         _notificationService.ActiveNotificationChanged += onNotif;
+        _notificationService.Queued += onQueued;
         _liveActivityService.Updated += onLive;
         _agentRouter.SessionUpdated += onAgentSess;
         _agentRouter.PresenceSynchronized += onPresence;
@@ -792,6 +794,7 @@ public partial class IslandWindow : Window
             _mediaService.MediaUpdated -= onMedia;
             _mediaService.TrackChanged -= onTrack;
             _notificationService.ActiveNotificationChanged -= onNotif;
+            _notificationService.Queued -= onQueued;
             _liveActivityService.Updated -= onLive;
             _agentRouter.SessionUpdated -= onAgentSess;
             _agentRouter.PresenceSynchronized -= onPresence;
@@ -897,7 +900,7 @@ public partial class IslandWindow : Window
     {
         if (_suppressEnvironmentHooks || _isFullscreenBlocked || !(_settings.HoverActivationEnabled || _tucked))
             return;
-        if (_popWatcher?.PointerOnPopUp == true)
+        if (_popWatcher?.PointerOnPopUp == true || IsDoneShowing) // pointing at the Done board closes it instead
             return;
         if (_tucked)
         {
@@ -1151,6 +1154,12 @@ public partial class IslandWindow : Window
     {
         if (HidePillAfterHover())
             return;
+        if (IsDoneShowing && !_doneOverPanel) // it came while the pointer was on the pill, and stays when that leaves
+        {
+            _hoverEmergencePendingExpand = _isHoverRevealed = _interactiveSession = false;
+            _pointerMonitor.SetExpandedHoverTracking(false);
+            return;
+        }
 
         if (_suppressOutsideCollapse || IsFileDropOpen || IsWaitingOnUser || IsDraggingControl ||
             IsAnyDropdownOrPopupOpen() || IsActivelyTypingInInput())
@@ -2182,6 +2191,7 @@ public partial class IslandWindow : Window
 
         if (_boardKind is not null && nextState != IslandState.Notification)
         {
+            UpdateDoneTime(); // covered by something: no longer worth a whole minute
             _boardKind = null;
             UpdateCompactDisplay(); // gives the edge its lights back
         }
@@ -4534,6 +4544,7 @@ public partial class IslandWindow : Window
     {
         _primaryAgentSession = _agentRouter.GetPrimarySession();
         ClearAnsweredAlerts();
+        UpdateDoneTime();
         NoteAgentStarts();
         if (string.IsNullOrEmpty(_selectedAgentSessionKey))
             _selectedAgentSessionKey = session.SessionKey;
@@ -6784,7 +6795,12 @@ public partial class IslandWindow : Window
             FlapBoard.FlipWordAgain();
     }
 
-    private void OnNotificationHoverChanged(object sender, MouseEventArgs e) => ShowBoardButton(NotificationPanel.IsMouseOver);
+    private void OnNotificationHoverChanged(object sender, MouseEventArgs e)
+    {
+        ShowBoardButton(NotificationPanel.IsMouseOver);
+        if (NotificationPanel.IsMouseOver)
+            OnPointerEnteredBoard();
+    }
 
     internal void ShowBoardButton(bool hovering)
     {
@@ -6870,7 +6886,10 @@ public partial class IslandWindow : Window
         }
 
         bool wasBoard = _boardKind is not null;
-        bool alreadyOpen = _stateMachine.CurrentState == IslandState.Notification;
+        var cameOver = _stateMachine.CurrentState;
+        bool alreadyOpen = cameOver == IslandState.Notification;
+        // An agent finishing lets the pill out just before its alert comes, so it may not have been seen yet
+        bool wasHidden = _tucked || HostRootGrid.Opacity < 0.1 || Environment.TickCount64 - _untuckedAt < 200;
         bool still = MotionIsOff;
         bool onBoard = notification.Kind is NotificationKind.AgentDone or NotificationKind.AgentWaiting or NotificationKind.TimerDone;
         _boardKind = onBoard ? notification.Kind : null;
@@ -6879,7 +6898,7 @@ public partial class IslandWindow : Window
         BoardDismissBtn.Visibility = Visibility.Collapsed;
         string agentName = FlapBoardText.NameFor(notification.Agent);
         if (notification.Kind == NotificationKind.AgentDone)
-            FlapBoard.Show(agentName, FlapBoardText.Done, SplitFlapBoard.Green, animate: !still);
+            FlapBoard.Show(agentName, FlapBoardText.Done, SplitFlapBoard.Green, animate: !still, fill: true, delay: DropSeconds);
         else if (notification.Kind == NotificationKind.AgentWaiting)
             FlapBoard.Show(agentName, FlapBoardText.NeedsYou, SplitFlapBoard.Orange, animate: !still);
         else if (notification.Kind == NotificationKind.TimerDone)
@@ -6897,18 +6916,24 @@ public partial class IslandWindow : Window
             {
                 // One alert after another: the pill changes size while the contents fade over
                 AnimateToState(IslandState.Notification);
-                ContentTransitionHelper.CrossfadeElement(onBoard ? FlapBoard : NotificationCard,
-                    _settings.AnimationsEnabled, _settings.ReducedMotion, _settings.AnimationSpeed);
+                if (notification.Kind != NotificationKind.AgentDone)
+                    ContentTransitionHelper.CrossfadeElement(onBoard ? FlapBoard : NotificationCard,
+                        _settings.AnimationsEnabled, _settings.ReducedMotion, _settings.AnimationSpeed);
             }
         }
+        if (notification.Kind == NotificationKind.AgentDone && !still)
+            DropBoardIn(wasHidden);
 
         ShowBoardButton(NotificationPanel.IsMouseOver);
 
+        if (notification.Kind == NotificationKind.AgentDone)
+        {
+            StartDoneTime(cameOver);
+            return;
+        }
         _notificationTimer.Stop();
         if (notification.StaysUntilHandled)
             _notificationTimer.Interval = notification.Kind == NotificationKind.TimerDone ? TimerBlinkEvery : WaitingFlipEvery;
-        else if (onBoard)
-            _notificationTimer.Interval = still ? BoardHold : BoardHold + TimeSpan.FromSeconds(SplitFlapBoard.FlipSeconds);
         else
             _notificationTimer.Interval = notification.Duration > TimeSpan.FromSeconds(1)
                 ? notification.Duration

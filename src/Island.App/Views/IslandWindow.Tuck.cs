@@ -30,6 +30,7 @@ public partial class IslandWindow
     private bool _pillHovered;
     private double _tuckTarget;
     private bool _tuckSliding;
+    private long _untuckedAt = -1000;
     private double _tuckLift; // only when the island sits so low that its window misses the top of the screen
 
     internal TimeSpan AgentPillTime { get; set; } = TimeSpan.FromSeconds(4);
@@ -154,6 +155,7 @@ public partial class IslandWindow
         if (!_tucked)
             return;
         _tucked = false;
+        _untuckedAt = Environment.TickCount64;
         if (!_suppressEnvironmentHooks)
             ConfigurePointerMonitor();
         UpdateCompactDisplay();
@@ -255,7 +257,7 @@ public partial class IslandWindow
     private void PlaceTuck()
     {
         double amount = (double)GetValue(TuckAmountProperty);
-        if (amount <= 0 && _tuckLift == 0)
+        if (amount == 0 && _tuckLift == 0)
         {
             HostRootGrid.RenderTransform = null;
             HostRootGrid.Clip = null;
@@ -269,7 +271,7 @@ public partial class IslandWindow
         double pillBottom = CapsuleRoot.Margin.Top + CapsuleRoot.Height;
         _tuckShift.Y = _tuckLift + amount * (top + shows - pillBottom);
         HostRootGrid.RenderTransform = _tuckShift;
-        CapsuleClipLayer.Opacity = 1 - amount;
+        CapsuleClipLayer.Opacity = Math.Min(1, 1 - amount);
 
         // Nothing may show on a second screen above this one
         double cut = Math.Max(0, top + _tuckLift - _tuckShift.Y);

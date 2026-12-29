@@ -32,4 +32,5 @@
 - [x] **Walking paws** while an agent works, and **nothing on screen in full screen** (`256 / 256` tests)
 - [x] **Walking pet**: a half-size pet on monkey bars instead of the two paws (`256 / 256` tests)
 - [x] **Updates from inside the app, less CPU while an agent works, safer handling of outside events** (`280 / 280` tests)
+- [x] **Done board that waits to be noticed** (`294 / 294` tests)
 - [ ] **Before a wider release**: code signing, licence file, screen reader names
