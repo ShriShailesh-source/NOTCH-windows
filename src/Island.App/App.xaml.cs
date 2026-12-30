@@ -14,7 +14,7 @@ namespace Island.App;
 public partial class App : Application
 {
     /// <summary>The one place the shown version comes from: Version in Island.App.csproj.</summary>
-    internal static string VersionLabel => $"v{typeof(App).Assembly.GetName().Version?.ToString(2)}";
+    internal static string VersionLabel => $"v{typeof(App).Assembly.GetName().Version?.ToString(3)}";
 
     private Mutex? _singleInstanceMutex;
     private SettingsService? _settingsService;

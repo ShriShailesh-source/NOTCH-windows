@@ -2,7 +2,7 @@
 
 A Dynamic Island for Windows 11. A small black pill sits at the top of your screen, shows what is happening, and opens into more when you hover over it.
 
-![Claude starts working, the pill tucks away, a small pet swings along the top of the screen, then a board flips to CLAUDE DONE](docs/images/pet-and-done-board.png)
+![Claude starts working, the pill tucks away, a small pet swings along the top of the screen, then the pet drops down waving a DONE sign](docs/images/pet-and-done-sign.png)
 
 Built with C#, .NET 8 and WPF. No Electron, WebView or background browser.
 
