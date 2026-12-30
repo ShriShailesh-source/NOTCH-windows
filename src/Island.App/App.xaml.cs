@@ -993,6 +993,7 @@ public partial class App : Application
             s.ReducedMotion = false;
             s.NotificationsEnabled = false;
             s.AutoCollapseOnOutsideClick = false;
+            s.HideInFullscreen = s.HideInGames = false; // a video or game opened meanwhile must not close the island being checked
             settingsSvc.Update(s);
 
             var monitorSvc = new DisplayMonitorService();
@@ -1061,11 +1062,19 @@ public partial class App : Application
 
             log.AppendLine($"ANIM_PASS: Width progression=[{string.Join("->", capsuleWidths.Take(8))}...{capsuleWidths.Last()}], FixedCalendarGridX={xSamples[0]} across {xSamples.Count} animation frames");
 
+            // A busy PC can finish an animation late, so give the end result a little longer. A wrong result stays wrong.
+            void WaitUntil(Func<bool> settled)
+            {
+                for (int i = 0; i < 40 && !settled(); i++)
+                    WaitUi(50);
+            }
+
             // TEST 2: Rapid interrupt transition safety (Calendar -> ExpandedHub -> Calendar within 45ms)
             stateMachine.TransitionTo(IslandState.ExpandedHub);
             WaitUi(45);
             stateMachine.TransitionTo(IslandState.Calendar);
             WaitUi(380);
+            WaitUntil(() => island.CalendarPanel.Visibility == Visibility.Visible && island.CalendarPanel.Opacity >= 0.95);
             if (island.CalendarPanel.Visibility != Visibility.Visible || island.CalendarPanel.Opacity < 0.95)
                 throw new InvalidOperationException($"Rapid toggle race failed! CalendarPanel Vis={island.CalendarPanel.Visibility}, Opacity={island.CalendarPanel.Opacity}");
             log.AppendLine("RAPID_TOGGLE_PASS: Rapid Calendar->Hub->Calendar kept CalendarPanel visible at Opacity=1.0");
@@ -1151,6 +1160,7 @@ public partial class App : Application
             WaitUi(600);
             island.TriggerHoverForQa();
             WaitUi(840);
+            WaitUntil(() => stateMachine.CurrentState != IslandState.Compact && island.CurrentLayer == IslandWindowLayer.InteractiveOverlay && island.CapsuleRoot.Width >= OpenWidth());
             if (stateMachine.CurrentState == IslandState.Compact || island.CurrentLayer != IslandWindowLayer.InteractiveOverlay || island.CapsuleRoot.Width < OpenWidth())
                 throw new InvalidOperationException($"Hover open failed! State={stateMachine.CurrentState}, Layer={island.CurrentLayer}, W={island.CapsuleRoot.Width}, Diag=[{island.QaHoverDiagnostics()}]");
 
@@ -1181,6 +1191,7 @@ public partial class App : Application
             island.TriggerHoverForQa();
             double immediateAfterReenterW = island.CapsuleRoot.Width;
             WaitUi(780);
+            WaitUntil(() => island.CapsuleRoot.Width >= OpenWidth() && island.HostRootGrid.Opacity >= 0.98);
             if (island.CapsuleRoot.Width < OpenWidth() || island.HostRootGrid.Opacity < 0.98)
                 throw new InvalidOperationException($"Interrupt re-enter failed! W={island.CapsuleRoot.Width}, Opacity={island.HostRootGrid.Opacity}");
             if (immediateAfterReenterW < s.CompactWidth + 40)

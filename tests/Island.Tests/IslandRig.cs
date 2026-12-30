@@ -10,10 +10,12 @@ namespace Island.Tests;
 
 /// <summary>An island window with its services, for tests that follow what it shows.</summary>
 internal sealed class IslandRig(IslandWindow win, IslandStateMachine states, NotificationQueueService queue,
-    LiveActivityService timer, AgentEventRouter router, AppSettings settings)
+    LiveActivityService timer, AgentEventRouter router, AppSettings settings, UnifiedIntelligenceEngine engine, CalendarService calendar)
 {
     public IslandWindow Win => win;
     public AppSettings Settings => settings;
+    public UnifiedIntelligenceEngine Engine => engine;
+    public CalendarService Calendar => calendar;
     public LiveActivityService Timer => timer;
     public IslandStateMachine States => states;
     public NotificationQueueService Queue => queue;
@@ -70,6 +72,8 @@ internal sealed class IslandRig(IslandWindow win, IslandStateMachine states, Not
         var settings = settingsSvc.Current;
         settings.AnimationsEnabled = false;
         settings.NotificationsEnabled = true;
+        settings.AutoCollapseOnOutsideClick = false; // a real click elsewhere on this PC must not close the panel being tested
+        settings.HideInFullscreen = settings.HideInGames = false; // nor a video or game
         change?.Invoke(settings);
         settingsSvc.Update(settings);
         var history = new AgentHistoryService(Path.Combine(dir, "history.json"));
@@ -78,10 +82,11 @@ internal sealed class IslandRig(IslandWindow win, IslandStateMachine states, Not
         var states = new IslandStateMachine();
         var queue = new NotificationQueueService();
         var timer = new LiveActivityService();
+        var calendar = new CalendarService(Path.Combine(dir, "cal.json"));
         var win = new IslandWindow(settingsSvc, new DisplayMonitorService(), new SmtcMediaService(),
-            new CalendarService(Path.Combine(dir, "cal.json")), new SystemMonitorService(), queue, timer,
+            calendar, new SystemMonitorService(), queue, timer,
             new FullscreenDetectorService(), router, history, states, suppressEnvironmentHooks: true, intelligenceEngine: engine);
-        try { test(new IslandRig(win, states, queue, timer, router, settings)); }
+        try { test(new IslandRig(win, states, queue, timer, router, settings, engine, calendar)); }
         finally { win.Close(); }
     });
 }

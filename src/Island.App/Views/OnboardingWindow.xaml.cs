@@ -63,7 +63,7 @@ public partial class OnboardingWindow : Window
             };
             var sp = new StackPanel();
             sp.Children.Add(new TextBlock { Text = p.Name, Style = (Style)Application.Current.Resources["Type.Headline"], FontSize = 13 });
-            sp.Children.Add(new TextBlock { Text = p.Description, Style = (Style)Application.Current.Resources["Type.Caption"], FontSize = 10.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
+            sp.Children.Add(new TextBlock { Text = p.Description, Style = (Style)Application.Current.Resources["Type.Caption"], FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
             btn.Content = sp;
 
             string pid = p.PersonaId;

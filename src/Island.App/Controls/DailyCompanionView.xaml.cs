@@ -200,13 +200,13 @@ public partial class DailyCompanionView : UserControl
             {
                 Text = day.Date == today ? "Today" : day.Date.ToString("ddd"),
                 Style = (Style)Application.Current.Resources["Type.Caption"],
-                FontSize = 10.5,
+                FontSize = 11,
                 HorizontalAlignment = HorizontalAlignment.Center
             });
             var icon = MakeWeatherIcon(day.WeatherCode, false, 22);
             icon.Margin = new Thickness(0, 3, 0, 3);
             sp.Children.Add(icon);
-            var temps = new TextBlock { Style = (Style)Application.Current.Resources["Type.Caption"], FontSize = 11.5 };
+            var temps = new TextBlock { Style = (Style)Application.Current.Resources["Type.Caption"], FontSize = 12 };
             temps.Inlines.Add(new System.Windows.Documents.Run(Degrees(day.TempMaxC, unit))
             {
                 Foreground = (Brush)Application.Current.Resources["Brush.TextPrimary"]
@@ -368,7 +368,7 @@ public partial class DailyCompanionView : UserControl
         {
             Text = title,
             Style = (Style)Application.Current.Resources["Type.Body"],
-            FontSize = 12.2,
+            FontSize = 12,
             TextTrimming = TextTrimming.CharacterEllipsis
         });
         return row;
@@ -430,7 +430,7 @@ public partial class DailyCompanionView : UserControl
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
             string meta = $"{t.Priority} · {t.Category}" + (t.DueDate.HasValue ? $" · Due {t.DueDate.Value:MMM d}" : "");
-            textStack.Children.Add(new TextBlock { Text = meta, Style = (Style)Application.Current.Resources["Type.Caption"], FontSize = 10.8 });
+            textStack.Children.Add(new TextBlock { Text = meta, Style = (Style)Application.Current.Resources["Type.Caption"], FontSize = 11 });
 
             var task = t;
             var editTaskBtn = MakeRowButton("Edit", () => BeginTaskEdit(task));
@@ -519,7 +519,7 @@ public partial class DailyCompanionView : UserControl
             {
                 Text = $"{wc.LocalTime:ddd} · {wc.OffsetLabel}",
                 Style = (Style)Application.Current.Resources["Type.Caption"],
-                FontSize = 10.2,
+                FontSize = 10,
                 Opacity = 0.7
             });
 
@@ -541,7 +541,7 @@ public partial class DailyCompanionView : UserControl
         {
             var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             sp.Children.Add(new TextBlock { Text = rem.Title, Style = (Style)Application.Current.Resources["Type.Body"], FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
-            sp.Children.Add(new TextBlock { Text = $"{rem.EffectiveDueUtc.LocalDateTime:MMM d} · {ClockFormat.Short(rem.EffectiveDueUtc.LocalDateTime)}", Style = (Style)Application.Current.Resources["Type.Caption"], FontSize = 10.8 });
+            sp.Children.Add(new TextBlock { Text = $"{rem.EffectiveDueUtc.LocalDateTime:MMM d} · {ClockFormat.Short(rem.EffectiveDueUtc.LocalDateTime)}", Style = (Style)Application.Current.Resources["Type.Caption"], FontSize = 11 });
             var dot = new System.Windows.Shapes.Ellipse
             {
                 Width = 7,

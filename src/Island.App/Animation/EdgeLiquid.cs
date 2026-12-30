@@ -12,6 +12,8 @@ namespace Island.App.Animation;
 public sealed class EdgeLiquid : FrameworkElement
 {
     private const double Thickness = 2.2;
+    private const double FlowSeconds = 4; // then it comes to rest, so an open panel costs nothing
+    private const double SlowDownSeconds = 1.5;
 
     public static readonly DependencyProperty CornerRadiusProperty = DependencyProperty.Register(
         nameof(CornerRadius), typeof(CornerRadius), typeof(EdgeLiquid),
@@ -24,6 +26,8 @@ public sealed class EdgeLiquid : FrameworkElement
 
     private bool _active;
     private bool _running;
+    private bool _flowing;
+    private double _flowLeft;
     private double _time;
     private TimeSpan _lastFrame;
     private int _fadeVersion;
@@ -66,8 +70,32 @@ public sealed class EdgeLiquid : FrameworkElement
             }
             BeginAnimation(OpacityProperty, fade);
             if (value)
+            {
                 UpdateRunning();
+                Stir();
+            }
         }
+    }
+
+    internal bool IsFlowing => _flowing;
+
+    /// <summary>Sets the light moving again for a few seconds.</summary>
+    public void Stir()
+    {
+        _flowLeft = FlowSeconds;
+        SetFlowing(_running);
+    }
+
+    private void SetFlowing(bool flow)
+    {
+        if (flow == _flowing)
+            return;
+        _flowing = flow;
+        _lastFrame = TimeSpan.Zero;
+        if (flow)
+            AmbientFrames.Add(OnFrame);
+        else
+            AmbientFrames.Remove(OnFrame);
     }
 
     private static RadialGradientBrush Light(params (int R, int G, int B, int A, double At)[] stops)
@@ -84,11 +112,7 @@ public sealed class EdgeLiquid : FrameworkElement
         if (run == _running)
             return;
         _running = run;
-        _lastFrame = TimeSpan.Zero;
-        if (run)
-            AmbientFrames.Add(OnFrame);
-        else
-            AmbientFrames.Remove(OnFrame);
+        SetFlowing(run && _flowLeft > 0);
         InvalidateVisual();
     }
 
@@ -98,8 +122,11 @@ public sealed class EdgeLiquid : FrameworkElement
             return;
         double seconds = _lastFrame == TimeSpan.Zero ? 0 : Math.Min(0.05, (now - _lastFrame).TotalSeconds);
         _lastFrame = now;
-        _time += seconds;
+        _time += seconds * Math.Min(1, _flowLeft / SlowDownSeconds);
+        _flowLeft -= seconds;
         Flow();
+        if (_flowLeft <= 0)
+            SetFlowing(false);
     }
 
     private void Flow()

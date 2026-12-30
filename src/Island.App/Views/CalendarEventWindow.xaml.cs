@@ -98,7 +98,7 @@ public partial class CalendarEventWindow : Window
         {
             Text = month.ToString("MMMM yyyy", CultureInfo.CurrentCulture),
             Style = (Style)FindResource("Type.Headline"),
-            FontSize = 12.5,
+            FontSize = 13,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         });

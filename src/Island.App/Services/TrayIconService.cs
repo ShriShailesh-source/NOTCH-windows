@@ -105,7 +105,7 @@ public sealed class TrayIconService : IDisposable
                 Header = header,
                 Foreground = new SolidColorBrush(Color.FromRgb(242, 243, 246)),
                 Padding = new Thickness(10, 6, 14, 6),
-                FontSize = 12.5
+                FontSize = 13
             };
             item.Click += (_, _) => action();
             return item;

@@ -4,6 +4,13 @@
 Completed — **Live Download Verification & BITS/Fullscreen Reliability Fixes** Verified (`144 / 144` tests, `--qa-verify-ui` `ExitCode 0`, Live `PID 44452` Real BITS `0%→98%→Done` + Downloader-Only Screen + Auto-Retreat, Local Only)
 
 ## Completed Tasks
+- **Smoother pointer, lighter panels, even text, v9.0.4 (30 Dec 2026)**: fixes from an outside review.
+  - Pointer: the mouse hook used while a panel was open is gone (`OutsideClickMonitor` looks at the buttons instead), and Windows sound and brightness calls run in the background (`LatestOnly`). Opening the Control Centre held the window up for 264 ms, now 1 ms.
+  - Load: the light in open panels flows for 4 seconds after each change and then rests; the release is precompiled (`PublishReadyToRun`) for a faster start.
+  - Text: ten font sizes instead of about 22, and letters keep their natural spacing (`TextFormattingMode="Ideal"`). `TextFitsTests` fills every panel with very long names and fails if any text is cut off or spills out.
+  - Layout: System cards line up, text boxes lost a doubled indent, calendar boxes share one height, tick box and city box match the theme.
+  - Checks: the real mouse, or a full-screen app opened meanwhile, no longer closes the island being checked. `--qa-verify-ui` failed about one run in six on both 9.0.3 and this version; since then 15 of 15 runs pass.
+  - Verification: `312 / 312` tests with ISLAND stopped, `--qa-verify-ui` `9 / 9`, self-tests `33 / 33`.
 - **Full version number and new README clip (30 Dec 2026)**: Settings and the log show all three numbers (v9.0.3), and the README clip shows the pet with his DONE sign.
   - Memory was measured too, with no change made: about 95-130 MB of its own soon after starting and 140-190 MB after heavy use, with no steady growth in one-minute runs of hooks, animations, the sign, panels and the walking pet. Precompiling and other runtime settings gave no reliable saving, and drawing without the graphics card saved about 35 MB but cost far more CPU.
 - **The pet waves a DONE sign (29 Dec 2026)**: a small pill names the agent, and the pet drops down under it with one dip, waves a green sign for 3 seconds, holds still, and climbs back up after 10 seconds. It stays while the pointer is on it. With the pet off, the split-flap Done board comes instead. Code: `SignPet.cs`, `IslandWindow.DoneSign.cs`.

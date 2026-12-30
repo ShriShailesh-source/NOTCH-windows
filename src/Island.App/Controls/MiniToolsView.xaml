@@ -49,7 +49,7 @@
                     <Path Width="10" Height="10" Stretch="Uniform"
                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M15,18L9,12L15,6V18Z" />
                 </Button>
-                <TextBlock Text="Mini Tools" Style="{StaticResource Type.DisplayTitle}" FontSize="15" VerticalAlignment="Center"/>
+                <TextBlock Text="Mini Tools" Style="{StaticResource Type.DisplayTitle}" FontSize="16" VerticalAlignment="Center"/>
                 <TextBlock x:Name="ToastText" Style="{StaticResource Type.Caption}" Foreground="{DynamicResource Brush.AccentPrimary}"
                            Margin="12,0,0,0" MaxWidth="240" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
             </StackPanel>
@@ -86,7 +86,7 @@
                 <TextBox x:Name="CalcInputBox"
                          Style="{StaticResource AuroraTextBoxStyle}"
                          Height="34" Padding="10,4" VerticalContentAlignment="Center"
-                         FontSize="13.5" FontFamily="Consolas"
+                         FontSize="14"
                          IsReadOnly="False" Focusable="True"
                          TextChanged="OnCalcChanged"
                          PreviewKeyDown="OnCalcInputPreviewKeyDown"/>
@@ -100,10 +100,10 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="RESULT" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextMuted}"/>
-                        <TextBlock x:Name="CalcResultText" Text="—" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}" TextTrimming="CharacterEllipsis" ToolTip="Calculated output"/>
+                        <TextBlock Text="RESULT" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextMuted}"/>
+                        <TextBlock x:Name="CalcResultText" Text="—" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}" TextTrimming="CharacterEllipsis" ToolTip="Calculated output"/>
                     </StackPanel>
-                    <Button Grid.Column="1" Content="Copy" Style="{StaticResource SecondaryGlassButtonStyle}" Height="28" Padding="12,2" FontSize="10.5" Click="OnCopyCalcClicked" VerticalAlignment="Center" Focusable="False"/>
+                    <Button Grid.Column="1" Content="Copy" Style="{StaticResource SecondaryGlassButtonStyle}" Height="28" Padding="12,2" FontSize="11" Click="OnCopyCalcClicked" VerticalAlignment="Center" Focusable="False"/>
                 </Grid>
             </Border>
 
@@ -193,7 +193,7 @@
                         <TextBox x:Name="UnitValueBox"
                                  Style="{StaticResource AuroraTextBoxStyle}"
                                  Height="32" Padding="10,4" VerticalContentAlignment="Center"
-                                 FontSize="13.5" FontFamily="Consolas"
+                                 FontSize="14"
                                  IsReadOnly="False" Focusable="True"
                                  TextChanged="OnUnitChanged"/>
                         <Button x:Name="UnitClearBtn" Grid.Column="1" Content="Clear"
@@ -235,15 +235,15 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="CONVERTED RESULT" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,3"/>
+                        <TextBlock Text="CONVERTED RESULT" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,3"/>
                         <TextBlock x:Name="UnitResultText" Text="—" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
-                    <Button Grid.Column="1" Content="Copy" Style="{StaticResource SecondaryGlassButtonStyle}" Height="28" Padding="12,2" FontSize="10.5" Click="OnCopyUnitResultClicked" VerticalAlignment="Center" Focusable="False"/>
+                    <Button Grid.Column="1" Content="Copy" Style="{StaticResource SecondaryGlassButtonStyle}" Height="28" Padding="12,2" FontSize="11" Click="OnCopyUnitResultClicked" VerticalAlignment="Center" Focusable="False"/>
                 </Grid>
             </Border>
 
             <!-- Category Hint -->
-            <TextBlock x:Name="UnitHintText" Grid.Row="3" FontSize="10.5" Foreground="{DynamicResource Brush.TextMuted}"
+            <TextBlock x:Name="UnitHintText" Grid.Row="3" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}"
                        Text="Supports Length, Weight, Temperature (°C/°F/K), Speed, Volume, Area, Time &amp; Digital Storage."
                        TextWrapping="Wrap" VerticalAlignment="Top"/>
         </Grid>
@@ -272,7 +272,7 @@
                     <TextBox x:Name="CurrAmountBox"
                              Style="{StaticResource AuroraTextBoxStyle}"
                              Height="32" Padding="10,4" VerticalContentAlignment="Center"
-                             FontSize="13.5" FontFamily="Consolas"
+                             FontSize="14"
                              IsReadOnly="False" Focusable="True"
                              TextChanged="OnCurrencyChanged"/>
                     <Button Grid.Column="1" Content="Clear" Style="{StaticResource PillTabButtonStyle}" Height="30" Padding="9,2" FontSize="10" Margin="6,0,0,0" Click="OnClearCurrencyAmountClicked" Focusable="False"/>
@@ -311,11 +311,11 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock Text="CONVERTED AMOUNT" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,2"/>
-                        <TextBlock x:Name="CurrResultText" Text="—" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock x:Name="CurrRateLineText" Text="Waiting for FX rate..." FontSize="10.5" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="CONVERTED AMOUNT" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,2"/>
+                        <TextBlock x:Name="CurrResultText" Text="—" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="CurrRateLineText" Text="Waiting for FX rate..." FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
-                    <Button Grid.Column="1" Content="Copy" Style="{StaticResource SecondaryGlassButtonStyle}" Height="28" Padding="12,2" FontSize="10.5" Click="OnCopyCurrencyResultClicked" VerticalAlignment="Center" Focusable="False"/>
+                    <Button Grid.Column="1" Content="Copy" Style="{StaticResource SecondaryGlassButtonStyle}" Height="28" Padding="12,2" FontSize="11" Click="OnCopyCurrencyResultClicked" VerticalAlignment="Center" Focusable="False"/>
                 </Grid>
             </Border>
 
@@ -326,13 +326,13 @@
                     <ColumnDefinition Width="120"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <CheckBox x:Name="CurrManualCheck" Content="Manual rate (1 From =)" FontSize="10.5" Foreground="{DynamicResource Brush.TextSecondary}"
+                <CheckBox x:Name="CurrManualCheck" Style="{StaticResource AuroraCheckBoxStyle}" Content="Manual rate (1 From =)" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"
                           VerticalAlignment="Center" Margin="0,0,8,0"
                           Checked="OnManualRateToggled" Unchecked="OnManualRateToggled"/>
                 <TextBox x:Name="CurrManualRateBox" Grid.Column="1"
                          Style="{StaticResource AuroraTextBoxStyle}"
                          Height="28" Padding="8,2" VerticalContentAlignment="Center"
-                         FontSize="12" FontFamily="Consolas"
+                         FontSize="12"
                          IsReadOnly="False" Focusable="True"
                          TextChanged="OnCurrencyChanged"/>
                 <TextBlock Grid.Column="2" Text="only for offline/custom override" FontSize="10" Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center" Margin="8,0,0,0"/>
@@ -359,7 +359,7 @@
                          FontSize="12"
                          IsReadOnly="False" Focusable="True"
                          TextChanged="OnQrChanged"/>
-                <TextBlock x:Name="QrStatusText" Text="ISO/IEC 18004 QR Code (ECC Level M)" FontSize="10.5" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,8,0,8" TextWrapping="Wrap"/>
+                <TextBlock x:Name="QrStatusText" Text="ISO/IEC 18004 QR Code (ECC Level M)" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,8,0,8" TextWrapping="Wrap"/>
                 <StackPanel Orientation="Horizontal">
                     <Button x:Name="CopyQrImageBtn" Content="Copy image" Style="{StaticResource SecondaryGlassButtonStyle}" Height="28" Padding="10,0" FontSize="11" Margin="0,0,6,0" Click="OnCopyQrImageClicked" Focusable="False"/>
                     <Button x:Name="CopyQrSvgBtn" Content="Copy SVG" Style="{StaticResource SecondaryGlassButtonStyle}" Height="28" Padding="10,0" FontSize="11" Click="OnCopyQrSvgClicked" Focusable="False"/>
@@ -381,7 +381,7 @@
             <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
                 <Border x:Name="ColorSwatch" Width="46" Height="46" CornerRadius="12" Background="#007AFF" BorderBrush="{DynamicResource Brush.GlassBorder}" BorderThickness="1" Margin="0,0,12,0"/>
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock x:Name="ColorHexText" Text="#007AFF" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}" FontFamily="Consolas"/>
+                    <TextBlock x:Name="ColorHexText" Text="#007AFF" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
                     <TextBlock x:Name="ColorRgbText" Text="RGB(0, 122, 255)" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
                     <TextBlock x:Name="ColorHslText" Text="HSL(211°, 100%, 50%)" FontSize="10" Foreground="{DynamicResource Brush.TextMuted}"/>
                 </StackPanel>

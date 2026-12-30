@@ -12,7 +12,9 @@ public partial class ControlCentreView : UserControl
     private UnifiedIntelligenceEngine? _engine;
     private SettingsService? _settingsService;
     private bool _suppressEvents;
-    private long _lastAppSliderTickMs;
+    private int _audioTurn;
+    private int _brightnessTurn;
+    private readonly Services.LatestOnly _volume = new();
 
     public event EventHandler? BackRequested;
     public event EventHandler? CollapseRequested;
@@ -47,9 +49,26 @@ public partial class ControlCentreView : UserControl
         else RenderShortcuts();
     }
 
-    private void RenderAudio()
+    // Asking Windows about sound takes up to a third of a second, so it never happens while drawing
+    private async void RenderAudio()
     {
-        var snap = _engine!.Audio.GetSnapshot();
+        int turn = ++_audioTurn;
+        var audio = _engine!.Audio;
+        var snap = await Task.Run(audio.GetSnapshot);
+        if (turn == _audioTurn)
+            ShowAudio(snap);
+    }
+
+    private async void ChangeAudio(Action<AudioControlService> change)
+    {
+        if (_engine is null) return;
+        var audio = _engine.Audio;
+        await Task.Run(() => change(audio));
+        RenderAudio();
+    }
+
+    private void ShowAudio(AudioStateSnapshot snap)
+    {
         _suppressEvents = true;
         try
         {
@@ -121,7 +140,7 @@ public partial class ControlCentreView : UserControl
             {
                 Text = label[..1].ToUpperInvariant(),
                 Style = (Style)Application.Current.Resources["Type.Headline"],
-                FontSize = 12.5,
+                FontSize = 13,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             };
@@ -133,23 +152,18 @@ public partial class ControlCentreView : UserControl
                 Text = label,
                 ToolTip = label,
                 Style = (Style)Application.Current.Resources["Type.Body"],
-                FontSize = 11.5,
+                FontSize = 12,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 Opacity = app.IsMuted ? 0.5 : 1.0
             });
             var s = new Slider { Minimum = 0, Maximum = 100, Value = app.VolumePercent, Height = 20, Opacity = app.IsMuted ? 0.4 : 1.0 };
             string sid = app.SessionIdentifier;
+            var audio = _engine!.Audio;
             s.ValueChanged += (_, e) =>
             {
-                long nowMs = Environment.TickCount64;
                 int pct = (int)Math.Round(e.NewValue);
-                if (nowMs - _lastAppSliderTickMs >= 45 || pct <= 0 || pct >= 100)
-                {
-                    _lastAppSliderTickMs = nowMs;
-                    _engine.Audio.SetAppVolume(sid, pct);
-                }
+                _volume.Post(() => audio.SetAppVolume(sid, pct));
             };
-            s.PreviewMouseLeftButtonUp += (_, _) => _engine.Audio.SetAppVolume(sid, (int)Math.Round(s.Value));
             middle.Children.Add(s);
             Grid.SetColumn(middle, 1);
             g.Children.Add(middle);
@@ -175,7 +189,7 @@ public partial class ControlCentreView : UserControl
             };
             System.Windows.Automation.AutomationProperties.SetName(mb, $"{(app.IsMuted ? "Unmute" : "Mute")} {label}");
             bool nextMute = !app.IsMuted;
-            mb.Click += (_, _) => { _engine.Audio.SetAppMute(sid, nextMute); RenderAudio(); };
+            mb.Click += (_, _) => ChangeAudio(a => a.SetAppMute(sid, nextMute));
             Grid.SetColumn(mb, 2);
             g.Children.Add(mb);
 
@@ -232,9 +246,13 @@ public partial class ControlCentreView : UserControl
             NetLatencyText.Text = $"Last check ({ClockFormat.Long(lat.MeasuredUtc.LocalDateTime)}): {lat.StatusText}";
     }
 
-    private void RenderShortcuts()
+    private async void RenderBrightness()
     {
-        var b = _engine!.QuickControls.GetBrightness();
+        int turn = ++_brightnessTurn;
+        var controls = _engine!.QuickControls;
+        var b = await Task.Run(controls.GetBrightness);
+        if (turn != _brightnessTurn || _pendingBrightness is not null || _applyingBrightness)
+            return;
         _suppressEvents = true;
         try
         {
@@ -247,10 +265,14 @@ public partial class ControlCentreView : UserControl
         {
             _suppressEvents = false;
         }
+    }
 
+    private void RenderShortcuts()
+    {
+        RenderBrightness();
         PersonaWrapPanel.Children.Clear();
         var activeId = _settingsService!.Current.ActivePersonaId;
-        foreach (var p in _engine.Personas.GetAllPersonas())
+        foreach (var p in _engine!.Personas.GetAllPersonas())
         {
             bool active = string.Equals(p.PersonaId, activeId, StringComparison.OrdinalIgnoreCase);
             var btn = new Button
@@ -331,32 +353,28 @@ public partial class ControlCentreView : UserControl
     {
         if (_suppressEvents || _engine is null) return;
         int val = (int)Math.Round(e.NewValue);
-        _engine.Audio.SetMasterVolume(val);
+        var audio = _engine.Audio;
+        _volume.Post(() => audio.SetMasterVolume(val));
         MasterVolValueText.Text = $"{val}%";
     }
 
     private void OnMasterMuteClicked(object sender, RoutedEventArgs e)
     {
-        if (_engine is null) return;
-        var cur = _engine.Audio.GetSnapshot();
-        _engine.Audio.SetMasterMute(!cur.IsMasterMuted);
-        RenderAudio();
+        ChangeAudio(a => a.SetMasterMute(!a.GetSnapshot().IsMasterMuted));
     }
 
     private void OnMicMuteClicked(object sender, RoutedEventArgs e)
     {
-        if (_engine is null) return;
-        var cur = _engine.Audio.GetSnapshot();
-        _engine.Audio.SetMicrophoneMute(!cur.IsMicrophoneMuted);
-        RenderAudio();
+        ChangeAudio(a => a.SetMicrophoneMute(!a.GetSnapshot().IsMicrophoneMuted));
     }
 
-    private void OnOutputDeviceSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void OnOutputDeviceSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_suppressEvents || _engine is null) return;
         if (OutputDeviceCombo.SelectedItem is ComboBoxItem cbi && cbi.Tag is string id)
         {
-            var (ok, msg) = _engine.Audio.SwitchDefaultDevice(id, AudioEndpointDirection.Playback);
+            var audio = _engine.Audio;
+            var (ok, msg) = await Task.Run(() => audio.SwitchDefaultDevice(id, AudioEndpointDirection.Playback));
             AudioStatusBanner.Text = msg;
             if (ok) RenderAudio();
         }

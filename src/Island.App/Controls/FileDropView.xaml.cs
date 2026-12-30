@@ -61,9 +61,9 @@ public partial class FileDropView : UserControl
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var sp = new StackPanel();
-            sp.Children.Add(new TextBlock { Text = item.FileName, Style = (Style)Application.Current.Resources["Type.Body"], FontSize = 12.2, FontWeight = FontWeights.Medium, TextTrimming = TextTrimming.CharacterEllipsis });
+            sp.Children.Add(new TextBlock { Text = item.FileName, Style = (Style)Application.Current.Resources["Type.Body"], FontSize = 12, FontWeight = FontWeights.Medium, TextTrimming = TextTrimming.CharacterEllipsis });
             string sizeNote = item.IsDirectory ? "Folder" : $"{item.SizeBytes / 1024.0:F1} KB";
-            sp.Children.Add(new TextBlock { Text = $"{sizeNote} · {item.FullPath}", Style = (Style)Application.Current.Resources["Type.Caption"], FontSize = 10.5, TextTrimming = TextTrimming.CharacterEllipsis });
+            sp.Children.Add(new TextBlock { Text = $"{sizeNote} · {item.FullPath}", Style = (Style)Application.Current.Resources["Type.Caption"], FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis });
             Grid.SetColumn(sp, 0);
             g.Children.Add(sp);
 

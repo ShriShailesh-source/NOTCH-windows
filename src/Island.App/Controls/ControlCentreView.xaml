@@ -69,7 +69,7 @@
                                 <Path Width="18" Height="18" Stretch="Uniform" Fill="{DynamicResource Brush.TextPrimary}" Data="{TemplateBinding Tag}" />
                             </Border>
                             <TextBlock Text="{TemplateBinding Content}" Margin="0,5,0,0" HorizontalAlignment="Center"
-                                       Style="{StaticResource Type.Caption}" FontSize="10.5" />
+                                       Style="{StaticResource Type.Caption}" FontSize="11" />
                         </StackPanel>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -97,7 +97,7 @@
                     <Path Width="10" Height="10" Stretch="Uniform"
                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M15,18L9,12L15,6V18Z" />
                 </Button>
-                <TextBlock Text="Control Centre" Style="{StaticResource Type.DisplayTitle}" FontSize="15" VerticalAlignment="Center" />
+                <TextBlock Text="Control Centre" Style="{StaticResource Type.DisplayTitle}" FontSize="16" VerticalAlignment="Center" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <Border Background="{DynamicResource Brush.ControlFill}" CornerRadius="17" Padding="3" Margin="0,0,8,0">
@@ -168,7 +168,7 @@
                         </Border>
                         <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
                             <TextBlock x:Name="NetAdapterText" Text="Adapter" Style="{StaticResource Type.Headline}" FontSize="14" TextTrimming="CharacterEllipsis" />
-                            <TextBlock x:Name="NetWifiText" Text="" Style="{StaticResource Type.Caption}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="NetWifiText" Text="" Style="{StaticResource Type.Caption}" FontSize="12" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <Border Grid.Column="2" Background="{DynamicResource Brush.ControlFill}" CornerRadius="11" Padding="10,3" VerticalAlignment="Center">
                             <TextBlock x:Name="NetQualityText" Text="Connected" Style="{StaticResource Type.Caption}" FontSize="11" Foreground="{DynamicResource Brush.StatusSuccess}" />
@@ -186,7 +186,7 @@
                         <StackPanel>
                             <StackPanel Orientation="Horizontal">
                                 <Path Width="9" Height="11" Stretch="Uniform" Margin="0,0,7,0" VerticalAlignment="Center" Fill="{DynamicResource Brush.AccentPrimary}" Data="M4,0H8V7H12L6,13L0,7H4Z" />
-                                <TextBlock Text="Download" Style="{StaticResource Type.Caption}" FontSize="11.5" />
+                                <TextBlock Text="Download" Style="{StaticResource Type.Caption}" FontSize="12" />
                             </StackPanel>
                             <TextBlock x:Name="NetDownText" Text="0" Style="{StaticResource Type.DisplayTitle}" FontSize="30" Margin="0,8,0,0" />
                             <TextBlock x:Name="NetDownTextUnit" Text="KB/s" Style="{StaticResource Type.Caption}" FontSize="11" />
@@ -196,7 +196,7 @@
                         <StackPanel>
                             <StackPanel Orientation="Horizontal">
                                 <Path Width="9" Height="11" Stretch="Uniform" Margin="0,0,7,0" VerticalAlignment="Center" Fill="{DynamicResource Brush.AccentPrimary}" Data="M4,13H8V6H12L6,0L0,6H4Z" />
-                                <TextBlock Text="Upload" Style="{StaticResource Type.Caption}" FontSize="11.5" />
+                                <TextBlock Text="Upload" Style="{StaticResource Type.Caption}" FontSize="12" />
                             </StackPanel>
                             <TextBlock x:Name="NetUpText" Text="0" Style="{StaticResource Type.DisplayTitle}" FontSize="30" Margin="0,8,0,0" />
                             <TextBlock x:Name="NetUpTextUnit" Text="KB/s" Style="{StaticResource Type.Caption}" FontSize="11" />

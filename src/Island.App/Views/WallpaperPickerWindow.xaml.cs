@@ -79,7 +79,7 @@ public partial class WallpaperPickerWindow : Window
             {
                 Text = preset.PaletteDescription,
                 Style = (Style)Application.Current.Resources["Type.Caption"],
-                FontSize = 10.5,
+                FontSize = 11,
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
             info.Children.Add(title);

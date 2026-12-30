@@ -143,7 +143,7 @@ public sealed class PopWatcher : IDisposable
         });
 
         var row = new DockPanel { Width = 210, Height = 26 };
-        var number = Label($"{percent}%", 15, FontWeights.SemiBold, green);
+        var number = Label($"{percent}%", 16, FontWeights.SemiBold, green);
         DockPanel.SetDock(number, Dock.Right);
         DockPanel.SetDock(battery, Dock.Right);
         row.Children.Add(battery);
@@ -218,7 +218,7 @@ public sealed class PopWatcher : IDisposable
 
         var name = state.OutputName;
         bool headphones = Regex.IsMatch(name, "head|buds|pods|airdopes|wh-|wf-", RegexOptions.IgnoreCase);
-        var detail = Label(headphones ? "Connected" : "Sound now plays here", 11.5, FontWeights.Normal, Soft(0xB0));
+        var detail = Label(headphones ? "Connected" : "Sound now plays here", 12, FontWeights.Normal, Soft(0xB0));
 
         var text = new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         var title = Label(name, 13, FontWeights.SemiBold, Brushes.White);
@@ -425,7 +425,7 @@ public sealed class PopWatcher : IDisposable
             title.TextTrimming = TextTrimming.CharacterEllipsis;
             var text = new StackPanel { Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
             text.Children.Add(title);
-            text.Children.Add(Label(startsIn > TimeSpan.Zero ? "Starts in a minute" : "Happening now", 11.5, FontWeights.Normal, Soft(0xB0)));
+            text.Children.Add(Label(startsIn > TimeSpan.Zero ? "Starts in a minute" : "Happening now", 12, FontWeights.Normal, Soft(0xB0)));
 
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             row.Children.Add(text);
@@ -481,7 +481,7 @@ public sealed class PopWatcher : IDisposable
             CornerRadius = new CornerRadius(12), Background = rest, Cursor = Cursors.Hand,
             Padding = new Thickness(11, 4, 11, 4), Margin = new Thickness(0, 0, 6, 0),
             VerticalAlignment = VerticalAlignment.Center,
-            Child = Label(text, 11.5, FontWeights.SemiBold, Brushes.White)
+            Child = Label(text, 12, FontWeights.SemiBold, Brushes.White)
         };
         button.MouseEnter += (_, _) => button.Opacity = 0.8;
         button.MouseLeave += (_, _) => button.Opacity = 1;

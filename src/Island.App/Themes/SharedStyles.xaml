@@ -98,8 +98,8 @@
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="{DynamicResource Radius.Control}"
-                            Padding="{TemplateBinding Padding}">
+                            CornerRadius="{DynamicResource Radius.Control}">
+                        <!-- The text box already gives its padding to this part -->
                         <ScrollViewer x:Name="PART_ContentHost"
                                       VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                       TextElement.Foreground="{TemplateBinding Foreground}" />
@@ -189,7 +189,7 @@
         <Setter Property="Background" Value="{DynamicResource Brush.ControlFill}" />
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
         <Setter Property="FontFamily" Value="{StaticResource Font.Text}" />
-        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="Padding" Value="11,5" />
         <Setter Property="BorderThickness" Value="0" />
@@ -223,7 +223,7 @@
         <Setter Property="Background" Value="{DynamicResource Brush.AccentPrimary}" />
         <Setter Property="Foreground" Value="{DynamicResource Brush.AccentForeground}" />
         <Setter Property="FontFamily" Value="{StaticResource Font.Text}" />
-        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Padding" Value="16,8" />
         <Setter Property="BorderThickness" Value="0" />
@@ -319,7 +319,7 @@
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="FontFamily" Value="{StaticResource Font.Text}" />
-        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="Padding" Value="12,9" />
         <Setter Property="Margin" Value="0,1" />
@@ -350,6 +350,34 @@
     </Style>
 
     <!-- Apple-style Toggle Switch -->
+    <!-- A small tick box with its label beside it -->
+    <Style x:Key="AuroraCheckBoxStyle" TargetType="CheckBox">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="CheckBox">
+                    <StackPanel Orientation="Horizontal" Background="Transparent">
+                        <Border x:Name="Box" Width="16" Height="16" CornerRadius="5" BorderThickness="1" VerticalAlignment="Center"
+                                Background="{DynamicResource Brush.ControlFill}" BorderBrush="{DynamicResource Brush.TextMuted}">
+                            <Path x:Name="Tick" Width="9" Height="7" Stretch="Uniform" StrokeThickness="1.8" Visibility="Collapsed"
+                                  Stroke="{DynamicResource Brush.SurfaceCard}" Data="M1,4 L4,7 L9,1" />
+                        </Border>
+                        <ContentPresenter Margin="7,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Brush.TextPrimary}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Brush.AccentPrimary}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="AppleToggleSwitchStyle" TargetType="CheckBox">
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
@@ -559,7 +587,7 @@
     <Style TargetType="{x:Type ToolTip}">
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
         <Setter Property="FontFamily" Value="{StaticResource Font.Text}" />
-        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="FontSize" Value="12" />
         <Setter Property="HasDropShadow" Value="False" />
         <Setter Property="Template">
             <Setter.Value>

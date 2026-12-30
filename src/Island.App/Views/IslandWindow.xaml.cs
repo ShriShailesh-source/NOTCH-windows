@@ -495,12 +495,20 @@ public partial class IslandWindow : Window
             return;
         _wheelVolume -= steps * 30;
 
-        if (_intelligence.Audio.GetQuickState() is not { } state)
-            return;
-        int volume = Math.Clamp(state.Volume + steps, 0, 100);
-        _intelligence.Audio.SetMasterVolume(volume);
-        _popWatcher?.ShowLevel("volume", volume, state.Muted, evenIfOpen: true);
+        Interlocked.Add(ref _wheelSteps, steps);
+        _volumeChanges.Post(() =>
+        {
+            int turned = Interlocked.Exchange(ref _wheelSteps, 0);
+            if (turned == 0 || _intelligence.Audio.GetQuickState() is not { } state)
+                return;
+            int volume = Math.Clamp(state.Volume + turned, 0, 100);
+            _intelligence.Audio.SetMasterVolume(volume);
+            Dispatcher.BeginInvoke(() => _popWatcher?.ShowLevel("volume", volume, state.Muted, evenIfOpen: true));
+        });
     }
+
+    private int _wheelSteps;
+    private readonly LatestOnly _volumeChanges = new(); // asking Windows about sound can be slow
 
     // A two-finger swipe sideways (or a tilt wheel) skips songs
     private async void HandleSideSwipe(int delta)
@@ -869,7 +877,7 @@ public partial class IslandWindow : Window
             sensitivity: _settings.HoverSensitivity,
             collapseDelayMs: _settings.HoverCollapseDelayMs,
             monitorTopPx: _targetMonitor.BoundsPx.Top);
-        _pointerMonitor.SetPaused(_isFullscreenBlocked);
+        _pointerMonitor.SetPaused(_isFullscreenBlocked || _qaHoverLock);
     }
 
     private PixelRect GetHoverActivationRectPx()
@@ -1394,7 +1402,7 @@ public partial class IslandWindow : Window
             {
                 _gamingModeTimer.Stop();
                 SetFullscreenBlocked(false);
-                _pointerMonitor.SetPaused(false);
+                _pointerMonitor.SetPaused(_qaHoverLock);
             }
 
             ConfigurePointerMonitor();
@@ -1948,7 +1956,7 @@ public partial class IslandWindow : Window
         _openedOverFullscreen |= _isFullscreenBlocked && state != IslandState.Compact;
         SetFullscreenBlocked(false);
         if (!_qaHoverLock)
-            _pointerMonitor.SetPaused(false);
+            _pointerMonitor.SetPaused(_qaHoverLock);
         _waitForPointerEntryOnNextExpand = state != IslandState.Compact && _stateMachine.CurrentState == IslandState.Compact;
         if (state != IslandState.Compact)
             EvaluateAndApplyWindowLayer(allowBackgroundTransition: false);
@@ -1971,7 +1979,7 @@ public partial class IslandWindow : Window
         {
             _openedOverFullscreen |= _isFullscreenBlocked;
             SetFullscreenBlocked(false);
-            _pointerMonitor.SetPaused(false);
+            _pointerMonitor.SetPaused(_qaHoverLock);
             _waitForPointerEntryOnNextExpand = true;
             EvaluateAndApplyWindowLayer(allowBackgroundTransition: false);
         }
@@ -2206,6 +2214,8 @@ public partial class IslandWindow : Window
             MoveTuck(0);
         UpdateWalkingPet();
 
+        if (nextState != _previousVisualState)
+            LiquidLight.Stir();
         _previousVisualState = nextState;
         AnimateToState(nextState, profile);
     }
@@ -3250,10 +3260,14 @@ public partial class IslandWindow : Window
     }
 
     private bool _syncingMediaVolume;
+    private int _mediaVolumeTurn;
 
-    private void RenderMediaVolume()
+    private async void RenderMediaVolume()
     {
-        var snap = _intelligence.Audio.GetSnapshot();
+        int turn = ++_mediaVolumeTurn;
+        var snap = await Task.Run(_intelligence.Audio.GetSnapshot);
+        if (turn != _mediaVolumeTurn)
+            return;
         _syncingMediaVolume = true;
         MediaVolumeSlider.IsEnabled = snap.IsAvailable;
         MediaVolumeSlider.Value = snap.MasterVolumePercent;
@@ -3265,7 +3279,8 @@ public partial class IslandWindow : Window
     {
         if (_syncingMediaVolume) return;
         int percent = (int)Math.Round(e.NewValue);
-        _intelligence.Audio.SetMasterVolume(percent);
+        _mediaVolumeTurn++; // a reading still on its way is older than this
+        _volumeChanges.Post(() => _intelligence.Audio.SetMasterVolume(percent));
         MediaVolumeText.Text = $"{percent}%";
     }
 
@@ -3684,7 +3699,7 @@ public partial class IslandWindow : Window
             var text = new TextBlock
             {
                 Text = day.Date.Day.ToString(),
-                FontSize = 11.8,
+                FontSize = 12,
                 FontWeight = day.IsToday || day.IsSelected ? FontWeights.SemiBold : FontWeights.Normal,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -3773,7 +3788,7 @@ public partial class IslandWindow : Window
             {
                 Text = ev.Subject,
                 Style = (Style)Application.Current.Resources["Type.Body"],
-                FontSize = 12.5,
+                FontSize = 13,
                 FontWeight = FontWeights.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
@@ -3790,7 +3805,7 @@ public partial class IslandWindow : Window
             {
                 Text = meta,
                 Style = (Style)Application.Current.Resources["Type.Caption"],
-                FontSize = 11.5,
+                FontSize = 12,
                 Foreground = ev.IsAllDay
                     ? (Brush)Application.Current.Resources["Brush.AccentSecondary"]
                     : (Brush)Application.Current.Resources["Brush.TextSecondary"],
@@ -5183,7 +5198,7 @@ public partial class IslandWindow : Window
         {
             Text = headline,
             Style = (Style)Application.Current.Resources["Type.Headline"],
-            FontSize = 15,
+            FontSize = 16,
             FontWeight = FontWeights.SemiBold,
             Margin = new Thickness(0, 10, 0, 0),
             TextWrapping = TextWrapping.Wrap,
@@ -5322,7 +5337,7 @@ public partial class IslandWindow : Window
             {
                 Text = dl.FileName,
                 Style = (Style)Application.Current.Resources["Type.Body"],
-                FontSize = 12.5,
+                FontSize = 13,
                 FontWeight = FontWeights.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
@@ -5337,7 +5352,7 @@ public partial class IslandWindow : Window
                     Content = "Folder",
                     Height = 20,
                     Padding = new Thickness(7, 0, 7, 0),
-                    FontSize = 10.5,
+                    FontSize = 11,
                     Margin = new Thickness(6, 0, 0, 0)
                 };
                 openBtn.Click += (_, _) => ExecuteAgentAction(new AgentAction(AgentActionKind.OpenProjectDirectory, "Folder", dirPath, true));
@@ -5363,7 +5378,7 @@ public partial class IslandWindow : Window
             {
                 Text = sourceInfo,
                 Style = (Style)Application.Current.Resources["Type.Caption"],
-                FontSize = 10.5,
+                FontSize = 11,
                 Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
                 HorizontalAlignment = HorizontalAlignment.Right
             });
@@ -5423,7 +5438,7 @@ public partial class IslandWindow : Window
             {
                 Text = grp.CategoryBadge,
                 Style = (Style)Application.Current.Resources["Type.MicroSection"],
-                FontSize = 9.5,
+                FontSize = 10,
                 Foreground = statusColor,
                 VerticalAlignment = VerticalAlignment.Center
             };
@@ -5445,7 +5460,7 @@ public partial class IslandWindow : Window
             {
                 Text = grp.OperationCount > 1 ? $"{grp.OperationCount} ops · {ClockFormat.Short(grp.LastUpdatedAtUtc.LocalDateTime)}" : $"{ClockFormat.Short(grp.LastUpdatedAtUtc.LocalDateTime)}",
                 Style = (Style)Application.Current.Resources["Type.Caption"],
-                FontSize = 10.5,
+                FontSize = 11,
                 Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
                 Margin = new Thickness(6, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center
@@ -5474,7 +5489,7 @@ public partial class IslandWindow : Window
                 {
                     Text = srcText,
                     Style = (Style)Application.Current.Resources["Type.Caption"],
-                    FontSize = 10.2,
+                    FontSize = 10,
                     Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
                     VerticalAlignment = VerticalAlignment.Center
                 });
@@ -5524,7 +5539,7 @@ public partial class IslandWindow : Window
                     {
                         Text = d,
                         Style = (Style)Application.Current.Resources["Type.Caption"],
-                        FontSize = 10.8,
+                        FontSize = 11,
                         Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
                         TextTrimming = TextTrimming.CharacterEllipsis
                     });
@@ -5599,7 +5614,7 @@ public partial class IslandWindow : Window
                 {
                     Text = entry.OutcomeSummary,
                     Style = (Style)Application.Current.Resources["Type.Caption"],
-                    FontSize = 10.8,
+                    FontSize = 11,
                     Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
                     TextTrimming = TextTrimming.CharacterEllipsis
                 });
@@ -5720,7 +5735,7 @@ public partial class IslandWindow : Window
             var pctText = new TextBlock
             {
                 Text = $"{clamped:0}%",
-                FontSize = 10.5,
+                FontSize = 11,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = accentBrush,
                 Margin = new Thickness(8, 0, 0, 0),
@@ -5911,7 +5926,7 @@ public partial class IslandWindow : Window
             {
                 Text = text,
                 Style = (Style)Application.Current.Resources["Type.Caption"],
-                FontSize = 11.2,
+                FontSize = 11,
                 Foreground = fg ?? (Brush)Application.Current.Resources["Brush.TextSecondary"],
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 1, 0, 2)
@@ -5937,7 +5952,7 @@ public partial class IslandWindow : Window
             {
                 Text = $"{ClockFormat.Long(rev.TimestampUtc.LocalDateTime)}  {AgentActivityAggregator.NormalizeRawSummary(rev.TaskSummary)}",
                 Style = (Style)Application.Current.Resources["Type.Caption"],
-                FontSize = 11.0,
+                FontSize = 11,
                 Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
                 Margin = new Thickness(0, 1, 0, 1),
                 TextTrimming = TextTrimming.CharacterEllipsis
@@ -6122,7 +6137,7 @@ public partial class IslandWindow : Window
             {
                 Text = entry.Title,
                 Style = (Style)Application.Current.Resources["Type.Body"],
-                FontSize = 12.5,
+                FontSize = 13,
                 FontWeight = FontWeights.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
@@ -6132,7 +6147,7 @@ public partial class IslandWindow : Window
             {
                 Text = $"{entry.CategoryLabel} · {entry.OutcomeSummary}{durPart}",
                 Style = (Style)Application.Current.Resources["Type.Caption"],
-                FontSize = 11.2,
+                FontSize = 11,
                 Foreground = statusBrush,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
@@ -6144,7 +6159,7 @@ public partial class IslandWindow : Window
             {
                 Text = $"{entry.TimestampUtc.LocalDateTime:MMM d}, {ClockFormat.Short(entry.TimestampUtc.LocalDateTime)}",
                 Style = (Style)Application.Current.Resources["Type.Caption"],
-                FontSize = 10.5,
+                FontSize = 11,
                 Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
                 VerticalAlignment = VerticalAlignment.Center
             });
@@ -6174,7 +6189,7 @@ public partial class IslandWindow : Window
                     {
                         Text = note,
                         Style = (Style)Application.Current.Resources["Type.Caption"],
-                        FontSize = 10.8,
+                        FontSize = 11,
                         Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
                         TextTrimming = TextTrimming.CharacterEllipsis
                     });
@@ -6323,7 +6338,7 @@ public partial class IslandWindow : Window
             {
                 Text = item.Title,
                 Style = (Style)Application.Current.Resources["Type.Body"],
-                FontSize = 12.5,
+                FontSize = 13,
                 FontWeight = FontWeights.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
@@ -6333,7 +6348,7 @@ public partial class IslandWindow : Window
                 {
                     Text = item.Detail,
                     Style = (Style)Application.Current.Resources["Type.Caption"],
-                    FontSize = 11.5,
+                    FontSize = 12,
                     TextTrimming = TextTrimming.CharacterEllipsis
                 });
             }
@@ -6389,7 +6404,7 @@ public partial class IslandWindow : Window
             {
                 Text = grp.SummaryLine + (grp.ActiveFiles.Count > 0 ? $" · {Path.GetFileName(grp.ActiveFiles[0])}" : ""),
                 Style = (Style)Application.Current.Resources["Type.Caption"],
-                FontSize = 11.5,
+                FontSize = 12,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
             Grid.SetColumn(stack, 0);
@@ -6514,7 +6529,7 @@ public partial class IslandWindow : Window
             {
                 Text = DescribeActivity(act.DisplayBadge, act.Title),
                 Style = (Style)Application.Current.Resources["Type.Body"],
-                FontSize = 12.5,
+                FontSize = 13,
                 FontWeight = FontWeights.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
@@ -6522,7 +6537,7 @@ public partial class IslandWindow : Window
             {
                 Text = $"{ClockFormat.Long(act.LastUpdatedAtUtc.LocalDateTime)} · {act.Subtitle}",
                 Style = (Style)Application.Current.Resources["Type.Caption"],
-                FontSize = 11.5,
+                FontSize = 12,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
             card.Child = stack;
@@ -6575,7 +6590,7 @@ public partial class IslandWindow : Window
             {
                 Text = m.Title,
                 Style = (Style)Application.Current.Resources["Type.Body"],
-                FontSize = 12.5,
+                FontSize = 13,
                 FontWeight = FontWeights.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
@@ -6583,7 +6598,7 @@ public partial class IslandWindow : Window
             {
                 Text = $"{m.TimestampUtc.LocalDateTime:MMM d} {ClockFormat.Short(m.TimestampUtc.LocalDateTime)} · {m.Category} · {m.Summary}",
                 Style = (Style)Application.Current.Resources["Type.Caption"],
-                FontSize = 11.5,
+                FontSize = 12,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
             card.Child = stack;
@@ -6637,7 +6652,7 @@ public partial class IslandWindow : Window
             {
                 Text = $"[{c.DetectedLanguageOrFormat}] {c.Title}",
                 Style = (Style)Application.Current.Resources["Type.Body"],
-                FontSize = 12.5,
+                FontSize = 13,
                 FontWeight = FontWeights.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
@@ -6645,7 +6660,7 @@ public partial class IslandWindow : Window
             {
                 Text = c.PreviewText,
                 Style = (Style)Application.Current.Resources["Type.Caption"],
-                FontSize = 11.5,
+                FontSize = 12,
                 MaxHeight = 36,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });

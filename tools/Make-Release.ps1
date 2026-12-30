@@ -7,7 +7,7 @@ $zip = "$out.zip"
 if (Test-Path $out) { Remove-Item -LiteralPath $out -Recurse -Force }
 
 foreach ($project in "src\Island.App\Island.App.csproj", "src\Island.Bridge\Island.Bridge.csproj") {
-    dotnet publish (Join-Path $root $project) -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=None -o (Join-Path $out "app")
+    dotnet publish (Join-Path $root $project) -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=None -p:PublishReadyToRun=true -o (Join-Path $out "app")
     if ($LASTEXITCODE -ne 0) { throw "Build failed: $project" }
 }
 

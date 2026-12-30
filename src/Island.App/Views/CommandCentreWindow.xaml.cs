@@ -80,7 +80,7 @@ public partial class CommandCentreWindow : Window
                 {
                     Text = item.Detail,
                     Style = (Style)Application.Current.Resources["Type.Caption"],
-                    FontSize = 11.5,
+                    FontSize = 12,
                     Margin = new Thickness(0, 1, 0, 0),
                     TextTrimming = TextTrimming.CharacterEllipsis
                 });

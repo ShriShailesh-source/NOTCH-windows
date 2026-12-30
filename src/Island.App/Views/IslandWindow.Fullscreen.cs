@@ -59,7 +59,7 @@ public partial class IslandWindow
     private void LeaveFullscreen()
     {
         SetFullscreenBlocked(false);
-        _pointerMonitor.SetPaused(false);
+        _pointerMonitor.SetPaused(_qaHoverLock);
         ClearAnsweredAlerts();
         _lastDownloadFinishedUtc = DateTimeOffset.MinValue;
         _petCelebratesUntilUtc = default;
