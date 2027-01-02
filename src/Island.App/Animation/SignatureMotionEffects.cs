@@ -39,7 +39,7 @@ public static class SignatureMotionEffects
 
     private static readonly ConditionalWeakTable<DependencyObject, EffectState> States = new();
 
-    public static Brush ResolveActivityBrush(ActivityVisualKind kind)
+    public static Brush ResolveActivityBrush(ActivityVisualKind kind, FrameworkElement where)
     {
         string key = kind switch
         {
@@ -52,7 +52,7 @@ public static class SignatureMotionEffects
             _ => "Brush.GlassBorder"
         };
 
-        return Application.Current?.Resources[key] as Brush ?? Brushes.White;
+        return where.TryFindResource(key) as Brush ?? Brushes.White;
     }
 
     public static void ApplyAuroraEdge(
@@ -83,7 +83,7 @@ public static class SignatureMotionEffects
         state.LastEdgeOpacity = targetOpacity;
         int token = Interlocked.Increment(ref state.EdgeVersion);
 
-        if (isActive && kind != ActivityVisualKind.Neutral && ResolveActivityBrush(kind) is SolidColorBrush solid)
+        if (isActive && kind != ActivityVisualKind.Neutral && ResolveActivityBrush(kind, auroraRim) is SolidColorBrush solid)
         {
             var c = solid.Color;
             auroraRim.BorderBrush = new LinearGradientBrush(

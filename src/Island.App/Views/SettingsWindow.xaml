@@ -35,7 +35,7 @@
 
         <Style x:Key="SidebarNavButtonStyle" TargetType="RadioButton">
             <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
-            <Setter Property="FontFamily" Value="{StaticResource Font.Text}" />
+            <Setter Property="FontFamily" Value="{DynamicResource Font.Text}" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="Margin" Value="0,2" />
@@ -71,7 +71,7 @@
         <Style x:Key="SecondaryGlassButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="{DynamicResource Brush.ControlFill}" />
             <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
-            <Setter Property="FontFamily" Value="{StaticResource Font.Text}" />
+            <Setter Property="FontFamily" Value="{DynamicResource Font.Text}" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="Padding" Value="14,7" />
@@ -193,8 +193,8 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="Home style" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="Also changes from the palette button on the island" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
+                                            <TextBlock Text="Island style" Style="{StaticResource Type.Body}" />
+                                            <TextBlock Text="The look of the whole island. The palette button on it changes this too" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <ComboBox x:Name="HomeStyleCombo" Grid.Column="2" Width="188" VerticalAlignment="Center" SelectionChanged="OnComboSelectionChanged">
                                             <ComboBoxItem Content="Default" Tag="Classic" />

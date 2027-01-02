@@ -15,7 +15,8 @@ namespace Island.App.Controls;
 public sealed class WalkingPet : Window
 {
     private readonly Canvas _strip = new();
-    private static readonly Brush Light = new SolidColorBrush(Color.FromRgb(0xF5, 0xF7, 0xFA));
+    private readonly SolidColorBrush _skin = new(Color.FromRgb(0xF5, 0xF7, 0xFA));
+    public Color Skin { set => _skin.Color = value; }
     private static readonly Brush Dark = new SolidColorBrush(Color.FromRgb(0x0A, 0x0B, 0x0F));
 
     private readonly TranslateTransform _head = new();
@@ -110,10 +111,10 @@ public sealed class WalkingPet : Window
         _right.Y = at.RightY;
     }
 
-    private static Rectangle Paw(TranslateTransform place) => new()
+    private Rectangle Paw(TranslateTransform place) => new()
     {
         Width = PetSwing.PawSize, Height = PetSwing.PawSize, RadiusX = 3, RadiusY = 3,
-        Fill = Light, Stroke = Dark, StrokeThickness = 1, RenderTransform = place
+        Fill = _skin, Stroke = Dark, StrokeThickness = 1, RenderTransform = place
     };
 
     // Drawn around the point it hangs from. The top goes on past the edge, so no gap opens as it leans
@@ -123,7 +124,7 @@ public sealed class WalkingPet : Window
         head.Children.Add(new Path
         {
             Data = Geometry.Parse("M-12.5,-4 L12.5,-4 L12.5,5 A12.5,10.5 0 0 1 -12.5,5 Z"),
-            Fill = Light, Stroke = Dark, StrokeThickness = 1
+            Fill = _skin, Stroke = Dark, StrokeThickness = 1
         });
         foreach (double x in new[] { -5.2, 2.8 })
         {

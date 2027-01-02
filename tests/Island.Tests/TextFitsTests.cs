@@ -18,9 +18,13 @@ public sealed class TextFitsTests : IDisposable
     public void Dispose() { try { Directory.Delete(_dir, recursive: true); } catch (IOException) { } }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void NothingSpillsOut_OnAnyPanel(bool use24Hour) => IslandRig.Run(_dir, r =>
+    [InlineData(true, HomeScreenStyle.Classic)]
+    [InlineData(false, HomeScreenStyle.Classic)]
+    [InlineData(false, HomeScreenStyle.ColourWash)]
+    [InlineData(false, HomeScreenStyle.CoverGlow)]
+    [InlineData(false, HomeScreenStyle.RecordDeck)]
+    [InlineData(false, HomeScreenStyle.DotMatrix)]
+    public void NothingSpillsOut_OnAnyPanel(bool use24Hour, HomeScreenStyle style) => IslandRig.Run(_dir, r =>
     {
         r.Win.WindowStartupLocation = WindowStartupLocation.Manual;
         r.Win.ShowActivated = r.Win.ShowInTaskbar = false;
@@ -80,7 +84,7 @@ public sealed class TextFitsTests : IDisposable
         Look("alert");
 
         Assert.True(spills.Count == 0, string.Join("\n", spills.Distinct()));
-    }, s => { s.Use24HourClock = use24Hour; s.NotificationsEnabled = true; s.AgentNotifyOnStart = false; });
+    }, s => { s.Use24HourClock = use24Hour; s.HomeStyle = style; s.NotificationsEnabled = true; s.AgentNotifyOnStart = false; });
 
     private static IEnumerable<string> Spills(Island.App.Views.IslandWindow win)
     {

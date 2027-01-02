@@ -263,8 +263,8 @@ public partial class MiniToolsView : UserControl
         var res = MiniToolsEngine.EvaluateMath(expr);
         CalcResultText.Text = res.Success ? res.Display : res.Display;
         CalcResultText.Foreground = res.Success || string.IsNullOrWhiteSpace(expr)
-            ? (Brush)Application.Current.Resources["Brush.TextPrimary"]
-            : (Brush)Application.Current.Resources["Brush.StatusWarning"];
+            ? (Brush)FindResource("Brush.TextPrimary")
+            : (Brush)FindResource("Brush.StatusWarning");
 
         if (persist && !_isUpdatingUi)
             _engine?.MiniToolsState.Update(s => s.LastCalcExpression = expr);
@@ -537,12 +537,12 @@ public partial class MiniToolsView : UserControl
             CurrResultText.Text = "Rate unavailable";
             CurrRateLineText.Text = $"No live or cached rate for {from} → {to}";
             CurrStatusText.Text = conv.StatusBanner;
-            CurrResultText.Foreground = (Brush)Application.Current.Resources["Brush.StatusWarning"];
+            CurrResultText.Foreground = (Brush)FindResource("Brush.StatusWarning");
         }
         else
         {
             CurrResultText.Text = conv.FormattedResult;
-            CurrResultText.Foreground = (Brush)Application.Current.Resources["Brush.TextPrimary"];
+            CurrResultText.Foreground = (Brush)FindResource("Brush.TextPrimary");
             CurrRateLineText.Text = conv.EffectiveRate.HasValue
                 ? $"1 {from} = {conv.EffectiveRate.Value.ToString("0.######", CultureInfo.InvariantCulture)} {to}"
                 : $"1 {from} → {to}";
@@ -550,8 +550,8 @@ public partial class MiniToolsView : UserControl
                 ? "Using your own rate. Untick Manual rate to go back to live rates."
                 : conv.StatusBanner;
             CurrStatusText.Foreground = conv.IsManualRate
-                ? (Brush)Application.Current.Resources["Brush.StatusWarning"]
-                : (Brush)Application.Current.Resources["Brush.TextMuted"];
+                ? (Brush)FindResource("Brush.StatusWarning")
+                : (Brush)FindResource("Brush.TextMuted");
         }
 
         if (persist)

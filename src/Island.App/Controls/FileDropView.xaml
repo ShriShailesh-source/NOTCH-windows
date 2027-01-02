@@ -33,7 +33,7 @@
                 Padding="14,12">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                 <TextBlock Text="Drop files or folders here" Style="{StaticResource Type.Headline}" FontSize="14" HorizontalAlignment="Center" />
-                <TextBlock Text="Quick Copy, Move (with confirmation), Show in Explorer, or Create ZIP"
+                <TextBlock Text="Quick Copy, Move (with confirmation), Show in Explorer, or Create ZIP" TextWrapping="Wrap" TextAlignment="Center"
                            Style="{StaticResource Type.Caption}" FontSize="11" HorizontalAlignment="Center" Margin="0,2,0,0" />
             </StackPanel>
         </Border>

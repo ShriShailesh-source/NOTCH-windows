@@ -19,6 +19,13 @@
     <SolidColorBrush x:Key="Brush.AccentPrimary" Color="#FF7CC4FF" />
     <SolidColorBrush x:Key="Brush.AccentSecondary" Color="#FF9D84F6" />
     <SolidColorBrush x:Key="Brush.AccentForeground" Color="#FF0A0E16" />
+    <!-- The soft card that holds what you type -->
+    <LinearGradientBrush x:Key="Brush.Composer" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#1C9DB4FF" Offset="0" />
+        <GradientStop Color="#0AFFFFFF" Offset="1" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="Brush.Progress" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="Brush.Ring" Color="#FF5CD69C" />
     <SolidColorBrush x:Key="Brush.ActivityDownload" Color="#FF7CC4FF" />
     <SolidColorBrush x:Key="Brush.ActivityAgent" Color="#FF9D84F6" />
     <SolidColorBrush x:Key="Brush.ActivitySystem" Color="#FF5CD69C" />
@@ -41,7 +48,7 @@
     <FontFamily x:Key="Font.Text">pack://application:,,,/ISLAND;component/Fonts/#Inter, Segoe UI, Arial</FontFamily>
 
     <Style x:Key="Type.DisplayTitle" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource Font.Display}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Display}" />
         <Setter Property="FontSize" Value="16" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="LineHeight" Value="21" />
@@ -49,7 +56,7 @@
     </Style>
 
     <Style x:Key="Type.Headline" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource Font.Display}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Display}" />
         <Setter Property="FontSize" Value="14" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="LineHeight" Value="19" />
@@ -57,7 +64,7 @@
     </Style>
 
     <Style x:Key="Type.Body" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource Font.Text}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Text}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="LineHeight" Value="18" />
@@ -65,7 +72,7 @@
     </Style>
 
     <Style x:Key="Type.Caption" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource Font.Text}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Text}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="LineHeight" Value="17" />
@@ -73,7 +80,7 @@
     </Style>
 
     <Style x:Key="Type.MicroSection" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource Font.Text}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Text}" />
         <Setter Property="FontSize" Value="11" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="LineHeight" Value="15" />
@@ -87,7 +94,7 @@
         <Setter Property="CaretBrush" Value="{DynamicResource Brush.AccentPrimary}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brush.GlassBorder}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="FontFamily" Value="{StaticResource Font.Text}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Text}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="Padding" Value="10,4" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -188,7 +195,7 @@
     <Style x:Key="PillTabButtonStyle" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource Brush.ControlFill}" />
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
-        <Setter Property="FontFamily" Value="{StaticResource Font.Text}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Text}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="Padding" Value="11,5" />
@@ -222,7 +229,7 @@
     <Style x:Key="PrimaryGlassButtonStyle" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource Brush.AccentPrimary}" />
         <Setter Property="Foreground" Value="{DynamicResource Brush.AccentForeground}" />
-        <Setter Property="FontFamily" Value="{StaticResource Font.Text}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Text}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Padding" Value="16,8" />
@@ -256,7 +263,7 @@
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brush.GlassBorder}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="FontFamily" Value="{StaticResource Font.Text}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Text}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="Padding" Value="12,8" />
@@ -318,7 +325,7 @@
     <Style x:Key="SidebarNavButtonStyle" TargetType="RadioButton">
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="FontFamily" Value="{StaticResource Font.Text}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Text}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="Padding" Value="12,9" />
@@ -416,7 +423,7 @@
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
         <Setter Property="Padding" Value="10,7" />
-        <Setter Property="FontFamily" Value="{StaticResource Font.Text}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Text}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
@@ -443,7 +450,7 @@
         <Setter Property="Background" Value="{DynamicResource Brush.SurfaceCard}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brush.GlassBorder}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="FontFamily" Value="{StaticResource Font.Text}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Text}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
@@ -586,7 +593,7 @@
     <!-- Tooltips match the island instead of the grey Windows box -->
     <Style TargetType="{x:Type ToolTip}">
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
-        <Setter Property="FontFamily" Value="{StaticResource Font.Text}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Text}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="HasDropShadow" Value="False" />
         <Setter Property="Template">

@@ -20,15 +20,28 @@ public sealed class SplitFlapBoard : FrameworkElement
     private const double FillSeconds = 0.2; // the colour coming up behind the word
     private const string Letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
-    // The tiles are dark in every theme, so their colours are fixed too
-    private static readonly Brush TopHalf = Frozen(0x2B, 0x2D, 0x34);
-    private static readonly Brush BottomHalf = Frozen(0x22, 0x24, 0x2A);
-    private static readonly Brush NameBrush = Frozen(0xFF, 0xFF, 0xFF);
+    // Dark tiles in every theme; the look only tints them
+    private Brush _topHalf = Frozen(0x2B, 0x2D, 0x34);
+    private Brush _bottomHalf = Frozen(0x22, 0x24, 0x2A);
+    private Brush _nameBrush = Frozen(0xFF, 0xFF, 0xFF);
+    private Typeface _letterFace = Face(new FontFamily("Cascadia Mono, Consolas"));
     private static readonly Brush DarkInk = Frozen(0x0A, 0x0B, 0x0F);
     public static readonly Brush Green = Frozen(0x5C, 0xD6, 0x9C);
     public static readonly Brush Orange = Frozen(0xF2, 0xB4, 0x5C);
     private static readonly Pen SplitLine = FrozenPen(0x0A, 0x0B, 0x0F);
-    private static readonly Typeface Mono = new(new FontFamily("Cascadia Mono, Consolas"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+    private static Typeface Face(FontFamily font) => new(font, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+
+    public Themes.IslandStyle Look
+    {
+        set
+        {
+            _topHalf = Frozen(value.BoardTop.R, value.BoardTop.G, value.BoardTop.B);
+            _bottomHalf = Frozen(value.BoardBottom.R, value.BoardBottom.G, value.BoardBottom.B);
+            _nameBrush = Frozen(value.BoardInk.R, value.BoardInk.G, value.BoardInk.B);
+            _letterFace = Face(value.BoardFont);
+            InvalidateVisual();
+        }
+    }
 
     private readonly Random _random = new();
     private string _name = string.Empty;
@@ -186,7 +199,7 @@ public sealed class SplitFlapBoard : FrameworkElement
         for (int i = 0; i < _reels.Length; i++)
         {
             bool word = i >= _name.Length;
-            DrawTile(dc, _tileX[i], _reels[i], _lockAt[i] - _elapsed, word ? _wordBrush : NameBrush, dpi);
+            DrawTile(dc, _tileX[i], _reels[i], _lockAt[i] - _elapsed, word ? _wordBrush : _nameBrush, dpi);
             if (!word || Filled <= 0)
                 continue;
             dc.PushOpacity(Filled);
@@ -198,7 +211,7 @@ public sealed class SplitFlapBoard : FrameworkElement
             dc.Pop();
     }
 
-    private static void DrawTile(DrawingContext dc, double x, char[] reel, double remaining, Brush ink, double dpi)
+    private void DrawTile(DrawingContext dc, double x, char[] reel, double remaining, Brush ink, double dpi)
     {
         const double middle = TileHeight / 2;
         if (remaining <= 0)
@@ -225,21 +238,21 @@ public sealed class SplitFlapBoard : FrameworkElement
     private static void DrawSplit(DrawingContext dc, double x)
         => dc.DrawLine(SplitLine, new Point(x, TileHeight / 2), new Point(x + TileWidth, TileHeight / 2));
 
-    private static void DrawLetter(DrawingContext dc, double x, char letter, Brush ink, Brush tile, double dpi)
+    private void DrawLetter(DrawingContext dc, double x, char letter, Brush ink, Brush tile, double dpi)
     {
         dc.DrawRoundedRectangle(tile, null, new Rect(x, 0, TileWidth, TileHeight), 3.5, 3.5);
-        var glyph = new FormattedText(letter.ToString(), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Mono, 17, ink, dpi);
+        var glyph = new FormattedText(letter.ToString(), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, _letterFace, 17, ink, dpi);
         dc.DrawText(glyph, new Point(x + (TileWidth - glyph.Width) / 2, (TileHeight - glyph.Height) / 2));
     }
 
-    private static void DrawHalf(DrawingContext dc, double x, char letter, Brush ink, double dpi, bool top, double scale)
+    private void DrawHalf(DrawingContext dc, double x, char letter, Brush ink, double dpi, bool top, double scale)
     {
         if (scale <= 0.01)
             return;
         const double middle = TileHeight / 2;
         dc.PushTransform(new ScaleTransform(1, scale, 0, middle));
         dc.PushClip(new RectangleGeometry(new Rect(x, top ? 0 : middle, TileWidth, middle)));
-        DrawLetter(dc, x, letter, ink, top ? TopHalf : BottomHalf, dpi);
+        DrawLetter(dc, x, letter, ink, top ? _topHalf : _bottomHalf, dpi);
         dc.Pop();
         dc.Pop();
     }

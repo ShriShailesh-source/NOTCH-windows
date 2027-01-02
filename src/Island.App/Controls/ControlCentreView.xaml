@@ -244,7 +244,9 @@
                 <Border Style="{StaticResource AuroraSurfaceCardStyle}" Padding="14,12,9,7" Margin="0,0,0,8">
                     <StackPanel>
                         <TextBlock Text="Workspace" Style="{StaticResource Type.Headline}" FontSize="13" Margin="2,0,0,8" />
-                        <WrapPanel x:Name="PersonaWrapPanel" />
+                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                            <WrapPanel x:Name="PersonaWrapPanel" />
+                        </Viewbox>
                     </StackPanel>
                 </Border>
             </StackPanel>

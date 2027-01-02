@@ -1327,9 +1327,7 @@ public partial class IslandWindow : Window
         _targetMonitor = _monitorService.ResolveTargetMonitor(settings.SelectedMonitorDeviceName);
 
         bool effectiveReducedMotion = settings.ReducedMotion || ThemePalette.IsSystemReducedMotionEnabled();
-        var palette = ThemePalette.ForTheme(settings.Theme, settings.Accent, settings.Opacity);
-        palette.ApplyToResourceDictionary(Application.Current.Resources, settings.CornerRadiusScale);
-        _baseShadowOpacity = palette.ShadowOpacity;
+        bool newLook = ApplyLook();
         CapsuleShadow.Opacity = _baseShadowOpacity * Math.Clamp(_animator.CurrentSnapshot.ShadowStrength, 0.0, 1.0);
 
         _animator.AnimationsEnabled = settings.AnimationsEnabled;
@@ -1385,6 +1383,8 @@ public partial class IslandWindow : Window
         RepositionFixedHost();
         UpdatePinIndicators();
         UpdateCompactDisplay();
+        if (newLook)
+            RedrawOpenScreen();
 
         if (!settings.AutoCollapseOnOutsideClick)
             _outsideClickMonitor.Stop();
@@ -1841,14 +1841,14 @@ public partial class IslandWindow : Window
 
         if (pinned)
         {
-            HeaderPinBtn.Background = (Brush)Application.Current.Resources["Brush.ControlFill"];
-            HeaderPinPath.Fill = (Brush)Application.Current.Resources["Brush.AccentPrimary"];
+            HeaderPinBtn.Background = (Brush)Shade["Brush.ControlFill"];
+            HeaderPinPath.Fill = (Brush)Shade["Brush.AccentPrimary"];
             HeaderPinBtn.ToolTip = "Pinned above windows (Click to unpin)";
         }
         else
         {
             HeaderPinBtn.ClearValue(Control.BackgroundProperty);
-            HeaderPinPath.Fill = (Brush)Application.Current.Resources["Brush.TextSecondary"];
+            HeaderPinPath.Fill = (Brush)Shade["Brush.TextSecondary"];
             HeaderPinBtn.ToolTip = "Pin above windows";
         }
     }
@@ -2216,6 +2216,7 @@ public partial class IslandWindow : Window
 
         if (nextState != _previousVisualState)
             LiquidLight.Stir();
+        ShowBackdrop(nextState);
         _previousVisualState = nextState;
         AnimateToState(nextState, profile);
     }
@@ -2722,6 +2723,8 @@ public partial class IslandWindow : Window
         bool trackSwitched = _latestMedia.HasActiveSession && info.HasActiveSession && !_latestMedia.IsSameTrack(info);
         _latestMedia = info;
         UpdateCachedArtwork(info.AlbumArtBytes);
+        if (_settings.HomeStyle == HomeScreenStyle.CoverGlow)
+            ApplyLook(); // this one takes the cover's colour
         UpdateCompactDisplay();
 
         if (_stateMachine.CurrentState == IslandState.Compact)
@@ -2766,6 +2769,13 @@ public partial class IslandWindow : Window
 
     private void UpdateCompactDisplay()
     {
+        try { FillCompactDisplay(); }
+        finally { ShowBackdrop(_stateMachine.CurrentState); }
+    }
+
+    private void FillCompactDisplay()
+    {
+        _pillKind = ActivityVisualKind.Neutral;
         UpdatePet();
         bool effectiveReducedMotion = _settings.ReducedMotion || ThemePalette.IsSystemReducedMotionEnabled();
         var allSessions = _agentRouter.GetSessionsSnapshot();
@@ -2811,7 +2821,7 @@ public partial class IslandWindow : Window
         {
             CompactLiveActivityBadge.Visibility = Visibility.Visible;
             CompactLiveTimerText.Text = _latestLiveActivity.FormattedRemaining;
-            CompactLiveTimerText.Foreground = SignatureMotionEffects.ResolveActivityBrush(ActivityVisualKind.System);
+            CompactLiveTimerText.Foreground = SignatureMotionEffects.ResolveActivityBrush(ActivityVisualKind.System, this);
         }
         else
         {
@@ -2833,10 +2843,12 @@ public partial class IslandWindow : Window
             bool visualSwitched = !string.IsNullOrEmpty(_lastCompactVisualKey) && !string.Equals(_lastCompactVisualKey, nextVisualKey, StringComparison.Ordinal);
             _lastCompactVisualKey = nextVisualKey;
 
-            var accent = SignatureMotionEffects.ResolveActivityBrush(kind);
-            CompactStatusDot.Fill = kind == ActivityVisualKind.Neutral
-                ? (Brush)Application.Current.Resources["Brush.AccentPrimary"]
-                : accent;
+            var accent = SignatureMotionEffects.ResolveActivityBrush(kind, this);
+            _pillKind = kind;
+            if (kind == ActivityVisualKind.Neutral)
+                CompactStatusDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Brush.AccentPrimary");
+            else
+                CompactStatusDot.Fill = accent;
             CompactDownloadIcon.Fill = accent;
             CompactProgressFill.Background = accent;
 
@@ -3187,11 +3199,12 @@ public partial class IslandWindow : Window
     // Tints the panel with the cover's average colour, leaning on its vivid pixels
     private void UpdateMediaGlow()
     {
-        if (_cachedArtImage is null || !_latestMedia.HasActiveSession)
+        if (_cachedArtImage is null || !_latestMedia.HasActiveSession || _look is { PaintsMusicItself: true })
         {
             MediaGlow.Visibility = Visibility.Collapsed;
             MediaGlow.Playing = false;
             MediaPanel.Resources.Remove("Brush.AccentPrimary");
+            MediaPanel.Resources.Remove("Brush.Progress");
             _glowArtBytes = null;
             return;
         }
@@ -3207,7 +3220,7 @@ public partial class IslandWindow : Window
 
         // The play button and bars on this screen take a paler shade of the song, so the dark icon stays readable
         byte Pale(byte channel) => (byte)(channel + (255 - channel) * 0.4);
-        MediaPanel.Resources["Brush.AccentPrimary"] = new SolidColorBrush(Color.FromRgb(Pale(colour.R), Pale(colour.G), Pale(colour.B)));
+        MediaPanel.Resources["Brush.AccentPrimary"] = MediaPanel.Resources["Brush.Progress"] = new SolidColorBrush(Color.FromRgb(Pale(colour.R), Pale(colour.G), Pale(colour.B)));
     }
 
     private byte[]? _coverColourBytes;
@@ -3325,7 +3338,7 @@ public partial class IslandWindow : Window
             }
         }
 
-        var brush = SignatureMotionEffects.ResolveActivityBrush(kind) as SolidColorBrush;
+        var brush = SignatureMotionEffects.ResolveActivityBrush(kind, this) as SolidColorBrush;
         ProgressEdge.Show(source, brush?.Color ?? Colors.White);
         if (source is not null)
             CapsuleRoot.SetResourceReference(Border.BorderBrushProperty, "Brush.IslandEdge");
@@ -3640,11 +3653,11 @@ public partial class IslandWindow : Window
             : selectedDt.ToString("dddd, MMMM d");
 
         CalendarDaysGrid.Children.Clear();
-        var primaryBrush = (Brush)Application.Current.Resources["Brush.TextPrimary"];
-        var mutedBrush = (Brush)Application.Current.Resources["Brush.TextMuted"];
-        var accentBrush = (Brush)Application.Current.Resources["Brush.ActivityDownload"]; // the calendar stays blue
-        var accentFg = (Brush)Application.Current.Resources["Brush.AccentForeground"];
-        var accentSecondary = (Brush)Application.Current.Resources["Brush.AccentSecondary"];
+        var primaryBrush = (Brush)Shade["Brush.TextPrimary"];
+        var mutedBrush = (Brush)Shade["Brush.TextMuted"];
+        var accentBrush = (Brush)Shade["Brush.ActivityDownload"]; // the calendar stays blue
+        var accentFg = (Brush)Shade["Brush.AccentForeground"];
+        var accentSecondary = (Brush)Shade["Brush.AccentSecondary"];
 
         // Drop a last row that belongs entirely to next month
         int lastInMonth = 0;
@@ -3657,7 +3670,7 @@ public partial class IslandWindow : Window
         {
             var cellButton = new Button
             {
-                Style = (Style)Application.Current.Resources["GhostIconButtonStyle"],
+                Style = (Style)Shade["GhostIconButtonStyle"],
                 Width = 30,
                 Height = 30,
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -3763,7 +3776,7 @@ public partial class IslandWindow : Window
             CalendarEventsListPanel.Children.Add(new TextBlock
             {
                 Text = "No events scheduled — click + New to add one.",
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Style = (Style)Shade["Type.Caption"],
                 Margin = new Thickness(0, 6, 0, 0)
             });
             return;
@@ -3773,7 +3786,7 @@ public partial class IslandWindow : Window
         {
             var row = new Border
             {
-                Background = (Brush)Application.Current.Resources["Brush.ElevatedCard"],
+                Background = (Brush)Shade["Brush.ElevatedCard"],
                 CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(11, 8, 10, 8),
                 Margin = new Thickness(0, 0, 0, 6)
@@ -3787,7 +3800,7 @@ public partial class IslandWindow : Window
             left.Children.Add(new TextBlock
             {
                 Text = ev.Subject,
-                Style = (Style)Application.Current.Resources["Type.Body"],
+                Style = (Style)Shade["Type.Body"],
                 FontSize = 13,
                 FontWeight = FontWeights.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis
@@ -3804,11 +3817,11 @@ public partial class IslandWindow : Window
             left.Children.Add(new TextBlock
             {
                 Text = meta,
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Style = (Style)Shade["Type.Caption"],
                 FontSize = 12,
                 Foreground = ev.IsAllDay
-                    ? (Brush)Application.Current.Resources["Brush.AccentSecondary"]
-                    : (Brush)Application.Current.Resources["Brush.TextSecondary"],
+                    ? (Brush)Shade["Brush.AccentSecondary"]
+                    : (Brush)Shade["Brush.TextSecondary"],
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
 
@@ -3821,7 +3834,7 @@ public partial class IslandWindow : Window
 
                 var editBtn = new Button
                 {
-                    Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                    Style = (Style)Shade["PillTabButtonStyle"],
                     Content = "Edit",
                     Padding = new Thickness(9, 3, 9, 3),
                     Margin = new Thickness(6, 0, 4, 0)
@@ -3831,11 +3844,11 @@ public partial class IslandWindow : Window
                 bool isConfirming = _confirmDeleteEventId == ev.Id;
                 var delBtn = new Button
                 {
-                    Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                    Style = (Style)Shade["PillTabButtonStyle"],
                     Content = isConfirming ? "Confirm" : "Delete",
                     Foreground = isConfirming
                         ? new SolidColorBrush(Color.FromRgb(255, 160, 160))
-                        : (Brush)Application.Current.Resources["Brush.TextSecondary"],
+                        : (Brush)Shade["Brush.TextSecondary"],
                     Padding = new Thickness(9, 3, 9, 3)
                 };
                 delBtn.Click += async (_, _) =>
@@ -4288,62 +4301,6 @@ public partial class IslandWindow : Window
         DeckRoot.Visibility = deck ? Visibility.Visible : Visibility.Collapsed;
         DotRoot.Visibility = dots ? Visibility.Visible : Visibility.Collapsed;
 
-        (Button Tile, string Accent)[] tiles =
-        {
-            (HubAgentsBtn, "Brush.ActivityAgent"), (HubMediaBtn, "Brush.ActivityMedia"),
-            (HubCalendarBtn, "Brush.ActivityDownload"), (HubSystemBtn, "Brush.ActivitySystem")
-        };
-        foreach (var (tile, accent) in tiles)
-        {
-            tile.ClearValue(Control.BackgroundProperty);
-            tile.ClearValue(Control.BorderBrushProperty);
-            if (style == HomeScreenStyle.ColourWash)
-            {
-                tile.Background = WashBrush(accent, 0x66);
-                tile.BorderBrush = Faded(accent, 0x80);
-            }
-        }
-        HomeFocus.ClearValue(Border.BackgroundProperty);
-        HomeFocus.ClearValue(Border.BorderBrushProperty);
-        foreach (Button shortcut in HomeShortcuts.Children)
-        {
-            shortcut.ClearValue(Control.BackgroundProperty);
-            shortcut.ClearValue(Control.BorderBrushProperty);
-        }
-        HomeGlow.Visibility = Visibility.Collapsed;
-
-        if (style == HomeScreenStyle.ColourWash)
-        {
-            HomeFocus.Background = WashBrush("Brush.AccentPrimary", 0x48);
-            HomeFocus.BorderBrush = Faded("Brush.AccentPrimary", 0x55);
-        }
-        else if (style == HomeScreenStyle.CoverGlow)
-        {
-            // Frosted tiles, so the light behind shows through them
-            var frost = new SolidColorBrush(Color.FromArgb(0x12, 0xFF, 0xFF, 0xFF));
-            var edge = new SolidColorBrush(Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF));
-            foreach (var (tile, _) in tiles)
-            {
-                tile.Background = frost;
-                tile.BorderBrush = edge;
-            }
-            foreach (Button shortcut in HomeShortcuts.Children)
-            {
-                shortcut.Background = frost;
-                shortcut.BorderBrush = edge;
-            }
-            HomeFocus.Background = frost;
-            HomeFocus.BorderBrush = edge;
-
-            var colour = CoverColour() ?? Color.FromRgb(0x8C, 0x6C, 0xE0);
-            var light = new RadialGradientBrush();
-            light.GradientStops.Add(new GradientStop(Color.FromArgb(0x70, colour.R, colour.G, colour.B), 0));
-            light.GradientStops.Add(new GradientStop(Color.FromArgb(0x34, colour.R, colour.G, colour.B), 0.55));
-            light.GradientStops.Add(new GradientStop(Color.FromArgb(0, colour.R, colour.G, colour.B), 1));
-            HomeGlow.Fill = light;
-            HomeGlow.Visibility = Visibility.Visible;
-        }
-
         if (deck)
             UpdateRecordDeck();
         if (dots)
@@ -4352,25 +4309,6 @@ public partial class IslandWindow : Window
 
     private Color ResourceColour(string key)
         => (TryFindResource(key) as SolidColorBrush)?.Color ?? Color.FromRgb(0x7C, 0xC4, 0xFF);
-
-    private Brush Faded(string key, byte alpha)
-    {
-        var colour = ResourceColour(key);
-        return new SolidColorBrush(Color.FromArgb(alpha, colour.R, colour.G, colour.B));
-    }
-
-    // A tint from the left that settles into the normal card colour
-    private Brush WashBrush(string key, byte strength)
-    {
-        var card = ResourceColour("Brush.SurfaceCard");
-        var accent = ResourceColour(key);
-        byte Mix(byte from, byte to) => (byte)(from + (to - from) * strength / 255);
-        var tint = Color.FromRgb(Mix(card.R, accent.R), Mix(card.G, accent.G), Mix(card.B, accent.B));
-        var brush = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0.35) };
-        brush.GradientStops.Add(new GradientStop(tint, 0));
-        brush.GradientStops.Add(new GradientStop(card, 0.85));
-        return brush;
-    }
 
     private bool _deckSpinning;
     private bool _deckHooked;
@@ -4828,6 +4766,7 @@ public partial class IslandWindow : Window
             _showAgentDetailView = false;
             SetAgentTabVisibility(AgentLiveTabContent);
             AgentPanelTitleText.Text = "Downloads";
+            TintAgentScreen(downloads: true);
             AgentCountBadgeText.Text = activeDownloads.Count > 0
                 ? (activeDownloads.Count == 1
                     ? $"1 active · {activeDownloads[0].SourceApplication}"
@@ -4857,6 +4796,7 @@ public partial class IslandWindow : Window
         }
 
         AgentPanelTitleText.Text = "Agents";
+        TintAgentScreen(downloads: false);
         AgentDownloadsHeader.Text = "DOWNLOADS";
         AgentHeaderTabsGroup.Visibility = Visibility.Visible;
         AgentProviderFilterBar.Visibility = Visibility.Visible;
@@ -4966,8 +4906,8 @@ public partial class IslandWindow : Window
         foreach (var (btn, grid) in tabs)
         {
             bool active = grid.Visibility == Visibility.Visible;
-            btn.Background = active ? (Brush)Application.Current.Resources["Brush.ControlHover"] : Brushes.Transparent;
-            btn.Foreground = (Brush)Application.Current.Resources[active ? "Brush.TextPrimary" : "Brush.TextSecondary"];
+            btn.Background = active ? (Brush)Shade["Brush.ControlHover"] : Brushes.Transparent;
+            btn.Foreground = (Brush)Shade[active ? "Brush.TextPrimary" : "Brush.TextSecondary"];
         }
     }
 
@@ -4984,8 +4924,8 @@ public partial class IslandWindow : Window
         foreach (var (btn, kind) in filters)
         {
             bool active = _liveAgentFilter == kind;
-            btn.Background = (Brush)Application.Current.Resources[active ? "Brush.ElevatedCard" : "Brush.ControlFill"];
-            btn.Foreground = (Brush)Application.Current.Resources[active ? "Brush.TextPrimary" : "Brush.TextSecondary"];
+            btn.Background = (Brush)Shade[active ? "Brush.ElevatedCard" : "Brush.ControlFill"];
+            btn.Foreground = (Brush)Shade[active ? "Brush.TextPrimary" : "Brush.TextSecondary"];
         }
     }
 
@@ -5103,9 +5043,9 @@ public partial class IslandWindow : Window
         bool isWaiting = s.State is AgentActivityState.WaitingForApproval or AgentActivityState.WaitingForUserInput;
         var card = new Border
         {
-            Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
-            Background = (Brush)Application.Current.Resources["Brush.ElevatedCard"],
-            BorderBrush = s.NeedsAttention ? accentBrush : (Brush)Application.Current.Resources["Brush.GlassBorder"],
+            Style = (Style)Shade["AuroraSurfaceCardStyle"],
+            Background = (Brush)Shade["Brush.ElevatedCard"],
+            BorderBrush = s.NeedsAttention ? accentBrush : (Brush)Shade["Brush.GlassBorder"],
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(16),
             Padding = new Thickness(14, 12, 14, 12),
@@ -5146,16 +5086,16 @@ public partial class IslandWindow : Window
         names.Children.Add(new TextBlock
         {
             Text = GetShortProviderName(s.Agent),
-            Style = (Style)Application.Current.Resources["Type.Headline"],
+            Style = (Style)Shade["Type.Headline"],
             FontSize = 13,
             TextTrimming = TextTrimming.CharacterEllipsis
         });
         var metaLbl = new TextBlock
         {
             Text = FormatAgentCardMeta(s),
-            Style = (Style)Application.Current.Resources["Type.Caption"],
+            Style = (Style)Shade["Type.Caption"],
             FontSize = 11,
-            Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+            Foreground = (Brush)Shade["Brush.TextMuted"],
             TextTrimming = TextTrimming.CharacterEllipsis
         };
         _liveElapsedLabels.Add((s, metaLbl));
@@ -5197,7 +5137,7 @@ public partial class IslandWindow : Window
         stack.Children.Add(new TextBlock
         {
             Text = headline,
-            Style = (Style)Application.Current.Resources["Type.Headline"],
+            Style = (Style)Shade["Type.Headline"],
             FontSize = 16,
             FontWeight = FontWeights.SemiBold,
             Margin = new Thickness(0, 10, 0, 0),
@@ -5223,9 +5163,9 @@ public partial class IslandWindow : Window
             stack.Children.Add(new TextBlock
             {
                 Text = detail,
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Style = (Style)Shade["Type.Caption"],
                 FontSize = 12,
-                Foreground = (Brush)Application.Current.Resources["Brush.TextSecondary"],
+                Foreground = (Brush)Shade["Brush.TextSecondary"],
                 Margin = new Thickness(0, 3, 0, 0),
                 TextWrapping = TextWrapping.Wrap,
                 TextTrimming = TextTrimming.CharacterEllipsis,
@@ -5301,11 +5241,11 @@ public partial class IslandWindow : Window
         {
             var barColor = dl.Status switch
             {
-                DownloadStatus.Completed => (Brush)Application.Current.Resources["Brush.StatusSuccess"],
-                DownloadStatus.Paused => (Brush)Application.Current.Resources["Brush.StatusWarning"],
-                DownloadStatus.Failed or DownloadStatus.Interrupted => (Brush)Application.Current.Resources["Brush.StatusError"],
-                DownloadStatus.Cancelled => (Brush)Application.Current.Resources["Brush.TextMuted"],
-                _ => (Brush)Application.Current.Resources["Brush.ActivityDownload"]
+                DownloadStatus.Completed => (Brush)Shade["Brush.StatusSuccess"],
+                DownloadStatus.Paused => (Brush)Shade["Brush.StatusWarning"],
+                DownloadStatus.Failed or DownloadStatus.Interrupted => (Brush)Shade["Brush.StatusError"],
+                DownloadStatus.Cancelled => (Brush)Shade["Brush.TextMuted"],
+                _ => (Brush)Shade["Brush.ActivityDownload"]
             };
 
             string dlModeLabel = dl.Status switch
@@ -5320,8 +5260,8 @@ public partial class IslandWindow : Window
 
             var card = new Border
             {
-                Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
-                Background = (Brush)Application.Current.Resources["Brush.ElevatedCard"],
+                Style = (Style)Shade["AuroraSurfaceCardStyle"],
+                Background = (Brush)Shade["Brush.ElevatedCard"],
                 CornerRadius = new CornerRadius(11),
                 Padding = new Thickness(12, 9, 12, 9),
                 Margin = new Thickness(0, 0, 0, 6)
@@ -5336,7 +5276,7 @@ public partial class IslandWindow : Window
             topGrid.Children.Add(new TextBlock
             {
                 Text = dl.FileName,
-                Style = (Style)Application.Current.Resources["Type.Body"],
+                Style = (Style)Shade["Type.Body"],
                 FontSize = 13,
                 FontWeight = FontWeights.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis
@@ -5348,7 +5288,7 @@ public partial class IslandWindow : Window
                 var dirPath = Path.GetDirectoryName(dl.DestinationPath) ?? string.Empty;
                 var openBtn = new Button
                 {
-                    Style = (Style)Application.Current.Resources["GhostIconButtonStyle"],
+                    Style = (Style)Shade["GhostIconButtonStyle"],
                     Content = "Folder",
                     Height = 20,
                     Padding = new Thickness(7, 0, 7, 0),
@@ -5367,9 +5307,9 @@ public partial class IslandWindow : Window
             sizeRow.Children.Add(new TextBlock
             {
                 Text = dl.FormattedSizeProgress,
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Style = (Style)Shade["Type.Caption"],
                 FontSize = 11,
-                Foreground = (Brush)Application.Current.Resources["Brush.TextSecondary"]
+                Foreground = (Brush)Shade["Brush.TextSecondary"]
             });
             string sourceInfo = string.IsNullOrWhiteSpace(dl.SafeDomain)
                 ? $"{dl.SourceApplication} · {dl.DestinationLabel}"
@@ -5377,9 +5317,9 @@ public partial class IslandWindow : Window
             sizeRow.Children.Add(new TextBlock
             {
                 Text = sourceInfo,
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Style = (Style)Shade["Type.Caption"],
                 FontSize = 11,
-                Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+                Foreground = (Brush)Shade["Brush.TextMuted"],
                 HorizontalAlignment = HorizontalAlignment.Right
             });
             stack.Children.Add(sizeRow);
@@ -5387,9 +5327,9 @@ public partial class IslandWindow : Window
             stack.Children.Add(new TextBlock
             {
                 Text = dl.FormattedSpeedAndEta,
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Style = (Style)Shade["Type.Caption"],
                 FontSize = 11,
-                Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+                Foreground = (Brush)Shade["Brush.TextMuted"],
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
 
@@ -5413,14 +5353,14 @@ public partial class IslandWindow : Window
             bool expanded = _expandedSystemGroups.Contains(grp.GroupKey);
             var statusColor = grp.Status switch
             {
-                DesktopActivityStatus.Completed => (Brush)Application.Current.Resources["Brush.StatusSuccess"],
-                DesktopActivityStatus.Failed => (Brush)Application.Current.Resources["Brush.StatusError"],
-                _ => (Brush)Application.Current.Resources["Brush.ActivitySystem"]
+                DesktopActivityStatus.Completed => (Brush)Shade["Brush.StatusSuccess"],
+                DesktopActivityStatus.Failed => (Brush)Shade["Brush.StatusError"],
+                _ => (Brush)Shade["Brush.ActivitySystem"]
             };
 
             var card = new Border
             {
-                Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
+                Style = (Style)Shade["AuroraSurfaceCardStyle"],
                 CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(11, 7, 11, 7),
                 Margin = new Thickness(0, 0, 0, 5),
@@ -5437,7 +5377,7 @@ public partial class IslandWindow : Window
             var badgeText = new TextBlock
             {
                 Text = grp.CategoryBadge,
-                Style = (Style)Application.Current.Resources["Type.MicroSection"],
+                Style = (Style)Shade["Type.MicroSection"],
                 FontSize = 10,
                 Foreground = statusColor,
                 VerticalAlignment = VerticalAlignment.Center
@@ -5448,7 +5388,7 @@ public partial class IslandWindow : Window
             var titleBlock = new TextBlock
             {
                 Text = grp.Headline,
-                Style = (Style)Application.Current.Resources["Type.Body"],
+                Style = (Style)Shade["Type.Body"],
                 FontSize = 12,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center
@@ -5459,9 +5399,9 @@ public partial class IslandWindow : Window
             var timeOrCount = new TextBlock
             {
                 Text = grp.OperationCount > 1 ? $"{grp.OperationCount} ops · {ClockFormat.Short(grp.LastUpdatedAtUtc.LocalDateTime)}" : $"{ClockFormat.Short(grp.LastUpdatedAtUtc.LocalDateTime)}",
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Style = (Style)Shade["Type.Caption"],
                 FontSize = 11,
-                Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+                Foreground = (Brush)Shade["Brush.TextMuted"],
                 Margin = new Thickness(6, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center
             };
@@ -5488,9 +5428,9 @@ public partial class IslandWindow : Window
                 actRow.Children.Add(new TextBlock
                 {
                     Text = srcText,
-                    Style = (Style)Application.Current.Resources["Type.Caption"],
+                    Style = (Style)Shade["Type.Caption"],
                     FontSize = 10,
-                    Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+                    Foreground = (Brush)Shade["Brush.TextMuted"],
                     VerticalAlignment = VerticalAlignment.Center
                 });
 
@@ -5500,7 +5440,7 @@ public partial class IslandWindow : Window
                     var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
                     var pinBtn = new Button
                     {
-                        Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                        Style = (Style)Shade["PillTabButtonStyle"],
                         Padding = new Thickness(7, 1.5, 7, 1.5),
                         Margin = new Thickness(0, 0, 4, 0),
                         Content = "Pin"
@@ -5513,7 +5453,7 @@ public partial class IslandWindow : Window
                     };
                     var disBtn = new Button
                     {
-                        Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                        Style = (Style)Shade["PillTabButtonStyle"],
                         Padding = new Thickness(7, 1.5, 7, 1.5),
                         Content = "Dismiss"
                     };
@@ -5538,9 +5478,9 @@ public partial class IslandWindow : Window
                     detailsStack.Children.Add(new TextBlock
                     {
                         Text = d,
-                        Style = (Style)Application.Current.Resources["Type.Caption"],
+                        Style = (Style)Shade["Type.Caption"],
                         FontSize = 11,
-                        Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+                        Foreground = (Brush)Shade["Brush.TextMuted"],
                         TextTrimming = TextTrimming.CharacterEllipsis
                     });
                 }
@@ -5579,7 +5519,7 @@ public partial class IslandWindow : Window
                 ? new SolidColorBrush(Color.FromRgb(229, 115, 115))
                 : (entry.IsSuccess
                     ? new SolidColorBrush(Color.FromRgb(102, 212, 132))
-                    : (Brush)Application.Current.Resources["Brush.TextSecondary"]);
+                    : (Brush)Shade["Brush.TextSecondary"]);
 
             var row = new Grid { Margin = new Thickness(2, 2, 2, 4) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -5602,9 +5542,9 @@ public partial class IslandWindow : Window
             title.Children.Add(new TextBlock
             {
                 Text = name,
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Style = (Style)Shade["Type.Caption"],
                 FontSize = 12,
-                Foreground = (Brush)Application.Current.Resources["Brush.TextPrimary"],
+                Foreground = (Brush)Shade["Brush.TextPrimary"],
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
             if (!string.IsNullOrWhiteSpace(entry.OutcomeSummary) &&
@@ -5613,9 +5553,9 @@ public partial class IslandWindow : Window
                 title.Children.Add(new TextBlock
                 {
                     Text = entry.OutcomeSummary,
-                    Style = (Style)Application.Current.Resources["Type.Caption"],
+                    Style = (Style)Shade["Type.Caption"],
                     FontSize = 11,
-                    Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+                    Foreground = (Brush)Shade["Brush.TextMuted"],
                     TextTrimming = TextTrimming.CharacterEllipsis
                 });
             }
@@ -5625,9 +5565,9 @@ public partial class IslandWindow : Window
             var time = new TextBlock
             {
                 Text = ClockFormat.Short(entry.TimestampUtc.LocalDateTime),
-                Style = (Style)Application.Current.Resources["Type.MicroSection"],
+                Style = (Style)Shade["Type.MicroSection"],
                 FontSize = 10,
-                Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+                Foreground = (Brush)Shade["Brush.TextMuted"],
                 Margin = new Thickness(8, 0, 0, 0)
             };
             Grid.SetColumn(time, 3);
@@ -5666,18 +5606,18 @@ public partial class IslandWindow : Window
             r.Children.Add(new TextBlock
             {
                 Text = $"{app.AgentDisplayName} · {app.ProjectName}",
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Style = (Style)Shade["Type.Caption"],
                 FontSize = 11,
-                Foreground = (Brush)Application.Current.Resources["Brush.TextSecondary"],
+                Foreground = (Brush)Shade["Brush.TextSecondary"],
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 Margin = new Thickness(0, 0, 74, 0)
             });
             r.Children.Add(new TextBlock
             {
                 Text = app.IsProcessAlive ? "Open · Process" : "Closed",
-                Style = (Style)Application.Current.Resources["Type.MicroSection"],
+                Style = (Style)Shade["Type.MicroSection"],
                 FontSize = 10,
-                Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+                Foreground = (Brush)Shade["Brush.TextMuted"],
                 HorizontalAlignment = HorizontalAlignment.Right
             });
             AgentAppsDrawerList.Children.Add(r);
@@ -5694,7 +5634,7 @@ public partial class IslandWindow : Window
         {
             Height = 4,
             CornerRadius = new CornerRadius(2),
-            Background = (Brush)Application.Current.Resources["Brush.ControlFill"],
+            Background = (Brush)Shade["Brush.ControlFill"],
             VerticalAlignment = VerticalAlignment.Center,
             ClipToBounds = true
         };
@@ -5819,7 +5759,7 @@ public partial class IslandWindow : Window
                     Text = statusModeLabel,
                     FontSize = 10,
                     FontWeight = FontWeights.Medium,
-                    Foreground = isActive ? accentBrush : (Brush)Application.Current.Resources["Brush.TextMuted"],
+                    Foreground = isActive ? accentBrush : (Brush)Shade["Brush.TextMuted"],
                     Margin = new Thickness(8, 0, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center
                 };
@@ -5925,9 +5865,9 @@ public partial class IslandWindow : Window
             SelectedAgentRecentList.Children.Add(new TextBlock
             {
                 Text = text,
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Style = (Style)Shade["Type.Caption"],
                 FontSize = 11,
-                Foreground = fg ?? (Brush)Application.Current.Resources["Brush.TextSecondary"],
+                Foreground = fg ?? (Brush)Shade["Brush.TextSecondary"],
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 1, 0, 2)
             });
@@ -5951,9 +5891,9 @@ public partial class IslandWindow : Window
             SelectedAgentRecentList.Children.Add(new TextBlock
             {
                 Text = $"{ClockFormat.Long(rev.TimestampUtc.LocalDateTime)}  {AgentActivityAggregator.NormalizeRawSummary(rev.TaskSummary)}",
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Style = (Style)Shade["Type.Caption"],
                 FontSize = 11,
-                Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+                Foreground = (Brush)Shade["Brush.TextMuted"],
                 Margin = new Thickness(0, 1, 0, 1),
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
@@ -5996,7 +5936,7 @@ public partial class IslandWindow : Window
             if (!act.IsAvailable) continue;
             var btn = new Button
             {
-                Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                Style = (Style)Shade["PillTabButtonStyle"],
                 Content = act.Label,
                 Margin = new Thickness(0, 0, 6, 0),
                 Padding = new Thickness(11, 5, 11, 5)
@@ -6065,15 +6005,15 @@ public partial class IslandWindow : Window
                               || (value is null && string.IsNullOrEmpty(_historyProjectFilter));
                 var b = new Button
                 {
-                    Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                    Style = (Style)Shade["PillTabButtonStyle"],
                     Padding = new Thickness(9, 2.5, 9, 2.5),
                     Margin = new Thickness(0, 0, 4, 4),
                     Content = label
                 };
                 if (active)
                 {
-                    b.Background = (Brush)Application.Current.Resources["Brush.ElevatedCard"];
-                    b.Foreground = (Brush)Application.Current.Resources["Brush.TextPrimary"];
+                    b.Background = (Brush)Shade["Brush.ElevatedCard"];
+                    b.Foreground = (Brush)Shade["Brush.TextPrimary"];
                 }
                 b.Click += (_, _) =>
                 {
@@ -6100,7 +6040,7 @@ public partial class IslandWindow : Window
                 Text = _historyIsEmpty
                     ? (_settings.DesktopMemoryEnabled ? "Nothing here yet. Finished tasks, builds and downloads show up here." : HistoryOffText)
                     : "Nothing matches these filters.",
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Style = (Style)Shade["Type.Caption"],
                 Margin = new Thickness(4, 24, 4, 0),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 TextWrapping = TextWrapping.Wrap,
@@ -6116,11 +6056,11 @@ public partial class IslandWindow : Window
                 ? new SolidColorBrush(Color.FromRgb(229, 115, 115))
                 : (entry.IsSuccess
                     ? new SolidColorBrush(Color.FromRgb(102, 212, 132))
-                    : (Brush)Application.Current.Resources["Brush.TextSecondary"]);
+                    : (Brush)Shade["Brush.TextSecondary"]);
 
             var card = new Border
             {
-                Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
+                Style = (Style)Shade["AuroraSurfaceCardStyle"],
                 CornerRadius = new CornerRadius(11),
                 Padding = new Thickness(12, 8, 12, 8),
                 Margin = new Thickness(0, 0, 0, 6),
@@ -6136,7 +6076,7 @@ public partial class IslandWindow : Window
             left.Children.Add(new TextBlock
             {
                 Text = entry.Title,
-                Style = (Style)Application.Current.Resources["Type.Body"],
+                Style = (Style)Shade["Type.Body"],
                 FontSize = 13,
                 FontWeight = FontWeights.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis
@@ -6146,7 +6086,7 @@ public partial class IslandWindow : Window
             left.Children.Add(new TextBlock
             {
                 Text = $"{entry.CategoryLabel} · {entry.OutcomeSummary}{durPart}",
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Style = (Style)Shade["Type.Caption"],
                 FontSize = 11,
                 Foreground = statusBrush,
                 TextTrimming = TextTrimming.CharacterEllipsis
@@ -6158,16 +6098,16 @@ public partial class IslandWindow : Window
             rightStack.Children.Add(new TextBlock
             {
                 Text = $"{entry.TimestampUtc.LocalDateTime:MMM d}, {ClockFormat.Short(entry.TimestampUtc.LocalDateTime)}",
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Style = (Style)Shade["Type.Caption"],
                 FontSize = 11,
-                Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+                Foreground = (Brush)Shade["Brush.TextMuted"],
                 VerticalAlignment = VerticalAlignment.Center
             });
             if (!string.IsNullOrWhiteSpace(entry.TargetPath) && Directory.Exists(entry.TargetPath))
             {
                 var openBtn = new Button
                 {
-                    Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                    Style = (Style)Shade["PillTabButtonStyle"],
                     Padding = new Thickness(8, 3, 8, 3),
                     Content = "Open",
                     Margin = new Thickness(6, 0, 0, 0)
@@ -6188,9 +6128,9 @@ public partial class IslandWindow : Window
                     seqStack.Children.Add(new TextBlock
                     {
                         Text = note,
-                        Style = (Style)Application.Current.Resources["Type.Caption"],
+                        Style = (Style)Shade["Type.Caption"],
                         FontSize = 11,
-                        Foreground = (Brush)Application.Current.Resources["Brush.TextMuted"],
+                        Foreground = (Brush)Shade["Brush.TextMuted"],
                         TextTrimming = TextTrimming.CharacterEllipsis
                     });
                 }
@@ -6223,8 +6163,8 @@ public partial class IslandWindow : Window
         foreach (var (b, k) in agentBtns)
         {
             bool active = _historyAgentFilter == k;
-            b.Background = (Brush)Application.Current.Resources[active ? "Brush.ElevatedCard" : "Brush.ControlFill"];
-            b.Foreground = (Brush)Application.Current.Resources[active ? "Brush.TextPrimary" : "Brush.TextSecondary"];
+            b.Background = (Brush)Shade[active ? "Brush.ElevatedCard" : "Brush.ControlFill"];
+            b.Foreground = (Brush)Shade[active ? "Brush.TextPrimary" : "Brush.TextSecondary"];
         }
 
         (Button Btn, RecentActivityCategory Cat)[] catBtns =
@@ -6238,8 +6178,8 @@ public partial class IslandWindow : Window
         foreach (var (b, c) in catBtns)
         {
             bool active = _historyCategoryFilter == c;
-            b.Background = (Brush)Application.Current.Resources[active ? "Brush.ElevatedCard" : "Brush.ControlFill"];
-            b.Foreground = (Brush)Application.Current.Resources[active ? "Brush.TextPrimary" : "Brush.TextSecondary"];
+            b.Background = (Brush)Shade[active ? "Brush.ElevatedCard" : "Brush.ControlFill"];
+            b.Foreground = (Brush)Shade[active ? "Brush.TextPrimary" : "Brush.TextSecondary"];
         }
 
         (Button Btn, RecentActivityTimePeriod Period)[] timeBtns =
@@ -6251,8 +6191,8 @@ public partial class IslandWindow : Window
         foreach (var (b, p) in timeBtns)
         {
             bool active = _historyTimeFilter == p;
-            b.Background = (Brush)Application.Current.Resources[active ? "Brush.ElevatedCard" : "Brush.ControlFill"];
-            b.Foreground = (Brush)Application.Current.Resources[active ? "Brush.TextPrimary" : "Brush.TextSecondary"];
+            b.Background = (Brush)Shade[active ? "Brush.ElevatedCard" : "Brush.ControlFill"];
+            b.Foreground = (Brush)Shade[active ? "Brush.TextPrimary" : "Brush.TextSecondary"];
         }
     }
 
@@ -6316,7 +6256,7 @@ public partial class IslandWindow : Window
                 Text = collisions.Count == 0
                     ? "Attention Queue is clear — no pending approvals or errors."
                     : "0 pending approvals or errors — review active file overlap above.",
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Style = (Style)Shade["Type.Caption"],
                 Margin = new Thickness(4, 24, 4, 0),
                 HorizontalAlignment = HorizontalAlignment.Center
             });
@@ -6327,7 +6267,7 @@ public partial class IslandWindow : Window
         {
             var card = new Border
             {
-                Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
+                Style = (Style)Shade["AuroraSurfaceCardStyle"],
                 CornerRadius = new CornerRadius(12),
                 Padding = new Thickness(12, 8, 12, 8),
                 Margin = new Thickness(0, 0, 0, 6)
@@ -6337,7 +6277,7 @@ public partial class IslandWindow : Window
             stack.Children.Add(new TextBlock
             {
                 Text = item.Title,
-                Style = (Style)Application.Current.Resources["Type.Body"],
+                Style = (Style)Shade["Type.Body"],
                 FontSize = 13,
                 FontWeight = FontWeights.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis
@@ -6347,7 +6287,7 @@ public partial class IslandWindow : Window
                 stack.Children.Add(new TextBlock
                 {
                     Text = item.Detail,
-                    Style = (Style)Application.Current.Resources["Type.Caption"],
+                    Style = (Style)Shade["Type.Caption"],
                     FontSize = 12,
                     TextTrimming = TextTrimming.CharacterEllipsis
                 });
@@ -6370,7 +6310,7 @@ public partial class IslandWindow : Window
             AgentProjectsListPanel.Children.Add(new TextBlock
             {
                 Text = "No active or recent agent project workspaces.",
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Style = (Style)Shade["Type.Caption"],
                 Margin = new Thickness(4, 24, 4, 0),
                 HorizontalAlignment = HorizontalAlignment.Center
             });
@@ -6381,7 +6321,7 @@ public partial class IslandWindow : Window
         {
             var card = new Border
             {
-                Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
+                Style = (Style)Shade["AuroraSurfaceCardStyle"],
                 CornerRadius = new CornerRadius(12),
                 Padding = new Thickness(12, 9, 12, 9),
                 Margin = new Thickness(0, 0, 0, 6)
@@ -6395,7 +6335,7 @@ public partial class IslandWindow : Window
             stack.Children.Add(new TextBlock
             {
                 Text = $"{grp.ProjectName}{badge}",
-                Style = (Style)Application.Current.Resources["Type.Body"],
+                Style = (Style)Shade["Type.Body"],
                 FontSize = 13,
                 FontWeight = FontWeights.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis
@@ -6403,7 +6343,7 @@ public partial class IslandWindow : Window
             stack.Children.Add(new TextBlock
             {
                 Text = grp.SummaryLine + (grp.ActiveFiles.Count > 0 ? $" · {Path.GetFileName(grp.ActiveFiles[0])}" : ""),
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Style = (Style)Shade["Type.Caption"],
                 FontSize = 12,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
@@ -6414,7 +6354,7 @@ public partial class IslandWindow : Window
             {
                 var openBtn = new Button
                 {
-                    Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                    Style = (Style)Shade["PillTabButtonStyle"],
                     Content = "Folder",
                     Padding = new Thickness(9, 4, 9, 4),
                     VerticalAlignment = VerticalAlignment.Center
@@ -6507,7 +6447,9 @@ public partial class IslandWindow : Window
             IntelRadarListPanel.Children.Add(new TextBlock
             {
                 Text = "No recent builds, git pushes, tests, or Downloads activity captured yet.",
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Center,
+                Style = (Style)Shade["Type.Caption"],
                 Margin = new Thickness(4, 24, 4, 0),
                 HorizontalAlignment = HorizontalAlignment.Center
             });
@@ -6518,7 +6460,7 @@ public partial class IslandWindow : Window
         {
             var card = new Border
             {
-                Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
+                Style = (Style)Shade["AuroraSurfaceCardStyle"],
                 CornerRadius = new CornerRadius(12),
                 Padding = new Thickness(12, 8, 12, 8),
                 Margin = new Thickness(0, 0, 0, 6)
@@ -6528,7 +6470,7 @@ public partial class IslandWindow : Window
             stack.Children.Add(new TextBlock
             {
                 Text = DescribeActivity(act.DisplayBadge, act.Title),
-                Style = (Style)Application.Current.Resources["Type.Body"],
+                Style = (Style)Shade["Type.Body"],
                 FontSize = 13,
                 FontWeight = FontWeights.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis
@@ -6536,7 +6478,7 @@ public partial class IslandWindow : Window
             stack.Children.Add(new TextBlock
             {
                 Text = $"{ClockFormat.Long(act.LastUpdatedAtUtc.LocalDateTime)} · {act.Subtitle}",
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Style = (Style)Shade["Type.Caption"],
                 FontSize = 12,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
@@ -6567,7 +6509,7 @@ public partial class IslandWindow : Window
                 Text = string.IsNullOrWhiteSpace(term)
                     ? (_settings.DesktopMemoryEnabled ? "Nothing saved yet. Builds, downloads and agent tasks will show here." : HistoryOffText)
                     : $"Nothing found for \"{term}\".",
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Style = (Style)Shade["Type.Caption"],
                 Margin = new Thickness(4, 24, 4, 0),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 TextWrapping = TextWrapping.Wrap,
@@ -6580,7 +6522,7 @@ public partial class IslandWindow : Window
         {
             var card = new Border
             {
-                Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
+                Style = (Style)Shade["AuroraSurfaceCardStyle"],
                 CornerRadius = new CornerRadius(12),
                 Padding = new Thickness(12, 8, 12, 8),
                 Margin = new Thickness(0, 0, 0, 6)
@@ -6589,7 +6531,7 @@ public partial class IslandWindow : Window
             stack.Children.Add(new TextBlock
             {
                 Text = m.Title,
-                Style = (Style)Application.Current.Resources["Type.Body"],
+                Style = (Style)Shade["Type.Body"],
                 FontSize = 13,
                 FontWeight = FontWeights.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis
@@ -6597,7 +6539,7 @@ public partial class IslandWindow : Window
             stack.Children.Add(new TextBlock
             {
                 Text = $"{m.TimestampUtc.LocalDateTime:MMM d} {ClockFormat.Short(m.TimestampUtc.LocalDateTime)} · {m.Category} · {m.Summary}",
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Style = (Style)Shade["Type.Caption"],
                 FontSize = 12,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
@@ -6631,7 +6573,7 @@ public partial class IslandWindow : Window
                 Text = _settings.ClipboardMonitoringEnabled
                     ? "Copy code, URLs, JSON, tables, or errors to preview locally."
                     : "Smart Clipboard is disabled by default for privacy.",
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Style = (Style)Shade["Type.Caption"],
                 Margin = new Thickness(4, 24, 4, 0),
                 HorizontalAlignment = HorizontalAlignment.Center
             });
@@ -6642,7 +6584,7 @@ public partial class IslandWindow : Window
         {
             var card = new Border
             {
-                Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
+                Style = (Style)Shade["AuroraSurfaceCardStyle"],
                 CornerRadius = new CornerRadius(12),
                 Padding = new Thickness(12, 8, 12, 8),
                 Margin = new Thickness(0, 0, 0, 6)
@@ -6651,7 +6593,7 @@ public partial class IslandWindow : Window
             stack.Children.Add(new TextBlock
             {
                 Text = $"[{c.DetectedLanguageOrFormat}] {c.Title}",
-                Style = (Style)Application.Current.Resources["Type.Body"],
+                Style = (Style)Shade["Type.Body"],
                 FontSize = 13,
                 FontWeight = FontWeights.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis
@@ -6659,7 +6601,7 @@ public partial class IslandWindow : Window
             stack.Children.Add(new TextBlock
             {
                 Text = c.PreviewText,
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Style = (Style)Shade["Type.Caption"],
                 FontSize = 12,
                 MaxHeight = 36,
                 TextTrimming = TextTrimming.CharacterEllipsis
@@ -6727,21 +6669,21 @@ public partial class IslandWindow : Window
         });
     }
 
-    private static Brush GetAgentStateBrush(AgentActivityState state)
+    private Brush GetAgentStateBrush(AgentActivityState state)
     {
         return state switch
         {
             AgentActivityState.WaitingForApproval or AgentActivityState.WaitingForUserInput
-                => (Brush)Application.Current.Resources["Brush.StatusWarning"],
+                => (Brush)Shade["Brush.StatusWarning"],
             AgentActivityState.Failed
-                => (Brush)Application.Current.Resources["Brush.StatusError"],
+                => (Brush)Shade["Brush.StatusError"],
             AgentActivityState.Completed
-                => (Brush)Application.Current.Resources["Brush.StatusSuccess"],
+                => (Brush)Shade["Brush.StatusSuccess"],
             AgentActivityState.Discovered
-                => (Brush)Application.Current.Resources["Brush.TextSecondary"],
+                => (Brush)Shade["Brush.TextSecondary"],
             AgentActivityState.Unknown or AgentActivityState.Disconnected or AgentActivityState.Idle
-                => (Brush)Application.Current.Resources["Brush.TextMuted"],
-            _ => (Brush)Application.Current.Resources["Brush.ActivityAgent"]
+                => (Brush)Shade["Brush.TextMuted"],
+            _ => (Brush)Shade["Brush.ActivityAgent"]
         };
     }
 
@@ -6982,7 +6924,7 @@ public partial class IslandWindow : Window
             NotificationKind.AgentWaiting => ActivityVisualKind.Warning,
             NotificationKind.AgentError => ActivityVisualKind.Error,
             _ => ActivityVisualKind.Notification
-        });
+        }, this);
 
         NotifGlyphPath.Data = Geometry.Parse(kind switch
         {

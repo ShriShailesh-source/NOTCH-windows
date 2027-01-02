@@ -36,4 +36,5 @@
 - [x] **The pet waves a DONE sign when an agent finishes** (`305 / 305` tests)
 - [x] **Smoother pointer, lighter panels, even text** (`312 / 312` tests)
 - [x] **No false download errors from OneDrive** (`320 / 320` tests)
+- [x] **The chosen style dresses the whole island** (`331 / 331` tests)
 - [ ] **Before a wider release**: code signing, licence file, screen reader names

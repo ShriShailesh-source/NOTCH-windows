@@ -33,6 +33,7 @@ public sealed class IslandPet : Canvas
     private readonly Rectangle _leftPaw = Paw();
     private readonly Rectangle _rightPaw = Paw();
     private readonly TranslateTransform _move = new();
+    private Brush _body = Plain;
     private PetMood _mood = PetMood.Sleep;
     private bool _animate = true;
 
@@ -64,6 +65,12 @@ public sealed class IslandPet : Canvas
 
     public PetMood Mood => _mood;
 
+    /// <summary>His usual colour; orange and green keep meaning "asking" and "done".</summary>
+    public Brush Body
+    {
+        set { _body = value; Apply(); }
+    }
+
     public void SetMood(PetMood mood, bool animate)
     {
         if (mood == _mood && animate == _animate)
@@ -82,7 +89,7 @@ public sealed class IslandPet : Canvas
         _leftPaw.BeginAnimation(TopProperty, null);
         _rightPaw.BeginAnimation(TopProperty, null);
 
-        var colour = _mood switch { PetMood.Hop => Asking, PetMood.Celebrate => Done, _ => Plain };
+        var colour = _mood switch { PetMood.Hop => Asking, PetMood.Celebrate => Done, _ => _body };
         _face.Fill = _leftPaw.Fill = _rightPaw.Fill = colour;
 
         bool happy = _mood == PetMood.Celebrate;

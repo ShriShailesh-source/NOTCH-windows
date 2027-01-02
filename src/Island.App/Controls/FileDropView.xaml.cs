@@ -51,8 +51,8 @@ public partial class FileDropView : UserControl
             bool selected = string.Equals(item.FullPath, _selectedPath, StringComparison.OrdinalIgnoreCase);
             var card = new Border
             {
-                Style = (Style)Application.Current.Resources["AuroraSurfaceCardStyle"],
-                Background = (System.Windows.Media.Brush)Application.Current.Resources[selected ? "Brush.ElevatedCard" : "Brush.SurfaceCard"],
+                Style = (Style)FindResource("AuroraSurfaceCardStyle"),
+                Background = (System.Windows.Media.Brush)FindResource(selected ? "Brush.ElevatedCard" : "Brush.SurfaceCard"),
                 Padding = new Thickness(11, 7, 11, 7),
                 Margin = new Thickness(0, 0, 0, 5)
             };
@@ -61,24 +61,24 @@ public partial class FileDropView : UserControl
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var sp = new StackPanel();
-            sp.Children.Add(new TextBlock { Text = item.FileName, Style = (Style)Application.Current.Resources["Type.Body"], FontSize = 12, FontWeight = FontWeights.Medium, TextTrimming = TextTrimming.CharacterEllipsis });
+            sp.Children.Add(new TextBlock { Text = item.FileName, Style = (Style)FindResource("Type.Body"), FontSize = 12, FontWeight = FontWeights.Medium, TextTrimming = TextTrimming.CharacterEllipsis });
             string sizeNote = item.IsDirectory ? "Folder" : $"{item.SizeBytes / 1024.0:F1} KB";
-            sp.Children.Add(new TextBlock { Text = $"{sizeNote} · {item.FullPath}", Style = (Style)Application.Current.Resources["Type.Caption"], FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis });
+            sp.Children.Add(new TextBlock { Text = $"{sizeNote} · {item.FullPath}", Style = (Style)FindResource("Type.Caption"), FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis });
             Grid.SetColumn(sp, 0);
             g.Children.Add(sp);
 
             var btns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             string pathCopy = item.FullPath;
-            var expBtn = new Button { Style = (Style)Application.Current.Resources["PillTabButtonStyle"], Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(4, 0, 4, 0), Content = "Explorer" };
+            var expBtn = new Button { Style = (Style)FindResource("PillTabButtonStyle"), Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(4, 0, 4, 0), Content = "Explorer" };
             expBtn.Click += (_, _) =>
             {
                 try { Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{pathCopy}\"") { UseShellExecute = true }); } catch { }
             };
-            var selBtn = new Button { Style = (Style)Application.Current.Resources["PillTabButtonStyle"], Padding = new Thickness(8, 2, 8, 2), Content = selected ? "Selected" : "Select" };
+            var selBtn = new Button { Style = (Style)FindResource("PillTabButtonStyle"), Padding = new Thickness(8, 2, 8, 2), Content = selected ? "Selected" : "Select" };
             selBtn.Click += (_, _) => { _selectedPath = pathCopy; Render(); };
             btns.Children.Add(expBtn);
             btns.Children.Add(selBtn);
-            var rmBtn = new Button { Style = (Style)Application.Current.Resources["GhostIconButtonStyle"], Width = 22, Height = 22, Margin = new Thickness(4, 0, 0, 0), Content = "×", ToolTip = "Remove from shelf" };
+            var rmBtn = new Button { Style = (Style)FindResource("GhostIconButtonStyle"), Width = 22, Height = 22, Margin = new Thickness(4, 0, 0, 0), Content = "×", ToolTip = "Remove from shelf" };
             rmBtn.Click += (_, _) =>
             {
                 _engine.FileDrop.RemoveDroppedPath(pathCopy);

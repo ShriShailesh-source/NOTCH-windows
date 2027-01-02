@@ -4,6 +4,10 @@
 Completed — **Live Download Verification & BITS/Fullscreen Reliability Fixes** Verified (`144 / 144` tests, `--qa-verify-ui` `ExitCode 0`, Live `PID 44452` Real BITS `0%→98%→Done` + Downloader-Only Screen + Auto-Retreat, Local Only)
 
 ## Completed Tasks
+- **One style for the whole island (2 Jan 2027)**: Colour wash, Cover glow, Record deck and Dot matrix used to change only the home screen. `IslandStyle` now holds the one definition of each (background, accent, fonts, borders, bars, edge light, boards, pet), and `IslandWindow.Look.cs` puts it on the pill, date peek, every panel and tab, notifications, boards and both pets. Default adds nothing, and its pictures match the version before pixel for pixel apart from live numbers and moving bars. Switching fades for about a quarter of a second. Other windows keep the colour theme.
+  - Record deck and Dot matrix stay dark under the light theme. DONE stays green, Needs you and Time's up orange. Very pale covers are held back in Cover glow so words stay readable. Dots (Doto, OFL) are for headings and big numbers only.
+  - Checks: `IslandStyleTests` (same parts in each style, contrast for every theme and cover, whole island switches and nothing else, fade leaves nothing running) and `TextFitsTests` in all five styles.
+  - Verification: `331 / 331` tests with ISLAND stopped, `--qa-verify-ui` `9 / 9`, self-tests `33 / 33`.
 - **No false download errors (2 Jan 2027)**: OneDrive fetches small settings files through Windows BITS; they showed as `wct….tmp` downloads, and as failed ones while the PC was offline. Its host and any program's own `.tmp` file in the Temp folder are now ignored (`WindowsNativeDownloadHelper`).
   - Verification: `320 / 320` tests with ISLAND stopped, `--qa-verify-ui` `9 / 9`, self-tests `33 / 33`, and two real BITS jobs (the temporary one ignored, `movie.zip` shown).
 - **Smoother pointer, lighter panels, even text, v9.0.4 (30 Dec 2026)**: fixes from an outside review.

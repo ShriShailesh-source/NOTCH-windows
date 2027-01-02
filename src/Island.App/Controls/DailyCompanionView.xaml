@@ -45,14 +45,7 @@
             <Setter Property="Padding" Value="6,6,8,8" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="BorderBrush" Value="{DynamicResource Brush.GlassBorder}" />
-            <Setter Property="Background">
-                <Setter.Value>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#1C9DB4FF" Offset="0" />
-                        <GradientStop Color="#0AFFFFFF" Offset="1" />
-                    </LinearGradientBrush>
-                </Setter.Value>
-            </Setter>
+            <Setter Property="Background" Value="{DynamicResource Brush.Composer}" />
         </Style>
         <Style x:Key="BareInput" TargetType="TextBox" BasedOn="{StaticResource AuroraTextBoxStyle}">
             <Setter Property="Background" Value="Transparent" />

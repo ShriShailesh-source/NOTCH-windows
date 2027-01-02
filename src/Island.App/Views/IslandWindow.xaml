@@ -73,6 +73,8 @@
             </Border.Effect>
 
             <Grid>
+                <!-- What the chosen look draws behind everything -->
+                <Border x:Name="LookBackdrop" CornerRadius="{Binding CornerRadius, ElementName=CapsuleRoot}" IsHitTestVisible="False" />
                 <!-- Signature Aurora Edge rim glow (activity-aware, fades cleanly to 0 when idle) -->
                 <Border x:Name="AuroraEdgeBorder"
                         Margin="-1"
@@ -105,7 +107,7 @@
                       Background="Transparent"
                       Cursor="Hand"
                       MouseLeftButtonUp="OnCompactClicked">
-                    <TextBlock x:Name="PeekTimeText" FontSize="30" FontWeight="SemiBold" Margin="20,12,0,0"
+                    <TextBlock x:Name="PeekTimeText" FontFamily="{DynamicResource Font.Display}" FontSize="30" FontWeight="SemiBold" Margin="20,12,0,0"
                                HorizontalAlignment="Left" VerticalAlignment="Top"
                                Foreground="{DynamicResource Brush.TextPrimary}" />
                     <TextBlock x:Name="PeekDateText" FontSize="13" Margin="0,26,20,0"
@@ -209,7 +211,7 @@
                                 Margin="0,0,6,0">
                             <TextBlock x:Name="CompactLiveTimerText"
                                        Text="25:00"
-                                       FontFamily="{StaticResource Font.Text}"
+                                       FontFamily="{DynamicResource Font.Text}"
                                        FontSize="12"
                                        FontWeight="SemiBold"
                                        Foreground="{DynamicResource Brush.AccentPrimary}" />
@@ -383,8 +385,6 @@
                             </Setter>
                         </Style>
                     </Grid.Resources>
-                    <Ellipse x:Name="HomeGlow" Width="380" Height="250" Margin="0,-30,0,0" VerticalAlignment="Top" HorizontalAlignment="Center"
-                             IsHitTestVisible="False" Visibility="Collapsed" />
                     <Grid Margin="14,12,14,12">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="28" />
@@ -421,7 +421,7 @@
 
                             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                                 <Button Style="{StaticResource IslandIconButtonStyle}" Width="28" Height="28" Margin="0,0,4,0"
-                                        Click="OnCycleHomeStyleClicked" ToolTip="Change home style">
+                                        Click="OnCycleHomeStyleClicked" ToolTip="Change style">
                                     <Path Width="13" Height="13" Stretch="Uniform" Fill="{DynamicResource Brush.AccentPrimary}"
                                           Data="M12,22A10,10 0 0,1 2,12A10,10 0 0,1 12,2C17.5,2 22,6 22,11A6,6 0 0,1 16,17H14.2C13.9,17 13.7,17.2 13.7,17.5C13.7,17.6 13.8,17.7 13.8,17.8C14.2,18.3 14.4,18.9 14.4,19.5C14.5,20.9 13.4,22 12,22M6.5,10A1.5,1.5 0 0,0 5,11.5A1.5,1.5 0 0,0 6.5,13A1.5,1.5 0 0,0 8,11.5A1.5,1.5 0 0,0 6.5,10M9.5,6A1.5,1.5 0 0,0 8,7.5A1.5,1.5 0 0,0 9.5,9A1.5,1.5 0 0,0 11,7.5A1.5,1.5 0 0,0 9.5,6M14.5,6A1.5,1.5 0 0,0 13,7.5A1.5,1.5 0 0,0 14.5,9A1.5,1.5 0 0,0 16,7.5A1.5,1.5 0 0,0 14.5,6M17.5,10A1.5,1.5 0 0,0 16,11.5A1.5,1.5 0 0,0 17.5,13A1.5,1.5 0 0,0 19,11.5A1.5,1.5 0 0,0 17.5,10Z" />
                                 </Button>
@@ -713,19 +713,6 @@
 
                         <!-- Dot matrix: a little retro gadget, with a dot clock and block meters -->
                         <Canvas x:Name="DotRoot" Visibility="Collapsed" Grid.Row="2" Grid.RowSpan="5" Width="388" Height="232">
-                            <Rectangle Width="388" Height="232" IsHitTestVisible="False">
-                                <Rectangle.Fill>
-                                    <DrawingBrush TileMode="Tile" Viewport="0,0,10,10" ViewportUnits="Absolute" Viewbox="0,0,10,10" ViewboxUnits="Absolute">
-                                        <DrawingBrush.Drawing>
-                                            <GeometryDrawing Brush="#14FFFFFF">
-                                                <GeometryDrawing.Geometry>
-                                                    <EllipseGeometry Center="5,5" RadiusX="1" RadiusY="1" />
-                                                </GeometryDrawing.Geometry>
-                                            </GeometryDrawing>
-                                        </DrawingBrush.Drawing>
-                                    </DrawingBrush>
-                                </Rectangle.Fill>
-                            </Rectangle>
                             <Canvas x:Name="DotClock" Canvas.Left="6" Canvas.Top="6" />
                             <TextBlock Canvas.Left="178" Canvas.Top="4" Text="CPU" FontFamily="{StaticResource DotFont}" FontSize="12" FontWeight="Bold" Foreground="#FFB4BCCB" />
                             <StackPanel x:Name="DotCpuBar" Canvas.Left="214" Canvas.Top="5" Orientation="Horizontal" />
@@ -844,7 +831,7 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
 
-                            <Border Grid.Column="0"
+                            <Border x:Name="MediaArtFrame" Grid.Column="0"
                                     Width="96" Height="96"
                                     CornerRadius="22"
                                     Background="{DynamicResource Brush.SurfaceCard}"
@@ -861,6 +848,14 @@
                                             <RectangleGeometry Rect="0,0,94,94" RadiusX="21" RadiusY="21" />
                                         </Image.Clip>
                                     </Image>
+                                    <!-- Record deck: the cover is a record, with grooves and a hole -->
+                                    <Grid x:Name="MediaArtHole" Visibility="Collapsed" IsHitTestVisible="False">
+                                        <Ellipse Width="94" Height="94" Stroke="#D9131014" StrokeThickness="15" />
+                                        <Ellipse Width="88" Height="88" Stroke="#26FFFFFF" StrokeThickness="0.8" />
+                                        <Ellipse Width="80" Height="80" Stroke="#1AFFFFFF" StrokeThickness="0.8" />
+                                        <Ellipse Width="72" Height="72" Stroke="#26FFFFFF" StrokeThickness="0.8" />
+                                        <Ellipse Width="9" Height="9" Fill="#FF110E0D" />
+                                    </Grid>
                                 </Grid>
                             </Border>
 
@@ -901,7 +896,7 @@
                                   MouseLeftButtonUp="OnMediaSeekUp" LostMouseCapture="OnMediaSeekLost">
                                 <Border Height="5" CornerRadius="2.5" Background="{DynamicResource Brush.ProgressTrack}" VerticalAlignment="Center" />
                                 <Border x:Name="MediaProgressFill" Height="5" CornerRadius="2.5" HorizontalAlignment="Left" Width="0"
-                                        Background="{DynamicResource Brush.AccentPrimary}" VerticalAlignment="Center" />
+                                        Background="{DynamicResource Brush.Progress}" VerticalAlignment="Center" />
                                 <Ellipse x:Name="MediaProgressThumb" Width="11" Height="11" HorizontalAlignment="Left" VerticalAlignment="Center"
                                          Fill="{DynamicResource Brush.TextPrimary}" IsHitTestVisible="False" Visibility="Collapsed" />
                             </Grid>
@@ -1253,13 +1248,15 @@
                         </Grid>
 
                         <Grid Grid.Row="2" Width="124" Height="124">
-                            <Ellipse Stroke="{DynamicResource Brush.ControlFill}" StrokeThickness="8" />
-                            <Ellipse x:Name="LiveActivityRing" Stroke="{DynamicResource Brush.ActivitySystem}" StrokeThickness="8"
-                                     StrokeDashArray="100 0" RenderTransformOrigin="0.5,0.5">
-                                <Ellipse.RenderTransform>
-                                    <RotateTransform Angle="-90" />
-                                </Ellipse.RenderTransform>
-                            </Ellipse>
+                            <Grid Background="Transparent" OpacityMask="{DynamicResource Mask.Ring}">
+                                <Ellipse Stroke="{DynamicResource Brush.ControlFill}" StrokeThickness="8" />
+                                <Ellipse x:Name="LiveActivityRing" Stroke="{DynamicResource Brush.Ring}" StrokeThickness="8"
+                                         StrokeDashArray="100 0" RenderTransformOrigin="0.5,0.5">
+                                    <Ellipse.RenderTransform>
+                                        <RotateTransform Angle="-90" />
+                                    </Ellipse.RenderTransform>
+                                </Ellipse>
+                            </Grid>
                             <TextBlock x:Name="LiveActivityTimerDisplay" Text="25:00" Style="{StaticResource Type.DisplayTitle}"
                                        FontSize="24" LineHeight="32" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Grid>
@@ -1771,9 +1768,12 @@
             <Border.RenderTransform>
                 <TranslateTransform x:Name="SplitBubbleShift" />
             </Border.RenderTransform>
-            <TextBlock x:Name="SplitBubbleText" FontFamily="{StaticResource Font.Text}" FontSize="11" FontWeight="SemiBold"
+            <TextBlock x:Name="SplitBubbleText" FontFamily="{DynamicResource Font.Text}" FontSize="11" FontWeight="SemiBold"
                        Foreground="{DynamicResource Brush.AccentPrimary}"
                        HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
+
+        <!-- How the island looked before, fading away over the new look -->
+        <Image x:Name="LookFade" Visibility="Collapsed" IsHitTestVisible="False" Stretch="Fill" />
     </Grid>
 </Window>

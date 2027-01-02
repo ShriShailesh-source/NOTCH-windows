@@ -248,6 +248,8 @@ public sealed record ThemePalette(
         resources["Brush.ControlHover"] = new SolidColorBrush(SubtleControlHover);
         resources["Brush.ProgressTrack"] = new SolidColorBrush(ProgressTrack);
         resources["Value.ShadowOpacity"] = ShadowOpacity;
+        resources["Brush.Progress"] = new SolidColorBrush(AccentPrimary);
+        resources["Brush.Ring"] = new SolidColorBrush(ActivitySystem);
 
         resources["Radius.Card"] = new CornerRadius(Math.Round(14.0 * rScale, 1));
         resources["Radius.Control"] = new CornerRadius(Math.Round(10.0 * rScale, 1));

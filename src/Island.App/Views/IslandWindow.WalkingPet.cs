@@ -51,6 +51,8 @@ public partial class IslandWindow
             _walkingPet = new WalkingPet();
             Closed += (_, _) => _walkingPet.Close();
         }
+        if (_look is not null)
+            _walkingPet.Skin = _look.Pet;
         _walkingPet.Walk(_targetMonitor.BoundsPx, _targetMonitor.ScaleFactor);
     }
 }

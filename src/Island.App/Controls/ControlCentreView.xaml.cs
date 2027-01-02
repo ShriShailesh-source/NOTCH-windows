@@ -114,7 +114,7 @@ public partial class ControlCentreView : UserControl
             AppSessionsListPanel.Children.Add(new TextBlock
             {
                 Text = "No active application audio streams right now.",
-                Style = (Style)Application.Current.Resources["Type.Caption"],
+                Style = (Style)FindResource("Type.Caption"),
                 Margin = new Thickness(4, 12, 4, 0),
                 HorizontalAlignment = HorizontalAlignment.Center
             });
@@ -139,7 +139,7 @@ public partial class ControlCentreView : UserControl
             badge.Child = new TextBlock
             {
                 Text = label[..1].ToUpperInvariant(),
-                Style = (Style)Application.Current.Resources["Type.Headline"],
+                Style = (Style)FindResource("Type.Headline"),
                 FontSize = 13,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
@@ -151,7 +151,7 @@ public partial class ControlCentreView : UserControl
             {
                 Text = label,
                 ToolTip = label,
-                Style = (Style)Application.Current.Resources["Type.Body"],
+                Style = (Style)FindResource("Type.Body"),
                 FontSize = 12,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 Opacity = app.IsMuted ? 0.5 : 1.0
@@ -180,7 +180,7 @@ public partial class ControlCentreView : UserControl
             icon.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, app.IsMuted ? "Brush.TextMuted" : "Brush.TextPrimary");
             var mb = new Button
             {
-                Style = (Style)Application.Current.Resources["IslandIconButtonStyle"],
+                Style = (Style)FindResource("IslandIconButtonStyle"),
                 Width = 30,
                 Height = 30,
                 HorizontalAlignment = HorizontalAlignment.Right,
@@ -277,12 +277,12 @@ public partial class ControlCentreView : UserControl
             bool active = string.Equals(p.PersonaId, activeId, StringComparison.OrdinalIgnoreCase);
             var btn = new Button
             {
-                Style = (Style)Application.Current.Resources["PillTabButtonStyle"],
+                Style = (Style)FindResource("PillTabButtonStyle"),
                 Content = p.Name,
                 Padding = new Thickness(10, 4, 10, 4),
                 Margin = new Thickness(0, 0, 5, 5),
-                Background = (Brush)Application.Current.Resources[active ? "Brush.ElevatedCard" : "Brush.ControlFill"],
-                Foreground = (Brush)Application.Current.Resources[active ? "Brush.AccentPrimary" : "Brush.TextSecondary"]
+                Background = (Brush)FindResource(active ? "Brush.ElevatedCard" : "Brush.ControlFill"),
+                Foreground = (Brush)FindResource(active ? "Brush.AccentPrimary" : "Brush.TextSecondary")
             };
             string pid = p.PersonaId;
             btn.Click += (_, _) =>
@@ -338,8 +338,8 @@ public partial class ControlCentreView : UserControl
         foreach (var (b, c) in map)
         {
             bool active = c.Visibility == Visibility.Visible;
-            b.Background = active ? (Brush)Application.Current.Resources["Brush.ControlHover"] : Brushes.Transparent;
-            b.Foreground = (Brush)Application.Current.Resources[active ? "Brush.TextPrimary" : "Brush.TextSecondary"];
+            b.Background = active ? (Brush)FindResource("Brush.ControlHover") : Brushes.Transparent;
+            b.Foreground = (Brush)FindResource(active ? "Brush.TextPrimary" : "Brush.TextSecondary");
         }
     }
 

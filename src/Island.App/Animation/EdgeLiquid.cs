@@ -41,6 +41,31 @@ public sealed class EdgeLiquid : FrameworkElement
         IsVisibleChanged += (_, _) => UpdateRunning();
     }
 
+    /// <summary>The colours of the light; none puts its own back.</summary>
+    public void Paint((Color Near, Color Far)? light)
+    {
+        static void Set(RadialGradientBrush brush, Color first, Color rest)
+        {
+            for (int i = 0; i < brush.GradientStops.Count; i++)
+            {
+                var to = i == 0 ? first : rest;
+                brush.GradientStops[i].Color = Color.FromArgb(brush.GradientStops[i].Color.A, to.R, to.G, to.B);
+            }
+        }
+        if (light is { } l)
+        {
+            Set(_pool, l.Near, l.Near);
+            Set(_deep, l.Far, l.Far);
+            Set(_glow, l.Near, l.Near);
+            return;
+        }
+        var blue = Color.FromRgb(0x3C, 0x8C, 0xFF);
+        var violet = Color.FromRgb(0x8D, 0x6B, 0xFF);
+        Set(_pool, Color.FromRgb(0x7F, 0xF0, 0xFF), blue);
+        Set(_deep, violet, violet);
+        Set(_glow, Color.FromRgb(0x5A, 0xC8, 0xFF), blue);
+    }
+
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);

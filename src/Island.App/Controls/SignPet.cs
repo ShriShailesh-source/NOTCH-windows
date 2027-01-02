@@ -18,6 +18,8 @@ public sealed class SignPet : Canvas
 
     private readonly TranslateTransform _drop = new();
     private readonly RotateTransform _tilt = new() { CenterX = 48, CenterY = 14 };
+    private readonly List<Shape> _skin = new();
+    private readonly TextBlock _done;
     private int _run; // tells an animation that has been replaced from the one running now
 
     public SignPet()
@@ -29,7 +31,9 @@ public sealed class SignPet : Canvas
 
         var body = new Canvas { Width = 96, Height = 58, RenderTransform = _drop };
         // Reaches up behind the pill, so there is no gap when he dips
-        IslandPet.Place(body, new Path { Data = Geometry.Parse("M0,-10 L36,-10 L36,7 A18,12 0 0 1 0,7 Z"), Fill = IslandPet.Plain }, 30, 0);
+        var head = new Path { Data = Geometry.Parse("M0,-10 L36,-10 L36,7 A18,12 0 0 1 0,7 Z"), Fill = IslandPet.Plain };
+        _skin.Add(head);
+        IslandPet.Place(body, head, 30, 0);
         IslandPet.Place(body, IslandPet.Smile(), 40, 6);
         IslandPet.Place(body, IslandPet.Smile(), 51, 6);
 
@@ -37,7 +41,7 @@ public sealed class SignPet : Canvas
         IslandPet.Place(held, new Border
         {
             Width = 66, Height = 27, CornerRadius = new CornerRadius(5), Background = SplitFlapBoard.Green,
-            Child = new TextBlock
+            Child = _done = new TextBlock
             {
                 Text = Core.Models.FlapBoardText.Done, Foreground = IslandPet.Dark, FontSize = 16, FontWeight = FontWeights.Bold,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
@@ -47,10 +51,18 @@ public sealed class SignPet : Canvas
         {
             var paw = IslandPet.Paw();
             paw.Fill = IslandPet.Plain;
+            _skin.Add(paw);
             IslandPet.Place(held, paw, x, 24);
         }
         body.Children.Add(held);
         Children.Add(body);
+    }
+
+    public void Dress(Themes.IslandStyle look)
+    {
+        foreach (var part in _skin)
+            part.Fill = new SolidColorBrush(look.Pet);
+        _done.FontFamily = look.TextFont;
     }
 
     public bool IsClimbing { get; private set; }
