@@ -4,6 +4,9 @@
 Completed — **Live Download Verification & BITS/Fullscreen Reliability Fixes** Verified (`144 / 144` tests, `--qa-verify-ui` `ExitCode 0`, Live `PID 44452` Real BITS `0%→98%→Done` + Downloader-Only Screen + Auto-Retreat, Local Only)
 
 ## Completed Tasks
+- **The Network badge tells the truth (2 Jan 2027)**: it used to say Strong from the Wi-Fi signal alone, also on a hotspot without internet. `InternetCheckService` now asks a small HTTPS page (a second one if the first fails or is slow) and pings for the response time. The badge says Good, Slow (ping from 300 ms, or a website from 2 s) or No internet. A blocked ping alone never means No internet.
+  - It checks when the Network tab opens and every 15 seconds while it is on screen, never otherwise. Signal strength has its own line, `Signal to hotspot/router`.
+  - Verification: `360 / 360` tests with ISLAND stopped (`InternetCheckTests` is new), `--qa-verify-ui` `9 / 9`, self-tests `33 / 33`.
 - **Colour wash and Cover glow removed, MIT licence (2 Jan 2027)**: six styles are left, as the two looked too much like Default. The picker has three larger pictures in a row. `HomeStyleConverter` turns a saved style that no longer exists into Default; without it the whole settings file would have been reset.
   - Verification: `345 / 345` tests with ISLAND stopped, `--qa-verify-ui` `9 / 9`, self-tests `33 / 33`.
 - **Titanium, Studio and Stealth, and a style picker (2 Jan 2027)**: three new styles, each with its own home screen (`HomeScene.xaml`) but the same buttons in the same order. Titanium is brushed metal with a watch dial, Studio is ivory keys with a screen and a knob, Stealth is black with one lime block. The dial, knob, clock and numbers show real values; with no timer running the dial tells the time.

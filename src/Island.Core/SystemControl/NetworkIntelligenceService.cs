@@ -13,19 +13,10 @@ public sealed record NetworkAdapterSummary(
     double DownloadKBps,
     double UploadKBps,
     string? WifiSsid,
-    int? WifiSignalPercent,
-    string ConnectionQuality);
-
-public sealed record NetworkLatencyResult(
-    bool Success,
-    string Host,
-    long? RoundtripMs,
-    string StatusText,
-    DateTimeOffset MeasuredUtc);
+    int? WifiSignalPercent);
 
 /// <summary>
-/// Lightweight real-time network telemetry & on-demand ICMP check.
-/// Never runs continuous background speed tests.
+/// Speed and Wi-Fi signal of the network in use, read when asked.
 /// </summary>
 public sealed class NetworkIntelligenceService
 {
@@ -37,12 +28,6 @@ public sealed class NetworkIntelligenceService
     private readonly Queue<double> _downloadHistoryKBps = new(24);
     private DateTimeOffset _lastWifiProbeUtc = DateTimeOffset.MinValue;
     private (string? Ssid, int? Signal) _cachedWifi = (null, null);
-    private NetworkLatencyResult? _lastLatency;
-
-    public NetworkLatencyResult? LastLatencyResult
-    {
-        get { lock (_sync) return _lastLatency; }
-    }
 
     public IReadOnlyList<double> DownloadHistoryKBps
     {
@@ -64,7 +49,7 @@ public sealed class NetworkIntelligenceService
 
         if (active is null)
         {
-            return new NetworkAdapterSummary("No network adapter", "Disconnected", false, 0, 0, 0, null, null, "Offline");
+            return new NetworkAdapterSummary("No network adapter", "Disconnected", false, 0, 0, 0, null, null);
         }
 
         long rxTotal = 0;
@@ -109,11 +94,6 @@ public sealed class NetworkIntelligenceService
             (ssid, signal) = ProbeWifiCached();
 
         bool isUp = active.OperationalStatus == OperationalStatus.Up;
-        string quality = !isUp
-            ? "Offline"
-            : (signal.HasValue
-                ? (signal >= 70 ? "Strong" : (signal >= 40 ? "Fair" : "Weak"))
-                : "Connected");
 
         return new NetworkAdapterSummary(
             AdapterName: active.Name,
@@ -123,29 +103,7 @@ public sealed class NetworkIntelligenceService
             DownloadKBps: downKBps,
             UploadKBps: upKBps,
             WifiSsid: ssid,
-            WifiSignalPercent: signal,
-            ConnectionQuality: quality);
-    }
-
-    public async Task<NetworkLatencyResult> RunLatencyCheckAsync(string host = "1.1.1.1", CancellationToken ct = default)
-    {
-        var now = DateTimeOffset.UtcNow;
-        try
-        {
-            using var ping = new Ping();
-            var reply = await ping.SendPingAsync(host, 2500).WaitAsync(ct).ConfigureAwait(false);
-            var res = reply.Status == IPStatus.Success
-                ? new NetworkLatencyResult(true, host, reply.RoundtripTime, $"{reply.RoundtripTime} ms ({host})", now)
-                : new NetworkLatencyResult(false, host, null, $"Ping {reply.Status}", now);
-            lock (_sync) _lastLatency = res;
-            return res;
-        }
-        catch (Exception ex)
-        {
-            var err = new NetworkLatencyResult(false, host, null, $"Unavailable ({ex.GetType().Name})", now);
-            lock (_sync) _lastLatency = err;
-            return err;
-        }
+            WifiSignalPercent: signal);
     }
 
     private (string? Ssid, int? Signal) ProbeWifiCached()

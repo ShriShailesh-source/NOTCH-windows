@@ -79,7 +79,7 @@ It installs to `%LocalAppData%\Programs\ISLAND`. `Uninstall-ISLAND.ps1` removes 
 
 ## Privacy
 
-Your data stays on your PC, including an activity history (recent downloads, builds and AI agent tasks, with the commands they run). It is off until you turn it on in the welcome tour or in Settings, where you can also clear it. The app goes online for weather (Open-Meteo, for the city you type in) and currency rates (open.er-api.com), and asks GitHub about once a day whether there is a new version. Settings > Behaviour > Look for updates turns that last one off. Clipboard preview is off until you turn it on. Screenshot pop-ups can be turned off with notifications in Settings.
+Your data stays on your PC, including an activity history (recent downloads, builds and AI agent tasks, with the commands they run). It is off until you turn it on in the welcome tour or in Settings, where you can also clear it. The app goes online for weather (Open-Meteo, for the city you type in) and currency rates (open.er-api.com), makes a tiny check with Cloudflare (or Google, if that gets no answer) while the Network tab is open to see whether the internet works, and asks GitHub about once a day whether there is a new version. Settings > Behaviour > Look for updates turns that last one off. Clipboard preview is off until you turn it on. Screenshot pop-ups can be turned off with notifications in Settings.
 
 ## Testing
 

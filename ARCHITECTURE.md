@@ -26,7 +26,7 @@ DYNAMIC-ISLAND/
 │   │   │                                 # VisibilityPolicyService, FullscreenDetectorService, StartupService, SystemMonitorService,
 │   │   │                                 # NotificationQueueService, LiveActivityService, AppLogger
 │   │   ├── State/                        # IslandStateMachine (13 visual states + target capsule geometries)
-│   │   ├── SystemControl/                # AudioControlService (COM Core Audio), NetworkIntelligenceService,
+│   │   ├── SystemControl/                # AudioControlService (COM Core Audio), NetworkIntelligenceService, InternetCheckService,
 │   │   │                                 # WindowsQuickControlsService, LauncherIndexService
 │   │   └── Utilities/                    # MiniToolsAndFileDropService (Math, Units, Offline QR, Color Picker, File Drop)
 │   ├── Island.Bridge/                    # Hook bridge CLI (ISLAND-Bridge.exe) -> Named Pipe (--emit-empty-json, --ping)

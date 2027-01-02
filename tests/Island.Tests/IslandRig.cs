@@ -5,6 +5,7 @@ using Island.Core.Intelligence;
 using Island.Core.Models;
 using Island.Core.Services;
 using Island.Core.State;
+using Island.Core.SystemControl;
 
 namespace Island.Tests;
 
@@ -86,6 +87,7 @@ internal sealed class IslandRig(IslandWindow win, IslandStateMachine states, Not
         var win = new IslandWindow(settingsSvc, new DisplayMonitorService(), new SmtcMediaService(),
             calendar, new SystemMonitorService(), queue, timer,
             new FullscreenDetectorService(), router, history, states, suppressEnvironmentHooks: true, intelligenceEngine: engine);
+        win.ControlCentrePanel.CheckInternet = _ => Task.FromResult(InternetCheckService.Judge(null, TimeSpan.FromSeconds(3), DateTimeOffset.Now)); // tests stay off the internet
         try { test(new IslandRig(win, states, queue, timer, router, settings, engine, calendar)); }
         finally { win.Close(); }
     });

@@ -22,6 +22,7 @@ public partial class ControlCentreView : UserControl
     public ControlCentreView()
     {
         InitializeComponent();
+        NetworkTab.IsVisibleChanged += (_, _) => WatchInternet();
     }
 
     public void Initialize(UnifiedIntelligenceEngine engine, SettingsService settingsService)
@@ -234,16 +235,59 @@ public partial class ControlCentreView : UserControl
         var engine = _engine!;
         var net = await Task.Run(() => engine.Network.SamplePrimaryAdapter());
         NetAdapterText.Text = net.AdapterName;
-        NetQualityText.Text = net.ConnectionQuality;
         ShowSpeed(NetDownText, NetDownTextUnit, net.DownloadKBps);
         ShowSpeed(NetUpText, NetUpTextUnit, net.UploadKBps);
         NetSpeedText.Text = $"Link speed {net.LinkSpeedMbps} Mbps";
         NetWifiText.Text = !string.IsNullOrWhiteSpace(net.WifiSsid)
-            ? $"Wi-Fi: {net.WifiSsid} · Signal {net.WifiSignalPercent}%"
+            ? $"Wi-Fi: {net.WifiSsid}"
             : $"{net.InterfaceType} interface";
+        NetSignalText.Text = $"Signal to hotspot/router: {net.WifiSignalPercent}%";
+        NetSignalText.Visibility = net.WifiSignalPercent.HasValue ? Visibility.Visible : Visibility.Collapsed;
+    }
 
-        if (_engine.Network.LastLatencyResult is { } lat)
-            NetLatencyText.Text = $"Last check ({ClockFormat.Long(lat.MeasuredUtc.LocalDateTime)}): {lat.StatusText}";
+    /// <summary>How the internet is checked and how often; tests put their own in.</summary>
+    internal Func<CancellationToken, Task<InternetCheckResult>>? CheckInternet { get; set; }
+    internal TimeSpan InternetCheckEvery { get; set; } = TimeSpan.FromSeconds(15);
+
+    private CancellationTokenSource? _internetWatch;
+
+    // Checks at once and then every 15 seconds, only while the Network tab is on screen
+    private async void WatchInternet()
+    {
+        _internetWatch?.Cancel();
+        _internetWatch = null;
+        if (!NetworkTab.IsVisible) return;
+
+        var watch = _internetWatch = new CancellationTokenSource();
+        ShowInternet(null);
+        var check = CheckInternet ??= new InternetCheckService().CheckAsync;
+        try
+        {
+            while (true)
+            {
+                var next = Task.Delay(InternetCheckEvery, watch.Token);
+                var result = await check(watch.Token);
+                if (watch.IsCancellationRequested) return;
+                ShowInternet(result);
+                await next;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void ShowInternet(InternetCheckResult? result)
+    {
+        NetQualityText.Text = result?.Badge ?? "Checking…";
+        NetQualityText.SetResourceReference(TextBlock.ForegroundProperty, result?.Quality switch
+        {
+            InternetQuality.Good => "Brush.StatusSuccess",
+            InternetQuality.Slow => "Brush.StatusWarning",
+            InternetQuality.NoInternet => "Brush.StatusError",
+            _ => "Brush.TextSecondary"
+        });
+        NetLatencyText.Text = result is null ? "Checking…" : $"{result.Detail} · {ClockFormat.Long(result.MeasuredUtc.LocalDateTime)}";
     }
 
     private async void RenderBrightness()
@@ -380,13 +424,7 @@ public partial class ControlCentreView : UserControl
         }
     }
 
-    private async void OnPingTestClicked(object sender, RoutedEventArgs e)
-    {
-        if (_engine is null) return;
-        NetLatencyText.Text = "Pinging 1.1.1.1…";
-        var res = await _engine.Network.RunLatencyCheckAsync("1.1.1.1");
-        NetLatencyText.Text = res.StatusText;
-    }
+    private void OnTestInternetClicked(object sender, RoutedEventArgs e) => WatchInternet();
 
     private void OnBrightnessChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {

@@ -39,4 +39,5 @@
 - [x] **The chosen style dresses the whole island** (`331 / 331` tests)
 - [x] **Titanium, Studio and Stealth, and a style picker** (`342 / 342` tests)
 - [x] **Two look-alike styles removed, MIT licence added** (`345 / 345` tests)
+- [x] **The Network badge shows the real connection** (`360 / 360` tests)
 - [ ] **Before a wider release**: code signing, screen reader names
