@@ -28,7 +28,7 @@ public sealed class StylePickerView : UniformGrid
 
     public StylePickerView()
     {
-        Columns = 4;
+        Columns = 3;
         foreach (var style in Enum.GetValues<HomeScreenStyle>())
             Children.Add((_cards[style] = MakeCard(style)).Button);
 
@@ -53,7 +53,7 @@ public sealed class StylePickerView : UniformGrid
     public HomeScreenStyle Selected { get; private set; }
     internal Button CardFor(HomeScreenStyle style) => _cards[style].Button;
 
-    public void Show(AppSettings settings, HomeScreenStyle selected, Color? cover, HomeFacts facts)
+    public void Show(AppSettings settings, HomeScreenStyle selected, HomeFacts facts)
     {
         Selected = selected;
         _dotClock.Text = facts.Clock;
@@ -67,8 +67,8 @@ public sealed class StylePickerView : UniformGrid
             card.Scene?.Show(style, facts);
         }
 
-        // The pictures only change with the colour theme or the song
-        object wanted = (ThemePalette.ResolveEffectiveTheme(settings.Theme), settings.Accent, settings.Opacity, cover);
+        // The pictures only change with the colour theme
+        object wanted = (ThemePalette.ResolveEffectiveTheme(settings.Theme), settings.Accent, settings.Opacity);
         if (wanted.Equals(_drawnWith))
             return;
         _drawnWith = wanted;
@@ -76,7 +76,7 @@ public sealed class StylePickerView : UniformGrid
         {
             var dressed = settings.Clone();
             dressed.HomeStyle = style;
-            card.Picture.Content = Picture(new IslandStyle(dressed, cover), card.Scene);
+            card.Picture.Content = Picture(new IslandStyle(dressed), card.Scene);
         }
     }
 
@@ -95,7 +95,7 @@ public sealed class StylePickerView : UniformGrid
         var name = new TextBlock { Text = IslandStyle.NameOf(style), FontSize = 12, FontWeight = FontWeights.SemiBold };
         name.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Text");
 
-        var frame = new Grid { Height = 78, Background = Brushes.Transparent };
+        var frame = new Grid { Height = 102, Background = Brushes.Transparent };
         frame.Children.Add(new Viewbox { Child = picture, Margin = new Thickness(5) });
         frame.Children.Add(ring);
         var all = new StackPanel { Background = Brushes.Transparent, Children =
@@ -208,8 +208,6 @@ public sealed class StylePickerView : UniformGrid
                 for (int i = 0; i < 4; i++)
                 {
                     var tile = Block("Brush.SurfaceCard");
-                    if (look.Id == HomeScreenStyle.ColourWash)
-                        tile.Background = (Brush)look.Screen(colours[i])["Brush.SurfaceCard"];
                     double x = 14 + i % 2 * 198, y = top + i / 2 * (tall + 8);
                     Put(tile, x, y, 190, tall);
                     Put(new Ellipse { Fill = new SolidColorBrush(colours[i]) }, x + 14, y + tall / 2 - 13, 26, 26);

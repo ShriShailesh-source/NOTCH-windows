@@ -83,8 +83,7 @@ public enum AnimationIntensity
 public enum HomeScreenStyle
 {
     Classic = 0,
-    ColourWash = 1,
-    CoverGlow = 2,
+    // 1 and 2 were Colour wash and Cover glow
     RecordDeck = 3,
     DotMatrix = 4,
     Titanium = 5,

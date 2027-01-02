@@ -54,6 +54,7 @@ public sealed class AppSettings
     public double AnimationSpeed { get; set; } = 1.0; // 0.5x .. 2.0x
     public double Opacity { get; set; } = 0.96;       // 0.72 .. 1.0
     public CompactAppearanceStyle CompactStyle { get; set; } = CompactAppearanceStyle.Ambient;
+    [JsonConverter(typeof(HomeStyleConverter))]
     public HomeScreenStyle HomeStyle { get; set; } = HomeScreenStyle.Classic;
 
     public IslandThemeId Theme { get; set; } = IslandThemeId.ObsidianGlass;

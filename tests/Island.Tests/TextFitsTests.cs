@@ -20,8 +20,6 @@ public sealed class TextFitsTests : IDisposable
     [Theory]
     [InlineData(true, HomeScreenStyle.Classic)]
     [InlineData(false, HomeScreenStyle.Classic)]
-    [InlineData(false, HomeScreenStyle.ColourWash)]
-    [InlineData(false, HomeScreenStyle.CoverGlow)]
     [InlineData(false, HomeScreenStyle.RecordDeck)]
     [InlineData(false, HomeScreenStyle.DotMatrix)]
     [InlineData(true, HomeScreenStyle.Titanium)]

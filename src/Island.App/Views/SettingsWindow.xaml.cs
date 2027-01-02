@@ -515,7 +515,7 @@ public partial class SettingsWindow : Window
             ClearDesktopMemoryRequested?.Invoke(this, EventArgs.Empty);
     }
     private void ShowStyles(AppSettings settings)
-        => StylePicker.Show(settings, settings.HomeStyle, null, new Controls.HomeFacts(DateTime.Now.ToString(settings.Use24HourClock ? "HH:mm" : "h:mm"), DateTime.Now));
+        => StylePicker.Show(settings, settings.HomeStyle, new Controls.HomeFacts(DateTime.Now.ToString(settings.Use24HourClock ? "HH:mm" : "h:mm"), DateTime.Now));
 
     private void OnStyleChosen(HomeScreenStyle style)
     {

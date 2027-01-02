@@ -189,7 +189,7 @@
 
                                     <TextBlock Text="Island style" Style="{StaticResource Type.Body}" />
                                     <TextBlock Text="The look of the whole island. Click one to use it. The palette button on the island shows these too" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" Margin="0,0,0,10" />
-                                    <controls:StylePickerView x:Name="StylePicker" Margin="-4,0" />
+                                    <controls:StylePickerView x:Name="StylePicker" Margin="-4,0" Width="468" HorizontalAlignment="Left" />
                                 </StackPanel>
                             </Border>
 

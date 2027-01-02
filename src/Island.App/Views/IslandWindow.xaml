@@ -778,7 +778,7 @@
                 <!-- Every look side by side -->
                 <Grid x:Name="StylePickerPanel"
                       Visibility="Collapsed"
-                      Width="492" Height="300"
+                      Width="492" Height="348"
                       HorizontalAlignment="Center" VerticalAlignment="Top">
                     <Grid Margin="16,14,16,6">
                         <Grid.RowDefinitions>

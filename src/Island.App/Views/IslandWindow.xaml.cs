@@ -2734,8 +2734,6 @@ public partial class IslandWindow : Window
         bool trackSwitched = _latestMedia.HasActiveSession && info.HasActiveSession && !_latestMedia.IsSameTrack(info);
         _latestMedia = info;
         UpdateCachedArtwork(info.AlbumArtBytes);
-        if (ShownStyle == HomeScreenStyle.CoverGlow)
-            ApplyLook(); // this one takes the cover's colour
         UpdateCompactDisplay();
 
         if (_stateMachine.CurrentState == IslandState.Compact)

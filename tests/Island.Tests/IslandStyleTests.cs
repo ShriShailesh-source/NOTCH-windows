@@ -15,15 +15,15 @@ public sealed class IslandStyleTests : IDisposable
     private readonly string _dir = Directory.CreateTempSubdirectory("island-style").FullName;
     public void Dispose() { try { Directory.Delete(_dir, recursive: true); } catch (IOException) { } }
 
-    private static IslandStyle Style(HomeScreenStyle id, IslandThemeId theme = IslandThemeId.ObsidianGlass, Color? cover = null)
-        => new(new AppSettings { HomeStyle = id, Theme = theme }, cover);
+    private static IslandStyle Style(HomeScreenStyle id, IslandThemeId theme = IslandThemeId.ObsidianGlass)
+        => new(new AppSettings { HomeStyle = id, Theme = theme });
 
     [Fact]
     public void Default_AddsNothingToTheColourTheme() => WpfTestHost.Run(() =>
     {
         foreach (var theme in Enum.GetValues<IslandThemeId>())
         {
-            var look = Style(HomeScreenStyle.Classic, theme, Colors.Red);
+            var look = Style(HomeScreenStyle.Classic, theme);
             Assert.Empty(look.Island(1).Keys);
             Assert.Empty(look.Screen(Colors.Red));
             Assert.Null(look.EdgeLight);
@@ -45,14 +45,13 @@ public sealed class IslandStyleTests : IDisposable
     });
 
     [Fact]
-    public void WordsStayReadable_InEveryStyleThemeAndCover() => WpfTestHost.Run(() =>
+    public void WordsStayReadable_InEveryStyleAndTheme() => WpfTestHost.Run(() =>
     {
         var hard = new List<string>();
         foreach (var id in Dressed)
         foreach (var theme in Enum.GetValues<IslandThemeId>())
-        foreach (Color cover in new[] { Colors.White, Colors.Black, Colors.Yellow, Colors.Blue, Color.FromRgb(0xC8, 0x40, 0x30) })
         {
-            var look = Style(id, theme, cover);
+            var look = Style(id, theme);
             var p = look.Palette;
             foreach (Color accent in new[] { p.ActivityAgent, p.ActivityDownload, p.ActivitySystem, look.Media })
             {
@@ -63,7 +62,7 @@ public sealed class IslandStyleTests : IDisposable
                 foreach (var (name, ink, least) in new[] { ("main", p.PrimaryText, 4.5), ("second", p.SecondaryText, 4.5), ("faint", p.MutedText, 3.0) })
                 foreach (var (place, under) in new[] { ("background", ground), ("card", card) })
                     if (Contrast(ink, under) < least)
-                        hard.Add($"{id} {theme} cover {cover} accent {accent}: {name} text on {place} {Contrast(ink, under):F1}");
+                        hard.Add($"{id} {theme} accent {accent}: {name} text on {place} {Contrast(ink, under):F1}");
             }
         }
         Assert.True(hard.Count == 0, string.Join("\n", hard.Select(h => h[..h.IndexOf(" accent")] + h[h.IndexOf(':')..]).Distinct().Take(60)));

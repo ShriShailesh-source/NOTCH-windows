@@ -31,7 +31,7 @@ Prefer the pill to stay, or no pet? Both are switches in Settings > Behaviour.
 - A dot when the microphone is muted
 
 **Panels**
-- **Home**, in eight styles: Default, Colour wash, Cover glow, Record deck, Dot matrix, Titanium, Studio and Stealth. The palette button shows them all side by side
+- **Home**, in six styles: Default, Record deck, Dot matrix, Titanium, Studio and Stealth. The palette button shows them all side by side
 - **Now Playing**: album art, scrub bar and volume
 - **Agents**: what Claude Code and Codex are doing, with alerts when they are done or waiting
 - **Companion**: weather, daily briefing, tasks, notes, reminders, world clocks and stopwatch
@@ -92,3 +92,7 @@ To save pictures of the screens and run the click-through self-test:
 ```powershell
 & "$env:LOCALAPPDATA\Programs\ISLAND\ISLAND.exe" --qa-render "$env:USERPROFILE\Downloads\island-shots"
 ```
+
+## Licence
+
+[MIT](LICENSE). The fonts Inter and Doto have their own licence (SIL OFL), kept next to them in `src/Island.App/Fonts`.

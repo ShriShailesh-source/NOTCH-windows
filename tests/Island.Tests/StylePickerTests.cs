@@ -113,6 +113,28 @@ public sealed class StylePickerTests : IDisposable
         Assert.Equal(TimeSpan.FromMinutes(25), r.Timer.GetSnapshot().TotalDuration);
     }, s => s.HomeStyle = style);
 
+    [Theory]
+    [InlineData("\"ColourWash\"")]
+    [InlineData("\"CoverGlow\"")]
+    [InlineData("\"SomethingNewer\"")]
+    [InlineData("2")]
+    [InlineData("null")]
+    public void AStyleThatIsGone_BecomesDefault_AndKeepsEveryOtherSetting(string saved)
+    {
+        string path = Path.Combine(_dir, "old.json");
+        File.WriteAllText(path, "{\"SettingsSchemaVersion\": 9, \"HomeStyle\": " + saved + ", \"CompactWidth\": 251, \"PetEnabled\": false, \"OnboardingCompleted\": true}");
+        var service = new Island.Core.Services.SettingsService(path);
+        Assert.Equal(HomeScreenStyle.Classic, service.Current.HomeStyle);
+        Assert.False(service.Current.PetEnabled);
+        Assert.Equal(251, service.Current.CompactWidth);
+        Assert.False(service.WasFirstRunCreated);
+        var next = service.Current.Clone();
+        next.HomeStyle = HomeScreenStyle.Stealth;
+        service.Update(next);
+        Assert.Contains("\"HomeStyle\": \"Stealth\"", File.ReadAllText(path));
+        Assert.Equal(HomeScreenStyle.Stealth, new Island.Core.Services.SettingsService(path).Current.HomeStyle);
+    }
+
     private static void Open(IslandRig r)
     {
         Show(r);

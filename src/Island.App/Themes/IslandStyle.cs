@@ -21,15 +21,11 @@ public sealed class IslandStyle
     private static readonly Color Lime = Color.FromRgb(0xD7, 0xFF, 0x3E);
     private static readonly Color MetalTop = Color.FromRgb(0x56, 0x52, 0x4B);
     private static readonly Color MetalBottom = Color.FromRgb(0x38, 0x35, 0x31);
-    private static readonly Color NoCover = Color.FromRgb(0x8C, 0x6C, 0xE0);
 
     public HomeScreenStyle Id { get; }
     public ThemePalette Palette { get; }
     public FontFamily HeadingFont { get; } = Inter;
     public FontFamily TextFont { get; } = Inter;
-
-    /// <summary>The song's colour, or a violet when nothing has a cover.</summary>
-    public Color Cover { get; }
 
     public Color Pet { get; } = Color.FromRgb(0xF5, 0xF7, 0xFA);
     /// <summary>The song's own colour for music everywhere, the same key in every look.</summary>
@@ -45,7 +41,7 @@ public sealed class IslandStyle
     public FontFamily BoardFont { get; } = new("Cascadia Mono, Consolas");
 
     /// <summary>The music screen wears the look itself, instead of the moving lines in the song's colour.</summary>
-    public bool PaintsMusicItself => Id is not (HomeScreenStyle.Classic or HomeScreenStyle.CoverGlow);
+    public bool PaintsMusicItself => !IsDefault;
 
     /// <summary>The weather card keeps the look's own colours instead of the sky's.</summary>
     public bool HasOwnSky => Id is HomeScreenStyle.RecordDeck or HomeScreenStyle.DotMatrix || IsObject;
@@ -58,51 +54,19 @@ public sealed class IslandStyle
     public static string NameOf(HomeScreenStyle style) => style switch
     {
         HomeScreenStyle.Classic => "Default",
-        HomeScreenStyle.ColourWash => "Colour wash",
-        HomeScreenStyle.CoverGlow => "Cover glow",
         HomeScreenStyle.RecordDeck => "Record deck",
         HomeScreenStyle.DotMatrix => "Dot matrix",
         _ => style.ToString()
     };
 
-    public IslandStyle(AppSettings settings, Color? cover)
+    public IslandStyle(AppSettings settings)
     {
         Id = settings.HomeStyle;
-        bool light = ThemePalette.ResolveEffectiveTheme(settings.Theme) == IslandThemeId.PearlLight;
-        Cover = Readable(cover ?? NoCover, light);
         var theme = ThemePalette.ForTheme(settings.Theme, settings.Accent, settings.Opacity);
         byte glass = theme.CapsuleBackground.A;
 
         switch (Id)
         {
-            case HomeScreenStyle.ColourWash:
-                EdgeLight = (theme.ActivityDownload, theme.ActivityAgent);
-                Pet = Mix(Colors.White, theme.ActivityAgent, 0.22);
-                BoardTop = Color.FromRgb(0x4A, 0x44, 0x6E);
-                BoardBottom = Color.FromRgb(0x3E, 0x39, 0x5E);
-                break;
-
-            case HomeScreenStyle.CoverGlow:
-                // Frosted cards, so the light behind shows through them
-                var frost = light ? Colors.Black : Colors.White;
-                var glow = light ? Mix(Cover, Colors.Black, 0.45) : Mix(Cover, Colors.White, 0.4);
-                theme = theme with
-                {
-                    SecondarySurface = Alpha(0x12, frost),
-                    SurfaceSubtle = Alpha(0x0C, frost),
-                    ElevatedCard = Alpha(0x22, frost),
-                    GlassHighlightBorder = Alpha(0x24, frost),
-                    AccentPrimary = glow,
-                    AccentSecondary = Mix(glow, frost, 0.35),
-                    AccentForeground = light ? Colors.White : Color.FromRgb(0x0C, 0x0D, 0x10),
-                    AuroraEdge = Alpha(0x87, glow)
-                };
-                EdgeLight = (glow, Cover);
-                Pet = Mix(Colors.White, Cover, 0.25);
-                BoardTop = Mix(Color.FromRgb(0x2B, 0x2D, 0x34), Cover, 0.22);
-                BoardBottom = Mix(Color.FromRgb(0x22, 0x24, 0x2A), Cover, 0.18);
-                break;
-
             case HomeScreenStyle.RecordDeck:
                 // Warm black and sleeve-note cream, in every colour theme
                 var cream = Color.FromRgb(0xF0, 0xD8, 0xC0);
@@ -290,7 +254,7 @@ public sealed class IslandStyle
             resources["Radius.Control"] = new CornerRadius(9);
             resources["Radius.Pill"] = new CornerRadius(10);
         }
-        foreach (var (key, value) in Screen(Id == HomeScreenStyle.ColourWash ? Palette.ActivityAgent : Palette.AccentPrimary))
+        foreach (var (key, value) in Screen(Palette.AccentPrimary))
             resources[key] = value;
         return resources;
     }
@@ -320,29 +284,12 @@ public sealed class IslandStyle
             ["Brush.Composer"] = Across(Alpha(0x1C, frost), Alpha(0x0A, frost), new Point(0, 0), new Point(1, 1)),
             ["Brush.Ring"] = Solid(Id switch
             {
-                HomeScreenStyle.CoverGlow or HomeScreenStyle.RecordDeck => Palette.AccentPrimary,
                 HomeScreenStyle.DotMatrix => Red,
-                HomeScreenStyle.Titanium or HomeScreenStyle.Studio or HomeScreenStyle.Stealth => Palette.AccentPrimary,
-                _ => Palette.ActivitySystem
+                _ => Palette.AccentPrimary
             })
         };
         switch (Id)
         {
-            case HomeScreenStyle.ColourWash:
-                parts["Brush.Backdrop"] = Across(Alpha(0x4C, accent), Alpha(0, accent), new Point(0, 0), new Point(0.95, 0.8));
-                parts["Brush.Composer"] = Across(Alpha(0x38, accent), Alpha(0x0C, accent), new Point(0, 0), new Point(1, 1));
-                parts["Brush.SurfaceCard"] = Wash(accent, 0x38);
-                parts["Brush.ElevatedCard"] = Wash(accent, 0x58);
-                parts["Brush.GlassBorder"] = Solid(Alpha(0x4A, accent));
-                parts["Brush.AccentPrimary"] = Solid(accent);
-                parts["Brush.Progress"] = Across(accent, Mix(accent, Colors.White, 0.45), new Point(0, 0), new Point(1, 0));
-                break;
-
-            case HomeScreenStyle.CoverGlow:
-                parts["Brush.Backdrop"] = Light();
-                parts["Brush.Progress"] = Across(Cover, Palette.AccentPrimary, new Point(0, 0), new Point(1, 0));
-                break;
-
             case HomeScreenStyle.RecordDeck:
                 parts["Brush.Backdrop"] = Grooves();
                 parts["Brush.Progress"] = Solid(Coral);
@@ -380,38 +327,10 @@ public sealed class IslandStyle
         return parts;
     }
 
-    /// <summary>A tint from the left that settles into the normal card colour.</summary>
-    private Brush Wash(Color accent, byte strength)
-    {
-        var card = Palette.SecondarySurface;
-        var brush = Across(Mix(card, accent, strength / 255.0), card, new Point(0, 0), new Point(1, 0.35));
-        brush.GradientStops[1].Offset = 0.85;
-        return brush;
-    }
-
-    // A white cover would swallow white words, and a black one dark words, so its light is held back
-    private static Color Readable(Color cover, bool light)
-    {
-        static double Light(Color c) => 0.2126 * Math.Pow(c.R / 255.0, 2.2) + 0.7152 * Math.Pow(c.G / 255.0, 2.2) + 0.0722 * Math.Pow(c.B / 255.0, 2.2);
-        for (int i = 0; i < 40 && (light ? Light(cover) < 0.45 : Light(cover) > 0.19); i++)
-            cover = Mix(cover, light ? Colors.White : Colors.Black, 0.06);
-        return cover;
-    }
-
     private static ThemePalette Dark(ThemePalette theme, AppSettings settings)
         => ThemePalette.ResolveEffectiveTheme(settings.Theme) == IslandThemeId.PearlLight
             ? ThemePalette.ForTheme(IslandThemeId.ObsidianGlass, settings.Accent, settings.Opacity)
             : theme;
-
-    // The cover's light, hanging from the top edge
-    private Brush Light()
-    {
-        var light = new RadialGradientBrush { Center = new Point(0.5, 0.05), GradientOrigin = new Point(0.5, 0.05), RadiusX = 0.72, RadiusY = 0.95 };
-        light.GradientStops.Add(new GradientStop(Alpha(0x78, Cover), 0));
-        light.GradientStops.Add(new GradientStop(Alpha(0x38, Cover), 0.55));
-        light.GradientStops.Add(new GradientStop(Alpha(0, Cover), 1));
-        return light;
-    }
 
     // The edge of a big record lying behind everything, lit from one side
     private static Brush Grooves()

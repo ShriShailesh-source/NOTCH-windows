@@ -4,6 +4,8 @@
 Completed — **Live Download Verification & BITS/Fullscreen Reliability Fixes** Verified (`144 / 144` tests, `--qa-verify-ui` `ExitCode 0`, Live `PID 44452` Real BITS `0%→98%→Done` + Downloader-Only Screen + Auto-Retreat, Local Only)
 
 ## Completed Tasks
+- **Colour wash and Cover glow removed, MIT licence (2 Jan 2027)**: six styles are left, as the two looked too much like Default. The picker has three larger pictures in a row. `HomeStyleConverter` turns a saved style that no longer exists into Default; without it the whole settings file would have been reset.
+  - Verification: `345 / 345` tests with ISLAND stopped, `--qa-verify-ui` `9 / 9`, self-tests `33 / 33`.
 - **Titanium, Studio and Stealth, and a style picker (2 Jan 2027)**: three new styles, each with its own home screen (`HomeScene.xaml`) but the same buttons in the same order. Titanium is brushed metal with a watch dial, Studio is ivory keys with a screen and a knob, Stealth is black with one lime block. The dial, knob, clock and numbers show real values; with no timer running the dial tells the time.
   - Picker: the palette button opens every style side by side (`StylePickerView`, state `StylePicker`) instead of stepping through them. Resting the pointer on one tries it on the island, leaving or closing puts the old one back, a click keeps it. Settings shows the same pictures in place of the list.
   - Checks: `StylePickerTests` (trying saves nothing, every button is there and opens its place), and the style and text-fit tests now cover all eight.

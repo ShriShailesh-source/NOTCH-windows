@@ -14,7 +14,7 @@ namespace Island.App.Views;
 public partial class IslandWindow
 {
     private IslandStyle? _look;
-    private (HomeScreenStyle Style, IslandThemeId Theme, IslandAccentId Accent, double Opacity, double Corners, Color? Cover)? _lookShown;
+    private (HomeScreenStyle Style, IslandThemeId Theme, IslandAccentId Accent, double Opacity, double Corners)? _lookShown;
     private ResourceDictionary? _islandLook;
     private readonly Dictionary<FrameworkElement, ResourceDictionary> _screenLooks = new();
     private Color? _pillAccent;
@@ -56,10 +56,10 @@ public partial class IslandWindow
     private bool ApplyLook()
     {
         var wanted = (ShownStyle, ThemePalette.ResolveEffectiveTheme(_settings.Theme), _settings.Accent, _settings.Opacity,
-            _settings.CornerRadiusScale, ShownStyle == HomeScreenStyle.CoverGlow ? CoverColour() : null);
+            _settings.CornerRadiusScale);
         if (_look is not null && _lookShown == wanted)
             return false;
-        if (_lookShown is { } before && (before.Style != wanted.ShownStyle || before.Cover != wanted.Item6))
+        if (_lookShown is { } before && before.Style != wanted.ShownStyle)
             FadeFromOldLook();
         _lookShown = wanted;
 
@@ -68,7 +68,7 @@ public partial class IslandWindow
             .ApplyToResourceDictionary(Application.Current.Resources, _settings.CornerRadiusScale);
         var dressed = _settings.Clone();
         dressed.HomeStyle = ShownStyle;
-        var look = _look = new IslandStyle(dressed, wanted.Item6);
+        var look = _look = new IslandStyle(dressed);
         var old = _islandLook;
         _islandLook = look.Island(_settings.CornerRadiusScale);
         Resources.MergedDictionaries.Add(_islandLook);
@@ -203,7 +203,7 @@ public partial class IslandWindow
 
     private void OnOpenStylePickerClicked(object sender, RoutedEventArgs e) => SwitchToState(IslandState.StylePicker);
 
-    private void RenderStylePicker() => StylePicker.Show(_settings, _settings.HomeStyle, CoverColour(), HomeNow());
+    private void RenderStylePicker() => StylePicker.Show(_settings, _settings.HomeStyle, HomeNow());
 
     /// <summary>Wears a look without saving it; nothing goes back to the chosen one.</summary>
     private void TryStyle(HomeScreenStyle? style)
