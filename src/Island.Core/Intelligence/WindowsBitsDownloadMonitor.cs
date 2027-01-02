@@ -124,16 +124,21 @@ public static class WindowsNativeDownloadHelper
         return string.Empty;
     }
 
-    // Windows, Edge and Chrome fetch their own updates through BITS; nobody asked to watch those
+    // Windows, OneDrive, Edge and Chrome fetch their own updates through BITS; nobody asked to watch those
     private static readonly string[] UpdateHosts =
     {
         "delivery.mp.microsoft.com", "windowsupdate.com", "update.microsoft.com",
-        "gvt1.com", "update.googleapis.com"
+        "gvt1.com", "update.googleapis.com", "g.live.com"
     };
 
     public static bool IsBackgroundUpdateHost(string host) =>
         UpdateHosts.Any(h => host.Equals(h, StringComparison.OrdinalIgnoreCase) ||
                              host.EndsWith("." + h, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>A .tmp file in the Temp folder is a program's own business, never a file somebody chose to download.</summary>
+    public static bool IsProgramsOwnTempFile(string targetPath) =>
+        targetPath.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) &&
+        targetPath.Contains(@"\Temp\", StringComparison.OrdinalIgnoreCase);
 
     public static IReadOnlyList<BitsDownloadSnapshot> QueryCurrentUserBitsDownloads()
     {
@@ -211,7 +216,7 @@ public static class WindowsNativeDownloadHelper
                         }
                     }
 
-                    if (IsBackgroundUpdateHost(safeDomain))
+                    if (IsBackgroundUpdateHost(safeDomain) || IsProgramsOwnTempFile(targetPath ?? string.Empty))
                         continue;
 
                     string fileName = !string.IsNullOrWhiteSpace(targetPath)

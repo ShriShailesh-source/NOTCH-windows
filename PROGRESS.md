@@ -4,6 +4,8 @@
 Completed — **Live Download Verification & BITS/Fullscreen Reliability Fixes** Verified (`144 / 144` tests, `--qa-verify-ui` `ExitCode 0`, Live `PID 44452` Real BITS `0%→98%→Done` + Downloader-Only Screen + Auto-Retreat, Local Only)
 
 ## Completed Tasks
+- **No false download errors (2 Jan 2027)**: OneDrive fetches small settings files through Windows BITS; they showed as `wct….tmp` downloads, and as failed ones while the PC was offline. Its host and any program's own `.tmp` file in the Temp folder are now ignored (`WindowsNativeDownloadHelper`).
+  - Verification: `320 / 320` tests with ISLAND stopped, `--qa-verify-ui` `9 / 9`, self-tests `33 / 33`, and two real BITS jobs (the temporary one ignored, `movie.zip` shown).
 - **Smoother pointer, lighter panels, even text, v9.0.4 (30 Dec 2026)**: fixes from an outside review.
   - Pointer: the mouse hook used while a panel was open is gone (`OutsideClickMonitor` looks at the buttons instead), and Windows sound and brightness calls run in the background (`LatestOnly`). Opening the Control Centre held the window up for 264 ms, now 1 ms.
   - Load: the light in open panels flows for 4 seconds after each change and then rests; the release is precompiled (`PublishReadyToRun`) for a faster start.
