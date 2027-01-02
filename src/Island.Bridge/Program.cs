@@ -97,6 +97,18 @@ internal static class Program
                 return Finish(emitEmptyJson);
             }
 
+            // Only Claude in a terminal asks there as well while this waits. Anywhere else it would hold the agent up
+            if (source == "claude" && hookEvent == "PermissionRequest" && Environment.GetEnvironmentVariable("CLAUDE_CODE_ENTRYPOINT") == "cli"
+                && Question.Ask(bytes, envelope.HostProcesses, out string? answer))
+            {
+                WriteBridgeTrace(source, hookEvent, payloadJson.Length, answer is null ? "AskedNoAnswer" : "Asked:" + answer, null);
+                if (answer is not null)
+                    Console.Out.Write(answer == "allow"
+                        ? """{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}"""
+                        : """{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"The user said no."}}}""");
+                return 0;
+            }
+
             bool delivered = false;
             Exception? lastConnectEx = null;
             foreach (int timeout in RetryConnectTimeoutsMs)

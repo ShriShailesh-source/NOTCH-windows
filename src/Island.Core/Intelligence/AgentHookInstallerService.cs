@@ -189,6 +189,9 @@ public sealed class AgentHookInstallerService
                 }
             }
 
+            if (kind == AgentKind.ClaudeCode && !CanWaitForAnswer(hookContainer))
+                return (true, false, "Reconnect to answer Claude from ISLAND.");
+
             if (kind == AgentKind.OpenAICodex && !hookContainer.ContainsKey("PermissionRequest"))
                 return (true, false, "Approval alerts are missing; reconnect to add them.");
 
@@ -199,6 +202,15 @@ public sealed class AgentHookInstallerService
             return (true, false, $"Malformed JSON in {Path.GetFileName(path)}: {ex.Message}");
         }
     }
+
+    // Claude asks in its own window straight away, so waiting here holds nothing up
+    private const int AnswerSeconds = 3600;
+
+    private static bool CanWaitForAnswer(JsonObject hooks)
+        => hooks["PermissionRequest"] is not JsonArray groups || groups
+            .SelectMany(g => (g as JsonObject)?["hooks"] as JsonArray ?? new JsonArray())
+            .Where(h => h?["command"]?.ToString().Contains(BridgeMarker, StringComparison.OrdinalIgnoreCase) == true)
+            .All(h => h?["timeout"] is JsonValue v && v.TryGetValue(out int seconds) && seconds >= AnswerSeconds);
 
     private static bool CheckBridgeCommandExeExists(string command, out string error)
     {
@@ -779,7 +791,7 @@ public sealed class AgentHookInstallerService
                         {
                             ["type"] = "command",
                             ["command"] = cmd,
-                            ["timeout"] = 5
+                            ["timeout"] = sourceName == "claude" && ev == "PermissionRequest" ? AnswerSeconds : 5
                         }
                     }
                 };

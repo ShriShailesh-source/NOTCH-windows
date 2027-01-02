@@ -83,6 +83,8 @@ public sealed class AppSettings
     public bool AgentNotifyOnFileEdit { get; set; } = false;
     public bool AgentNotifyOnTests { get; set; } = true;
     public bool AgentNotifyOnApproval { get; set; } = true;
+    /// <summary>Shows Allow and Deny when Claude asks for permission.</summary>
+    public bool AnswerAgentsFromIsland { get; set; } = true;
     public bool AgentNotifyOnCompletion { get; set; } = true;
     public int AgentHistoryRetentionDays { get; set; } = 14;
 
@@ -273,6 +275,7 @@ public sealed class AppSettings
         AgentNotifyOnFileEdit = AgentNotifyOnFileEdit,
         AgentNotifyOnTests = AgentNotifyOnTests,
         AgentNotifyOnApproval = AgentNotifyOnApproval,
+        AnswerAgentsFromIsland = AnswerAgentsFromIsland,
         AgentNotifyOnCompletion = AgentNotifyOnCompletion,
         AgentHistoryRetentionDays = AgentHistoryRetentionDays,
         ActivityRadarEnabled = ActivityRadarEnabled,

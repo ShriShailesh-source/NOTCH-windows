@@ -173,6 +173,7 @@ public partial class SettingsWindow : Window
 
             AgentIntelCheck.IsChecked = s.AgentIntelligenceEnabled;
             AgentNotifyApprovalCheck.IsChecked = s.AgentNotifyOnApproval;
+            AgentAnswerCheck.IsChecked = s.AnswerAgentsFromIsland;
             AgentNotifyCompletionCheck.IsChecked = s.AgentNotifyOnCompletion;
             AgentNotifyTestsCheck.IsChecked = s.AgentNotifyOnTests;
             AgentNotifyStartCheck.IsChecked = s.AgentNotifyOnStart;
@@ -400,6 +401,7 @@ public partial class SettingsWindow : Window
         updated.NotificationDurationSeconds = (int)NotifDurationSlider.Value;
         updated.AgentIntelligenceEnabled = AgentIntelCheck.IsChecked == true;
         updated.AgentNotifyOnApproval = AgentNotifyApprovalCheck.IsChecked == true;
+        updated.AnswerAgentsFromIsland = AgentAnswerCheck.IsChecked == true;
         updated.AgentNotifyOnCompletion = AgentNotifyCompletionCheck.IsChecked == true;
         updated.AgentNotifyOnTests = AgentNotifyTestsCheck.IsChecked == true;
         updated.AgentNotifyOnStart = AgentNotifyStartCheck.IsChecked == true;

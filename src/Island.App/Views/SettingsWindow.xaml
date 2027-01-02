@@ -945,6 +945,12 @@
                                     <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,8" />
 
                                     <Grid Margin="0,4">
+                                        <TextBlock Text="Allow and Deny buttons for Claude" Style="{StaticResource Type.Body}" VerticalAlignment="Center" />
+                                        <CheckBox x:Name="AgentAnswerCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
+                                    </Grid>
+                                    <Separator Background="{DynamicResource Brush.GlassBorder}" Margin="0,8" />
+
+                                    <Grid Margin="0,4">
                                         <TextBlock Text="Task Completion &amp; Errors" Style="{StaticResource Type.Body}" VerticalAlignment="Center" />
                                         <CheckBox x:Name="AgentNotifyCompletionCheck" Style="{StaticResource AppleToggleSwitchStyle}" HorizontalAlignment="Right" Checked="OnAnySettingChanged" Unchecked="OnAnySettingChanged" />
                                     </Grid>

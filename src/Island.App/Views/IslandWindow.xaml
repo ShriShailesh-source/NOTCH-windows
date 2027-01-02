@@ -280,6 +280,23 @@
                               StrokeThickness="1.6"
                               Data="M1,1 L9,9 M9,1 L1,9" />
                     </Button>
+                    <!-- What the agent would like to do, below its board -->
+                    <StackPanel x:Name="AskPanel" Visibility="Collapsed" VerticalAlignment="Top" Margin="16,46,16,0">
+                        <TextBlock x:Name="AskTitle" Style="{StaticResource Type.Caption}" HorizontalAlignment="Center" />
+                        <Border Background="{DynamicResource Brush.SurfaceCard}" CornerRadius="8" Padding="10,7" Margin="0,6,0,0">
+                            <TextBlock x:Name="AskText" FontFamily="Cascadia Mono, Consolas" FontSize="12" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource Brush.TextPrimary}" />
+                        </Border>
+                        <Grid x:Name="AskButtons" Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="AskDenyBtn" Content="Deny" Style="{StaticResource SecondaryGlassButtonStyle}" Height="30" Padding="12,0" Click="OnAskAnswered" />
+                            <Button x:Name="AskAllowBtn" Grid.Column="2" Content="Allow" Style="{StaticResource PrimaryGlassButtonStyle}" FontSize="12" Height="30" Padding="12,0" Click="OnAskAnswered" />
+                        </Grid>
+                    </StackPanel>
                     <Grid x:Name="NotificationCard" Margin="16,12,14,12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="46" />
@@ -1784,6 +1801,9 @@
         <controls:IslandPet x:Name="Peeker" Visibility="Collapsed" Cursor="Hand"
                             HorizontalAlignment="Left" VerticalAlignment="Top"
                             MouseLeftButtonUp="OnPetClicked" />
+        <!-- An agent waits in the window the user is already looking at -->
+        <Ellipse x:Name="QuietDot" Visibility="Collapsed" Width="8" Height="8" Fill="#FFF2B45C" IsHitTestVisible="False"
+                 HorizontalAlignment="Left" VerticalAlignment="Top" />
         <controls:SignPet x:Name="DoneSign" Cursor="Hand"
                           HorizontalAlignment="Left" VerticalAlignment="Top"
                           MouseEnter="OnSignHoverChanged" MouseLeave="OnSignHoverChanged"

@@ -45,6 +45,64 @@ internal static class AgentWindow
         }
     }
 
+    /// <summary>True when the terminal tab an agent runs in is what the user has in front. In an editor or app something else may be showing, so those never count.</summary>
+    public static bool IsInFront(IReadOnlyList<int> ancestors)
+    {
+        try
+        {
+            var front = NativeMethods.GetForegroundWindow();
+            NativeMethods.GetWindowThreadProcessId(GetShellWindow(), out uint desktop);
+            if (TabsIn(Windows(), front, ancestors, (int)desktop, Environment.ProcessId) is not { } tabs)
+                return false;
+            if (tabs.Others.Count == 0)
+                return true;
+            // The window carries the title of the tab that shows
+            string own = Plain(ConsoleTitle(tabs.Own));
+            return own.Length > 0 && own == FrontTitle(front) && tabs.Others.All(pid => Plain(ConsoleTitle(pid)) != own);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Info($"Could not tell if the agent's terminal is in front: {ex.Message}");
+            return false;
+        }
+    }
+
+    internal static (int Own, IReadOnlyList<int> Others)? TabsIn(IReadOnlyList<Candidate> windows, IntPtr front, IReadOnlyList<int> ancestors, int desktop, int self)
+    {
+        foreach (int pid in ancestors)
+        {
+            if (pid == desktop || pid == self)
+                return null;
+            if (windows.FirstOrDefault(w => w.ProcessId == pid && w.ClassName is TerminalTab or OldConsole) is not { } console)
+                continue;
+            return console.Owner != front || !console.OwnerVisible || console.OwnerClass == TerminalTab ? null
+                : (pid, windows.Where(w => w.ClassName == TerminalTab && w.Owner == front && w.ProcessId != pid).Select(w => w.ProcessId).Distinct().ToList());
+        }
+        return null;
+    }
+
+    public static (IntPtr Window, string Title) InFront()
+    {
+        var front = NativeMethods.GetForegroundWindow();
+        return (front, FrontTitle(front));
+    }
+
+    private static string FrontTitle(IntPtr window)
+    {
+        var title = new StringBuilder(1024);
+        NativeMethods.GetWindowText(window, title, title.Capacity);
+        return Plain(title.ToString());
+    }
+
+    // Agents spin a sign in front of the title while they work
+    internal static string Plain(string title)
+    {
+        int start = 0;
+        while (start < title.Length && !char.IsLetterOrDigit(title[start]))
+            start++;
+        return title[start..].TrimEnd();
+    }
+
     private static bool BringToFront(IntPtr window)
     {
         bool InFront() => NativeMethods.GetForegroundWindow() == window;
@@ -90,8 +148,8 @@ internal static class AgentWindow
                 .Cast<AutomationElement>().ToList();
             if (tabs.Count < 2)
                 return;
-            string title = ConsoleTitle(process);
-            var same = tabs.Where(t => title.Length > 0 && t.Current.Name == title).ToList();
+            string title = Plain(ConsoleTitle(process));
+            var same = tabs.Where(t => title.Length > 0 && Plain(t.Current.Name) == title).ToList();
             if (same.Count == 1 && same[0].GetCurrentPattern(SelectionItemPattern.Pattern) is SelectionItemPattern tab && !tab.Current.IsSelected)
                 tab.Select();
         }

@@ -42,4 +42,5 @@
 - [x] **The Network badge shows the real connection** (`360 / 360` tests)
 - [x] **Labels that were wrong or too technical** (`372 / 372` tests)
 - [x] **A click on NEEDS YOU or DONE goes to that agent's window** (`381 / 381` tests)
+- [x] **Allow and Deny for Claude, a quiet dot, and a summary after being away** (`400` tests)
 - [ ] **Before a wider release**: code signing, screen reader names

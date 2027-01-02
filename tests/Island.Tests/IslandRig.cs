@@ -87,9 +87,12 @@ internal sealed class IslandRig(IslandWindow win, IslandStateMachine states, Not
         var calendar = new CalendarService(Path.Combine(dir, "cal.json"));
         var noMusic = new SmtcMediaService();
         noMusic.Dispose(); // a song playing on this PC must not colour or move anything being tested
+        var monitor = new SystemMonitorService();
         var win = new IslandWindow(settingsSvc, new DisplayMonitorService(), noMusic,
-            calendar, new SystemMonitorService(), queue, timer,
+            calendar, monitor, queue, timer,
             new FullscreenDetectorService(), router, history, states, suppressEnvironmentHooks: true, intelligenceEngine: engine);
+        foreach (string news in new[] { nameof(monitor.PowerStateChanged), nameof(monitor.LowBatteryThresholdCrossed) }) // nor may its real battery running low
+            typeof(SystemMonitorService).GetField(news, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(monitor, null);
         win.ControlCentrePanel.CheckInternet = _ => Task.FromResult(InternetCheckService.Judge(null, TimeSpan.FromSeconds(3), DateTimeOffset.Now)); // tests stay off the internet
         try { test(new IslandRig(win, states, queue, timer, router, settings, engine, calendar)); }
         finally { win.Close(); }

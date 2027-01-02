@@ -116,6 +116,9 @@ public sealed record RawAgentBridgeEnvelope
     public DateTimeOffset ReceivedUtc { get; init; } = DateTimeOffset.UtcNow;
     public bool IsSimulated { get; init; }
     public bool IsDiagnosticPing { get; init; }
+    /// <summary>Set when the agent waits to hear whether it may go on.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public AgentQuestion? Question { get; init; }
 }
 
 public sealed record AgentEvent
@@ -536,6 +539,20 @@ public sealed record AgentIntegrationStatus(
 
 internal static class AgentJsonHelper
 {
+    /// <summary>Which helper agent an event is about, or empty for the main one.</summary>
+    public static string AgentIdOf(string payloadJson)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(payloadJson);
+            return GetString(json.RootElement, "agent_id");
+        }
+        catch (JsonException)
+        {
+            return string.Empty;
+        }
+    }
+
     public static string GetString(JsonElement root, params string[] names)
     {
         foreach (var name in names)

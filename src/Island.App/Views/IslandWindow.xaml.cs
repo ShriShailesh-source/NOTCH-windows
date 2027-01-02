@@ -771,6 +771,9 @@ public partial class IslandWindow : Window
 
         SystemEvents.DisplaySettingsChanged += OnSystemDisplayChanged;
         SystemEvents.PowerModeChanged += OnSystemPowerModeChanged;
+        SystemEvents.SessionSwitch += OnLockChanged;
+        _waitingWatch.Tick += (_, _) => LookAgainIfWindowChanged();
+        _awayWatch.Tick += (_, _) => CheckIfBack();
 
         Loaded += async (_, _) =>
         {
@@ -840,6 +843,9 @@ public partial class IslandWindow : Window
             _intelligence.Dispose();
             SystemEvents.DisplaySettingsChanged -= OnSystemDisplayChanged;
             SystemEvents.PowerModeChanged -= OnSystemPowerModeChanged;
+            SystemEvents.SessionSwitch -= OnLockChanged;
+            _waitingWatch.Stop();
+            _awayWatch.Stop();
         };
     }
 
@@ -1209,6 +1215,7 @@ public partial class IslandWindow : Window
             return;
 
         EvaluateFullscreenVisibility();
+        LookAgainIfWindowChanged();
 
         // Keep Background layer safely tucked behind active desktop applications (Chrome tabs, VS Code, Explorer)
         if (_currentLayer == IslandWindowLayer.Background && _ownHwnd != IntPtr.Zero)
@@ -1469,6 +1476,8 @@ public partial class IslandWindow : Window
             // In the middle the pill grows both ways, so the letters stay where they are
             double button = BoardDismissBtn.Visibility != Visibility.Visible ? 0
                 : _settings.PositionAnchor is IslandPositionAnchor.TopLeft or IslandPositionAnchor.TopRight ? 28 : 56;
+            if (_askHeight > 0)
+                return new IslandGeometry(Math.Max(AskWidth, FlapBoard.Width + 24 + button), _askHeight, 18);
             return new IslandGeometry(FlapBoard.Width + 24 + button, 42, 12);
         }
 
@@ -4497,6 +4506,7 @@ public partial class IslandWindow : Window
 
     private void OnAgentNotificationReady(AgentNotification notif)
     {
+        NoteWhileAway(notif);
         bool waiting = notif.State is AgentActivityState.WaitingForApproval or AgentActivityState.WaitingForUserInput;
         if (_isFullscreenBlocked && !waiting)
             return;
@@ -4504,10 +4514,12 @@ public partial class IslandWindow : Window
         if (_stateMachine.CurrentState == IslandState.AgentActivity)
             return;
 
+        if (waiting && _agentRouter.OpenQuestion(notif.SessionKey) is { } question && question.Id != _handledQuestion)
+            _handledWaiting.Remove(notif.SessionKey); // a new question, whatever became of the last one
         if (waiting && (_handledWaiting.Contains(notif.SessionKey) || HasStoppedWaiting(notif.SessionKey)))
             return;
 
-        _notificationService.Enqueue(new IslandNotification
+        var alert = new IslandNotification
         {
             StaysUntilHandled = waiting,
             Title = notif.Title,
@@ -4526,7 +4538,11 @@ public partial class IslandWindow : Window
             Duration = TimeSpan.FromSeconds(notif.IsHighPriority
                 ? Math.Max(_settings.NotificationDurationSeconds, 6)
                 : _settings.NotificationDurationSeconds)
-        });
+        };
+        if (waiting)
+            _ = ShowWaitingAsync(alert);
+        else
+            _notificationService.Enqueue(alert);
     }
 
     internal void RefreshAgentElapsedTick()
@@ -6700,12 +6716,14 @@ public partial class IslandWindow : Window
     // An agent that has only gone quiet still needs its answer
     private bool HasStoppedWaiting(string? sessionKey)
         => _agentRouter.StateManager.GetSession(sessionKey ?? string.Empty) is not { } s
-            || !(s.IsStale || s.State is AgentActivityState.WaitingForApproval or AgentActivityState.WaitingForUserInput);
+            || _agentRouter.OpenQuestion(sessionKey) is null && !(s.IsStale || s.State is AgentActivityState.WaitingForApproval or AgentActivityState.WaitingForUserInput);
 
     private void ClearAnsweredAlerts()
     {
         _handledWaiting.RemoveWhere(HasStoppedWaiting);
         _notificationService.RemoveStaying(n => n.Kind == NotificationKind.AgentWaiting && HasStoppedWaiting(n.AgentSessionKey));
+        ForgetQuietAnswered();
+        RefreshAsk();
     }
 
     // Opening something else covers the board; it comes back when the island closes again
@@ -6760,7 +6778,7 @@ public partial class IslandWindow : Window
     {
         if (!IsBoardShowing || _notificationService.ActiveNotification is not { Kind: NotificationKind.AgentWaiting } active)
             return false;
-        _handledWaiting.Add(active.AgentSessionKey ?? string.Empty);
+        NoteHandled(active.AgentSessionKey ?? string.Empty);
         _notificationTimer.Stop();
         AdvanceOrCloseNotification();
         return true;
@@ -6845,9 +6863,9 @@ public partial class IslandWindow : Window
         else
             FlapBoard.Stop();
         NotificationPanel.Width = onBoard && !_signUp ? Math.Max(416, FlapBoard.Width + 24) : 416;
+        FillAsk(notification);
 
         _stateMachine.TransitionTo(IslandState.Notification);
-
         if (onBoard || wasBoard)
         {
             UpdateCompactDisplay();
@@ -6890,7 +6908,7 @@ public partial class IslandWindow : Window
 
         NotifGlyphPath.Fill = SignatureMotionEffects.ResolveActivityBrush(kind switch
         {
-            NotificationKind.Battery or NotificationKind.System or NotificationKind.AgentDone => ActivityVisualKind.System,
+            NotificationKind.Battery or NotificationKind.System or NotificationKind.AgentDone or NotificationKind.WhileAway => ActivityVisualKind.System,
             NotificationKind.AgentWaiting => ActivityVisualKind.Warning,
             NotificationKind.AgentError => ActivityVisualKind.Error,
             _ => ActivityVisualKind.Notification
@@ -6898,7 +6916,7 @@ public partial class IslandWindow : Window
 
         NotifGlyphPath.Data = Geometry.Parse(kind switch
         {
-            NotificationKind.AgentDone => "M9,16.17L4.83,12L3.41,13.41L9,19L21,7L19.59,5.59L9,16.17Z",
+            NotificationKind.AgentDone or NotificationKind.WhileAway => "M9,16.17L4.83,12L3.41,13.41L9,19L21,7L19.59,5.59L9,16.17Z",
             NotificationKind.AgentWaiting => "M10,19H14V23H10V19M10,1H14V16H10V1Z",
             NotificationKind.AgentError => "M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z",
             NotificationKind.Media => "M12,3V13.55A4,4 0 1,0 14,17V7H18V3H12Z",
@@ -6922,13 +6940,13 @@ public partial class IslandWindow : Window
         if (active is { Kind: NotificationKind.AgentWaiting or NotificationKind.AgentDone } && ShowAgentWindow(active.AgentSessionKey))
         {
             if (active.StaysUntilHandled)
-                _handledWaiting.Add(active.AgentSessionKey!);
+                NoteHandled(active.AgentSessionKey!);
             AdvanceOrCloseNotification(); // another agent may be waiting in another window
         }
         else if (!string.IsNullOrEmpty(active?.AgentSessionKey))
         {
             if (active.StaysUntilHandled)
-                _handledWaiting.Add(active.AgentSessionKey);
+                NoteHandled(active.AgentSessionKey);
             // Other agents' alerts are listed in the same view, so only a finished timer has to wait
             _notificationService.ClearAll(keep: n => n.Kind == NotificationKind.TimerDone);
             _isHoverRevealed = true;
@@ -6936,6 +6954,16 @@ public partial class IslandWindow : Window
             _stateMachine.TransitionTo(IslandState.AgentActivity);
             _selectedAgentSessionKey = active.AgentSessionKey;
             _showAgentDetailView = _agentRouter.GetSessionsSnapshot().Any(s => s.SessionKey == active.AgentSessionKey);
+            RenderAgentActivityView();
+            if (!_suppressEnvironmentHooks)
+                _pointerMonitor.SetExpandedHoverTracking(true, waitForEntryFirst: true);
+        }
+        else if (active?.Kind == NotificationKind.WhileAway)
+        {
+            _notificationService.ClearAll(keep: n => n.StaysUntilHandled);
+            _isHoverRevealed = _interactiveSession = true;
+            _stateMachine.TransitionTo(IslandState.AgentActivity);
+            _showAgentDetailView = false;
             RenderAgentActivityView();
             if (!_suppressEnvironmentHooks)
                 _pointerMonitor.SetExpandedHoverTracking(true, waitForEntryFirst: true);

@@ -39,6 +39,7 @@ public partial class IslandWindow
     // It hangs under the left side of the pill, and steps away while a panel is open
     private void PlacePeeker()
     {
+        PlaceQuietDot();
         bool show = _settings.PetEnabled && _stateMachine.CurrentState == IslandState.Compact;
         // Its place is kept while the small one is out walking, so pointing there still brings the pill
         Peeker.Visibility = !show ? Visibility.Collapsed : IsPetWalking ? Visibility.Hidden : Visibility.Visible;

@@ -23,6 +23,13 @@ public sealed class NotificationQueueService
         get { lock (_sync) return _queue.Count; }
     }
 
+    /// <summary>The alert on screen and all that wait behind it.</summary>
+    public IReadOnlyList<IslandNotification> Snapshot()
+    {
+        lock (_sync)
+            return _active is null ? _queue.ToArray() : _queue.Prepend(_active).ToArray();
+    }
+
     public event EventHandler<IslandNotification?>? ActiveNotificationChanged;
 
     /// <summary>An alert has to wait for the one showing now.</summary>

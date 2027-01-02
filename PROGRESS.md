@@ -4,6 +4,12 @@
 Completed — **Live Download Verification & BITS/Fullscreen Reliability Fixes** Verified (`144 / 144` tests, `--qa-verify-ui` `ExitCode 0`, Live `PID 44452` Real BITS `0%→98%→Done` + Downloader-Only Screen + Auto-Retreat, Local Only)
 
 ## Completed Tasks
+- **Answering Claude, a quiet dot, and a summary after being away (2 Jan 2027)**
+  - When Claude in a terminal asks for permission, the message shows the whole command, file or address with **Allow** and **Deny**. Claude asks in its terminal at the same time and the first answer counts. Anything that cannot be shown in full (over nine lines, hidden characters, unknown options, other tools) has no buttons. `AgentQuestion` decides this; the answer goes back over a second pipe, `ISLAND_Intelligence_Question`. Settings has a switch for it.
+  - Claude's permission hook may now wait an hour instead of 5 seconds; startup renews older connections. Only tried with Claude Code 2.1.358. Codex is left out, as its docs do not say whether it asks in the terminal while a hook waits.
+  - An agent whose terminal tab is already in front gets an orange dot by the pet instead of the message, until that tab is left.
+  - After 3 minutes without mouse or keyboard, or a locked PC, one message sums up what the agents finished.
+  - Verification: all `400` tests pass, run in groups with ISLAND stopped, `--qa-verify-ui` `9 / 9`, self-tests `33 / 33`. Allow, Deny and the dot were tried for real. Tests no longer react to the PC's battery running low.
 - **A click goes to the agent's window (2 Jan 2027)**: clicking NEEDS YOU or DONE brings that agent's own terminal or app to the front, also when it is minimised or in another tab of Windows Terminal, and clears the message. A ✕ on hover puts NEEDS YOU away without going anywhere. If the window is gone, the agent's details open as before.
   - How: the bridge sends the programs its hook runs under (`ConsoleProcesses`), and `AgentWindow` picks the window of the nearest one. Tabs are told apart by title, so two with the same title stay as they are.
   - Tried with the real mouse on three test terminals in two windows. Style tests no longer react to music playing on the PC.

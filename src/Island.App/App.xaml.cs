@@ -137,7 +137,11 @@ public partial class App : Application
             {
                 if (_settingsService is not null)
                 {
+                    if (!_settingsService.Current.AnswerAgentsFromIsland)
+                        env.Question?.Withdraw();
                     var ingested = _agentRouter.Ingest(env, _settingsService.Current);
+                    if (ingested is null)
+                        env.Question?.Withdraw();
                     if (ingested is not null)
                     {
                         _intelligenceEngine.OnAgentEventIngested(ingested);

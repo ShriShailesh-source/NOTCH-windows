@@ -240,6 +240,8 @@ public sealed class AgentEventRouter
             if (envelope.HostProcesses is { Count: > 0 })
                 session.HostProcesses = envelope.HostProcesses;
 
+            NoteQuestionLocked(session.SessionKey, ev, envelope);
+
             session.State = ev.State;
             session.CurrentActivity = session.CompactStatusText;
             session.UpdatedUtc = ts;
@@ -332,6 +334,69 @@ public sealed class AgentEventRouter
             NotificationReady?.Invoke(this, notif);
 
         return ev;
+    }
+
+    private readonly Dictionary<string, List<AgentQuestion>> _questions = new(); // newest last
+
+    /// <summary>What a session would like to do and can hear about from ISLAND, newest first.</summary>
+    public AgentQuestion? OpenQuestion(string? sessionKey)
+    {
+        lock (_stateManager.SyncRoot)
+            return _questions.GetValueOrDefault(sessionKey ?? string.Empty)?.LastOrDefault(q => q.IsOpen);
+    }
+
+    /// <summary>False when it was already settled, for example in the agent's own window.</summary>
+    public bool AnswerQuestion(string sessionKey, AgentQuestion question, bool allow)
+    {
+        if (!question.Reply(allow))
+            return false;
+        lock (_stateManager.SyncRoot)
+        {
+            if (_stateManager.GetSession(sessionKey) is { State: AgentActivityState.WaitingForApproval } session && OpenQuestion(sessionKey) is null)
+            {
+                session.State = AgentActivityState.Working;
+                session.ApprovalStatus = "Clear";
+                session.LastEventSummary = allow ? "You allowed it" : "You denied it";
+                session.CurrentActivity = session.CompactStatusText;
+                session.UpdatedUtc = DateTimeOffset.UtcNow;
+                session.LastMeaningfulEventUtc = session.UpdatedUtc;
+            }
+        }
+        RaiseUpdated(sessionKey);
+        return true;
+    }
+
+    // Whatever an agent does next means its earlier question was answered in its own window. Reminders are not something it does
+    private void NoteQuestionLocked(string sessionKey, AgentEvent ev, RawAgentBridgeEnvelope envelope)
+    {
+        if (_questions.TryGetValue(sessionKey, out var open) && !ev.EventType.Equals("Notification", StringComparison.OrdinalIgnoreCase))
+        {
+            string asker = AgentJsonHelper.AgentIdOf(envelope.PayloadJson);
+            bool all = ev.EventType is "Stop" or "UserPromptSubmit" or "SessionStart" or "SessionEnd";
+            foreach (var q in open.Where(q => all || q.Asker == asker).ToList())
+                q.Withdraw();
+        }
+        if (envelope.Question is not { IsOpen: true } question)
+            return;
+        if (!_questions.TryGetValue(sessionKey, out open)) // the last one leaving took the list with it
+            _questions[sessionKey] = open = new();
+        open.Add(question);
+        question.Closed += (_, _) =>
+        {
+            lock (_stateManager.SyncRoot)
+            {
+                open.Remove(question);
+                if (open.Count == 0 && _questions.GetValueOrDefault(sessionKey) == open)
+                    _questions.Remove(sessionKey);
+            }
+            Task.Run(() => RaiseUpdated(sessionKey));
+        };
+    }
+
+    private void RaiseUpdated(string sessionKey)
+    {
+        if (_stateManager.GetSession(sessionKey) is { } session)
+            SessionUpdated?.Invoke(this, session);
     }
 
     public void RemoveSession(string sessionKey)
