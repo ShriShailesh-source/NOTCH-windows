@@ -46,6 +46,8 @@ public partial class SettingsWindow : Window
         Closed += (_, _) => IslandWindow.HotkeyStatusChanged -= OnHotkeyStatusChanged;
         VersionText.Text = $"ISLAND · {App.VersionLabel}";
         _settingsService = settingsService;
+        StylePicker.Chosen += OnStyleChosen;
+        Activated += (_, _) => ShowStyles(_settingsService.Current); // it may have been changed on the island
         _startupService = startupService;
         _monitorService = monitorService;
         _hookInstaller = hookInstaller;
@@ -146,7 +148,7 @@ public partial class SettingsWindow : Window
             SelectComboByTag(AccentCombo, s.Accent.ToString());
             SelectComboByTag(AnimIntensityCombo, s.AnimationIntensity.ToString());
             SelectComboByTag(CompactStyleCombo, s.CompactStyle.ToString());
-            SelectComboByTag(HomeStyleCombo, s.HomeStyle.ToString());
+            ShowStyles(s);
             SelectComboByTag(AnchorCombo, s.PositionAnchor.ToString());
             SelectComboByTag(PositionPresetCombo, s.PositionPreset.ToString());
 
@@ -375,8 +377,6 @@ public partial class SettingsWindow : Window
         updated.Accent = selectedAccent;
         updated.AnimationIntensity = selectedIntensity;
         updated.CompactStyle = selectedCompactStyle;
-        if (Enum.TryParse<HomeScreenStyle>((HomeStyleCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString(), out var homeStyle))
-            updated.HomeStyle = homeStyle;
         updated.PositionAnchor = selectedAnchor;
         updated.PositionPreset = posPreset;
         updated.CompactWidth = WidthSlider.Value;
@@ -416,6 +416,7 @@ public partial class SettingsWindow : Window
         _settingsService.Update(updated);
         Themes.ThemePalette.ForTheme(updated.Theme, updated.Accent, updated.Opacity)
             .ApplyToResourceDictionary(Application.Current.Resources, updated.CornerRadiusScale);
+        ShowStyles(updated);
     }
 
     private void OnAppearanceReducedMotionChanged(object sender, RoutedEventArgs e)
@@ -513,6 +514,18 @@ public partial class SettingsWindow : Window
         if (Confirm("Clear all desktop memory? This can't be undone."))
             ClearDesktopMemoryRequested?.Invoke(this, EventArgs.Empty);
     }
+    private void ShowStyles(AppSettings settings)
+        => StylePicker.Show(settings, settings.HomeStyle, null, new Controls.HomeFacts(DateTime.Now.ToString(settings.Use24HourClock ? "HH:mm" : "h:mm"), DateTime.Now));
+
+    private void OnStyleChosen(HomeScreenStyle style)
+    {
+        FlushPendingSettings();
+        var updated = _settingsService.Current.Clone();
+        updated.HomeStyle = style;
+        _settingsService.Update(updated);
+        ShowStyles(updated);
+    }
+
     private void OnComboSelectionChanged(object sender, SelectionChangedEventArgs e) => PersistFromControls();
     private void OnSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e) => PersistSoon();
 

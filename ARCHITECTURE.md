@@ -34,7 +34,7 @@ DYNAMIC-ISLAND/
 │       ├── Animation/                    # 6-axis SpringAnimator + ContentTransitionHelper
 │       ├── Controls/                     # DailyCompanionView, ControlCentreView, MiniToolsView, FileDropView, EqualizerControl, SparklineControl
 │       ├── Services/                     # PointerProximityMonitor, ForegroundWindowMonitor, OutsideClickMonitor, TrayIconService, WallpaperService
-│       ├── Themes/                       # ThemePalette (4 themes x 4 accents), IslandStyle (the 5 island styles), SharedStyles.xaml
+│       ├── Themes/                       # ThemePalette (4 themes x 4 accents), IslandStyle (the 8 island styles), SharedStyles.xaml
 │       └── Views/                        # IslandWindow (13 contextual surfaces), CommandCentreWindow, OnboardingWindow,
 │                                         # CalendarEventWindow, SettingsWindow, WallpaperPickerWindow
 ├── tests/Island.Tests/                   # 22 test files, 118 xUnit tests

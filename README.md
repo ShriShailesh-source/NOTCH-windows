@@ -31,7 +31,7 @@ Prefer the pill to stay, or no pet? Both are switches in Settings > Behaviour.
 - A dot when the microphone is muted
 
 **Panels**
-- **Home**, in five styles: Default, Colour wash, Cover glow, Record deck and Dot matrix
+- **Home**, in eight styles: Default, Colour wash, Cover glow, Record deck, Dot matrix, Titanium, Studio and Stealth. The palette button shows them all side by side
 - **Now Playing**: album art, scrub bar and volume
 - **Agents**: what Claude Code and Codex are doing, with alerts when they are done or waiting
 - **Companion**: weather, daily briefing, tasks, notes, reminders, world clocks and stopwatch

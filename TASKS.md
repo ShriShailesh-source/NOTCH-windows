@@ -37,4 +37,5 @@
 - [x] **Smoother pointer, lighter panels, even text** (`312 / 312` tests)
 - [x] **No false download errors from OneDrive** (`320 / 320` tests)
 - [x] **The chosen style dresses the whole island** (`331 / 331` tests)
+- [x] **Titanium, Studio and Stealth, and a style picker** (`342 / 342` tests)
 - [ ] **Before a wider release**: code signing, licence file, screen reader names

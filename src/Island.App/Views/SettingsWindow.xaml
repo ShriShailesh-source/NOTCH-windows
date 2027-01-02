@@ -5,6 +5,7 @@
         RenderOptions.BitmapScalingMode="HighQuality"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:Island.App.Controls"
         Title="ISLAND Preferences"
         Width="800"
         Height="600"
@@ -186,24 +187,9 @@
                                 <StackPanel>
                                     <TextBlock Text="HOME SCREEN" Style="{StaticResource Type.MicroSection}" Margin="0,0,0,8" />
 
-                                    <Grid Margin="0,4,0,8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="14" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0">
-                                            <TextBlock Text="Island style" Style="{StaticResource Type.Body}" />
-                                            <TextBlock Text="The look of the whole island. The palette button on it changes this too" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                        <ComboBox x:Name="HomeStyleCombo" Grid.Column="2" Width="188" VerticalAlignment="Center" SelectionChanged="OnComboSelectionChanged">
-                                            <ComboBoxItem Content="Default" Tag="Classic" />
-                                            <ComboBoxItem Content="Colour wash" Tag="ColourWash" />
-                                            <ComboBoxItem Content="Cover glow" Tag="CoverGlow" />
-                                            <ComboBoxItem Content="Record deck" Tag="RecordDeck" />
-                                            <ComboBoxItem Content="Dot matrix" Tag="DotMatrix" />
-                                        </ComboBox>
-                                    </Grid>
+                                    <TextBlock Text="Island style" Style="{StaticResource Type.Body}" />
+                                    <TextBlock Text="The look of the whole island. Click one to use it. The palette button on the island shows these too" Style="{StaticResource Type.Caption}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                                    <controls:StylePickerView x:Name="StylePicker" Margin="-4,0" />
                                 </StackPanel>
                             </Border>
 

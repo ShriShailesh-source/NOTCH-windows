@@ -14,7 +14,8 @@ public enum IslandState
     DailyCompanion = 9,
     ControlCentre = 10,
     MiniTools = 11,
-    FileDrop = 12
+    FileDrop = 12,
+    StylePicker = 13
 }
 
 public enum IslandPositionAnchor
@@ -85,7 +86,10 @@ public enum HomeScreenStyle
     ColourWash = 1,
     CoverGlow = 2,
     RecordDeck = 3,
-    DotMatrix = 4
+    DotMatrix = 4,
+    Titanium = 5,
+    Studio = 6,
+    Stealth = 7
 }
 
 public enum CompactAppearanceStyle

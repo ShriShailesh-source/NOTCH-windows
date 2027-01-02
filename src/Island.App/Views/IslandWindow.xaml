@@ -411,17 +411,13 @@
                                         <TranslateTransform />
                                     </TextBlock.RenderTransform>
                                 </TextBlock>
-                                <Grid HorizontalAlignment="Left">
-                                    <TextBlock x:Name="HubWordmark" Text="I&#x200A;S&#x200A;L&#x200A;A&#x200A;N&#x200A;D" Style="{StaticResource Type.Caption}" FontSize="10"
-                                               FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextMuted}" />
-                                    <TextBlock x:Name="HomeStyleName" Visibility="Collapsed" Style="{StaticResource Type.Caption}" FontSize="10"
-                                               FontWeight="SemiBold" Foreground="{DynamicResource Brush.AccentPrimary}" />
-                                </Grid>
+                                <TextBlock Text="I&#x200A;S&#x200A;L&#x200A;A&#x200A;N&#x200A;D" Style="{StaticResource Type.Caption}" FontSize="10"
+                                           FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextMuted}" HorizontalAlignment="Left" />
                             </StackPanel>
 
                             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                                 <Button Style="{StaticResource IslandIconButtonStyle}" Width="28" Height="28" Margin="0,0,4,0"
-                                        Click="OnCycleHomeStyleClicked" ToolTip="Change style">
+                                        Click="OnOpenStylePickerClicked" ToolTip="Choose a style">
                                     <Path Width="13" Height="13" Stretch="Uniform" Fill="{DynamicResource Brush.AccentPrimary}"
                                           Data="M12,22A10,10 0 0,1 2,12A10,10 0 0,1 12,2C17.5,2 22,6 22,11A6,6 0 0,1 16,17H14.2C13.9,17 13.7,17.2 13.7,17.5C13.7,17.6 13.8,17.7 13.8,17.8C14.2,18.3 14.4,18.9 14.4,19.5C14.5,20.9 13.4,22 12,22M6.5,10A1.5,1.5 0 0,0 5,11.5A1.5,1.5 0 0,0 6.5,13A1.5,1.5 0 0,0 8,11.5A1.5,1.5 0 0,0 6.5,10M9.5,6A1.5,1.5 0 0,0 8,7.5A1.5,1.5 0 0,0 9.5,9A1.5,1.5 0 0,0 11,7.5A1.5,1.5 0 0,0 9.5,6M14.5,6A1.5,1.5 0 0,0 13,7.5A1.5,1.5 0 0,0 14.5,9A1.5,1.5 0 0,0 16,7.5A1.5,1.5 0 0,0 14.5,6M17.5,10A1.5,1.5 0 0,0 16,11.5A1.5,1.5 0 0,0 17.5,13A1.5,1.5 0 0,0 19,11.5A1.5,1.5 0 0,0 17.5,10Z" />
                                 </Button>
@@ -629,6 +625,9 @@
                             </Button>
                         </UniformGrid>
 
+                        <!-- Titanium, Studio and Stealth each arrange the same buttons their own way -->
+                        <controls:HomeScene x:Name="HomeSceneView" Visibility="Collapsed" Grid.Row="2" Grid.RowSpan="5" />
+
                         <!-- Record deck: the song is a spinning record, everything else reads like sleeve notes -->
                         <Canvas x:Name="DeckRoot" Visibility="Collapsed" Grid.Row="2" Grid.RowSpan="5" Width="388" Height="232">
                             <Button x:Name="DeckDiscBtn" Style="{StaticResource DeckButton}" Canvas.Left="-84" Canvas.Top="8" Width="212" Height="212"
@@ -773,6 +772,38 @@
                                 <Path Width="15" Height="15" Stretch="Uniform" Fill="White" Data="M7,2H17A2,2 0 0,1 19,4V20A2,2 0 0,1 17,22H7A2,2 0 0,1 5,20V4A2,2 0 0,1 7,2M7,4V8H17V4H7M7,10V12H9V10H7M11,10V12H13V10H11M15,10V12H17V10H15M7,14V16H9V14H7M11,14V16H13V14H11M15,14V16H17V14H15M7,18V20H9V18H7M11,18V20H13V18H11M15,18V20H17V18H15Z" />
                             </Button>
                         </Canvas>
+                    </Grid>
+                </Grid>
+
+                <!-- Every look side by side -->
+                <Grid x:Name="StylePickerPanel"
+                      Visibility="Collapsed"
+                      Width="492" Height="300"
+                      HorizontalAlignment="Center" VerticalAlignment="Top">
+                    <Grid Margin="16,14,16,6">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="36" />
+                            <RowDefinition Height="12" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <Button Style="{StaticResource IslandIconButtonStyle}" Width="32" Height="32" HorizontalAlignment="Left"
+                                Click="OnBackToHubClicked" ToolTip="Hub">
+                            <Path Width="10" Height="10" Stretch="Uniform"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  Data="M15,18L9,12L15,6V18Z" />
+                        </Button>
+                        <StackPanel Margin="44,-2,44,0" VerticalAlignment="Center">
+                            <TextBlock Text="Choose a style" Style="{StaticResource Type.DisplayTitle}" />
+                            <TextBlock Text="Point at one to try it. Click to keep it." Style="{StaticResource Type.Caption}" />
+                        </StackPanel>
+                        <Button Style="{StaticResource IslandIconButtonStyle}" Width="32" Height="32" HorizontalAlignment="Right"
+                                Click="OnCollapseClicked" ToolTip="Collapse">
+                            <Path Width="10" Height="10" Stretch="Uniform"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.8"
+                                  Data="M1,7 L5,3 L9,7" />
+                        </Button>
+                        <controls:StylePickerView x:Name="StylePicker" Grid.Row="2" Margin="-4,0" />
                     </Grid>
                 </Grid>
 

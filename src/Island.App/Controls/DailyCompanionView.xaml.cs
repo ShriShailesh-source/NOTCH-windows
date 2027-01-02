@@ -274,13 +274,13 @@ public partial class DailyCompanionView : UserControl
     }
 
     // Small flat weather pictures on a 24 x 24 grid, drawn here so no icon files are needed
-    private static FrameworkElement MakeWeatherIcon(int code, bool night, double size)
+    private FrameworkElement MakeWeatherIcon(int code, bool night, double size)
     {
         var canvas = new Canvas { Width = 24, Height = 24 };
         var sunny = Color.FromRgb(0xFF, 0xC4, 0x6B);
         var moon = Color.FromRgb(0xC9, 0xCF, 0xFF);
-        var cloud = Color.FromRgb(0xD5, 0xDB, 0xE6);
-        var water = Color.FromRgb(0x78, 0xB8, 0xFF);
+        var cloud = _look?.Id == Island.Core.Models.HomeScreenStyle.Studio ? Color.FromRgb(0x8E, 0x98, 0xA6) : Color.FromRgb(0xD5, 0xDB, 0xE6); // a pale cloud is lost on ivory
+        var water = _look?.Id == Island.Core.Models.HomeScreenStyle.Studio ? Color.FromRgb(0x2F, 0x7D, 0xD1) : Color.FromRgb(0x78, 0xB8, 0xFF);
 
         void Fill(string data, Color colour) => canvas.Children.Add(new System.Windows.Shapes.Path
         {

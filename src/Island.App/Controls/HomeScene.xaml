@@ -1,0 +1,467 @@
+<UserControl x:Class="Island.App.Controls.HomeScene"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Width="388" Height="232" Focusable="False"
+             FontFamily="{DynamicResource Font.Text}">
+    <UserControl.Resources>
+        <Geometry x:Key="Icon.Agents">M12,2L14.5,9.5L22,12L14.5,14.5L12,22L9.5,14.5L2,12L9.5,9.5L12,2Z</Geometry>
+        <Geometry x:Key="Icon.Media">M12,3V13.55A4,4 0 1,0 14,17V7H18V3H12Z</Geometry>
+        <Geometry x:Key="Icon.Calendar">M19,19H5V8H19M16,1V3H8V1H6V3H5C3.89,3 3,3.89 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5C21,3.89 20.1,3 19,3H18V1Z</Geometry>
+        <Geometry x:Key="Icon.System">M17,17H7V7H17M21,11V9H19V7C19,5.89 18.1,5 17,5H15V3H13V5H11V3H9V5H7C5.89,5 5,5.89 5,7V9H3V11H5V13H3V15H5V17A2,2 0 0,0 7,19H9V21H11V19H13V21H15V19H17A2,2 0 0,0 19,17V15H21V13H19V11M13,13H11V11H13M15,9H9V15H15V9Z</Geometry>
+        <Geometry x:Key="Icon.Focus">M12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12.5,7H11V13L16.2,16.2L17,14.9L12.5,12.2V7Z</Geometry>
+        <Geometry x:Key="Icon.Companion">M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M3.36,17L5.12,13.23C5.26,14 5.53,14.78 5.95,15.5C6.37,16.24 6.91,16.86 7.5,17.37L3.36,17M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M20.64,17L16.5,17.36C17.09,16.85 17.62,16.22 18.04,15.5C18.46,14.77 18.73,14 18.87,13.21L20.64,17M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z</Geometry>
+        <Geometry x:Key="Icon.Controls">M3,17V19H9V17H3M3,5V7H13V5H3M13,21V19H21V17H13V15H11V21H13M7,9V11H3V13H7V15H9V9H7M21,13V11H11V13H21M15,9H17V7H21V5H17V3H15V9Z</Geometry>
+        <Geometry x:Key="Icon.FileDrop">M10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6H12L10,4M12,11L16,15H13V18H11V15H8L12,11Z</Geometry>
+        <Geometry x:Key="Icon.MiniTools">M7,2H17A2,2 0 0,1 19,4V20A2,2 0 0,1 17,22H7A2,2 0 0,1 5,20V4A2,2 0 0,1 7,2M7,4V8H17V4H7M7,10V12H9V10H7M11,10V12H13V10H11M15,10V12H17V10H15M7,14V16H9V14H7M11,14V16H13V14H11M15,14V16H17V14H15M7,18V20H9V18H7M11,18V20H13V18H11M15,18V20H17V18H15Z</Geometry>
+
+        <!-- Every part is a button; Tag says which place it opens -->
+        <Style x:Key="Part" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="UseLayoutRounding" Value="False" />
+            <EventSetter Event="Click" Handler="OnPartClicked" />
+        </Style>
+        <Style x:Key="Icon" TargetType="Path">
+            <Setter Property="Width" Value="15" />
+            <Setter Property="Height" Value="15" />
+            <Setter Property="Stretch" Value="Uniform" />
+            <Setter Property="Fill" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+        </Style>
+        <Style x:Key="Name" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="LineHeight" Value="16" />
+        </Style>
+        <Style x:Key="Says" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="LineHeight" Value="15" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+
+        <!-- Titanium: black wells and raised metal keys -->
+        <LinearGradientBrush x:Key="Ti.Metal" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#FFB4B0A8" Offset="0" />
+            <GradientStop Color="#FF8C8880" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="Ti.Orange" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#FFFF9A4D" Offset="0" />
+            <GradientStop Color="#FFF06A0C" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="Ti.KeyEdge" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#B0FFFFFF" Offset="0" />
+            <GradientStop Color="#30000000" Offset="0.5" />
+            <GradientStop Color="#70000000" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="Ti.WellEdge" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#A0000000" Offset="0" />
+            <GradientStop Color="#40FFFFFF" Offset="1" />
+        </LinearGradientBrush>
+        <Style x:Key="Ti.Key" TargetType="Button" BasedOn="{StaticResource Part}">
+            <Setter Property="Background" Value="{StaticResource Ti.Metal}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Ti.KeyEdge}" />
+            <Setter Property="Foreground" Value="#FF14120F" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid x:Name="All">
+                            <Border CornerRadius="11" Background="#50000000" Margin="0,2,0,-2" />
+                            <Border CornerRadius="11" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <Border x:Name="Shine" CornerRadius="11" Background="White" Opacity="0" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Shine" Property="Opacity" Value="0.2" /></Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="All" Property="RenderTransform"><Setter.Value><TranslateTransform Y="1" /></Setter.Value></Setter>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="All" Property="Opacity" Value="0.4" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Ti.Well" TargetType="Button" BasedOn="{StaticResource Part}">
+            <Setter Property="Background" Value="#FF0E0E0D" />
+            <Setter Property="Foreground" Value="#FFF3F0EA" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Well" CornerRadius="12" Background="{TemplateBinding Background}" BorderBrush="{StaticResource Ti.WellEdge}" BorderThickness="1" Padding="11,0,9,0">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Well" Property="BorderBrush" Value="#FFFF8A33" /></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Well" Property="Opacity" Value="0.8" /></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Well" Property="Opacity" Value="0.4" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Studio: keys with a visible side, like the front of an amplifier -->
+        <LinearGradientBrush x:Key="Stu.Ivory" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#FFFCFBF8" Offset="0" />
+            <GradientStop Color="#FFE9E6DF" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="Stu.Orange" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#FFD9531C" Offset="0" />
+            <GradientStop Color="#FFC43F0B" Offset="1" />
+        </LinearGradientBrush>
+        <Style x:Key="Stu.Key" TargetType="Button" BasedOn="{StaticResource Part}">
+            <Setter Property="Background" Value="{StaticResource Stu.Ivory}" />
+            <Setter Property="BorderBrush" Value="#FFB3AFA5" />
+            <Setter Property="Foreground" Value="#FF1D1D1B" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid x:Name="All">
+                            <Border CornerRadius="9" Background="{TemplateBinding BorderBrush}" />
+                            <Border x:Name="Top" CornerRadius="9" Margin="0,0,0,3" Background="{TemplateBinding Background}" BorderBrush="#70FFFFFF" BorderThickness="0,1,0,0" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            </Border>
+                            <Border x:Name="Shine" CornerRadius="9" Margin="0,0,0,3" BorderBrush="#FFC43F0B" BorderThickness="1.5" Opacity="0" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Shine" Property="Opacity" Value="0.7" /></Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Top" Property="Margin" Value="0,2,0,1" />
+                                <Setter TargetName="Shine" Property="Margin" Value="0,2,0,1" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="All" Property="Opacity" Value="0.4" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Bare" TargetType="Button" BasedOn="{StaticResource Part}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid x:Name="All" Background="Transparent"><ContentPresenter /></Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="All" Property="Opacity" Value="0.86" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Stealth: flat black tiles around one lime block -->
+        <Style x:Key="Ste.Tile" TargetType="Button" BasedOn="{StaticResource Part}">
+            <Setter Property="Background" Value="#FF181818" />
+            <Setter Property="Foreground" Value="#FFF4F4F4" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Tag" Value="" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid x:Name="All">
+                            <Border CornerRadius="16" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
+                            </Border>
+                            <Border x:Name="Shine" CornerRadius="16" Background="White" Opacity="0" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Shine" Property="Opacity" Value="0.1" /></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="All" Property="Opacity" Value="0.8" /></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="All" Property="Opacity" Value="0.4" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Ste.Chip" TargetType="Button" BasedOn="{StaticResource Ste.Tile}">
+            <Setter Property="Background" Value="#FF2C2C2C" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Width" Value="46" />
+            <Setter Property="Margin" Value="6,0,0,0" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <!-- TITANIUM -->
+        <Grid x:Name="TitaniumRoot" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="174" /><RowDefinition Height="10" /><RowDefinition Height="48" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="146" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Button Style="{StaticResource Bare}" Tag="Focus" ToolTip="Focus timer" Width="140" Height="140" VerticalAlignment="Top">
+                <Grid>
+                    <Ellipse Fill="#FF8C887F" />
+                    <Ellipse Margin="1" Fill="#FF35322E" />
+                    <Ellipse Margin="5">
+                        <Ellipse.Fill>
+                            <RadialGradientBrush Center="0.5,0.35" GradientOrigin="0.5,0.35" RadiusX="0.7" RadiusY="0.7">
+                                <GradientStop Color="#FF201F1D" Offset="0" /><GradientStop Color="#FF0A0A0A" Offset="1" />
+                            </RadialGradientBrush>
+                        </Ellipse.Fill>
+                    </Ellipse>
+                    <Path x:Name="DialOff" Stroke="#FF5A5650" StrokeThickness="1.5" />
+                    <Path x:Name="DialOn" Stroke="#FFFF7A1A" StrokeThickness="1.7" />
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="DialLabel" FontSize="10" FontWeight="SemiBold" Foreground="#FFB5B0A6" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="DialText" FontFamily="{DynamicResource Font.Display}" FontSize="30" FontWeight="Medium" Foreground="#FFF3F0EA"
+                                   HorizontalAlignment="Center" Margin="0,-1,0,7" />
+                    </StackPanel>
+                </Grid>
+            </Button>
+            <UniformGrid Columns="3" Height="26" VerticalAlignment="Bottom">
+                <Button Style="{StaticResource Ti.Key}" Tag="Focus15" Content="15m" Margin="0,0,3,0" ToolTip="Start 15 minutes" />
+                <Button Style="{StaticResource Ti.Key}" Tag="Focus25" Content="25m" Margin="2,0,2,0" ToolTip="Start 25 minutes" />
+                <Button Style="{StaticResource Ti.Key}" Tag="Focus" Content="Open" Margin="3,0,0,0" Background="{StaticResource Ti.Orange}" ToolTip="Focus timer" />
+            </UniformGrid>
+
+            <UniformGrid Grid.Column="2" Columns="1">
+                <Button x:Name="TiAgents" Style="{StaticResource Ti.Well}" Tag="Agents" Margin="0,0,0,5">
+                    <DockPanel>
+                        <Path Style="{StaticResource Icon}" Fill="#FFFF8A33" Data="{StaticResource Icon.Agents}" Margin="0,0,11,0" />
+                        <StackPanel><TextBlock Style="{StaticResource Name}" Text="Agents" /><TextBlock x:Name="TiAgentsSays" Style="{StaticResource Says}" Foreground="#FFBDB8AE" /></StackPanel>
+                    </DockPanel>
+                </Button>
+                <Button x:Name="TiMedia" Style="{StaticResource Ti.Well}" Tag="Media" Margin="0,2,0,3">
+                    <DockPanel>
+                        <Path Style="{StaticResource Icon}" Fill="#FFFF8A33" Data="{StaticResource Icon.Media}" Margin="0,0,11,0" />
+                        <StackPanel><TextBlock Style="{StaticResource Name}" Text="Media" /><TextBlock x:Name="TiMediaSays" Style="{StaticResource Says}" Foreground="#FFBDB8AE" /></StackPanel>
+                    </DockPanel>
+                </Button>
+                <Button x:Name="TiCalendar" Style="{StaticResource Ti.Well}" Tag="Calendar" Margin="0,3,0,2">
+                    <DockPanel>
+                        <Path Style="{StaticResource Icon}" Fill="#FFFF8A33" Data="{StaticResource Icon.Calendar}" Margin="0,0,11,0" />
+                        <StackPanel><TextBlock Style="{StaticResource Name}" Text="Calendar" /><TextBlock x:Name="TiCalendarSays" Style="{StaticResource Says}" Foreground="#FFBDB8AE" /></StackPanel>
+                    </DockPanel>
+                </Button>
+                <Button x:Name="TiSystem" Style="{StaticResource Ti.Well}" Tag="System" Margin="0,5,0,0">
+                    <DockPanel>
+                        <Path Style="{StaticResource Icon}" Fill="#FFFF8A33" Data="{StaticResource Icon.System}" Margin="0,0,11,0" />
+                        <StackPanel><TextBlock Style="{StaticResource Name}" Text="System" /><TextBlock x:Name="TiSystemSays" Style="{StaticResource Says}" Foreground="#FFBDB8AE" /></StackPanel>
+                    </DockPanel>
+                </Button>
+            </UniformGrid>
+
+            <UniformGrid Grid.Row="2" Grid.ColumnSpan="3" Columns="4" Margin="-4,0">
+                <Button Style="{StaticResource Ti.Key}" Tag="Companion" Margin="4,0" ToolTip="Daily Companion (Briefing, Weather, Tasks, Notes)">
+                    <StackPanel>
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource Icon.Companion}" Margin="0,0,0,3" HorizontalAlignment="Center" />
+                        <TextBlock Text="Companion" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource Ti.Key}" Tag="Controls" Margin="4,0" ToolTip="Control Centre (Audio, Network, Quick Controls)">
+                    <StackPanel>
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource Icon.Controls}" Margin="0,0,0,3" HorizontalAlignment="Center" />
+                        <TextBlock Text="Controls" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource Ti.Key}" Tag="FileDrop" Margin="4,0" ToolTip="File Drop Shelf">
+                    <StackPanel>
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource Icon.FileDrop}" Margin="0,0,0,3" HorizontalAlignment="Center" />
+                        <TextBlock Text="File Drop" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource Ti.Key}" Tag="MiniTools" Margin="4,0" ToolTip="Mini Tools (Calc, Units, QR, Color)">
+                    <StackPanel>
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource Icon.MiniTools}" Margin="0,0,0,3" HorizontalAlignment="Center" />
+                        <TextBlock Text="Mini Tools" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </UniformGrid>
+        </Grid>
+
+        <!-- STUDIO -->
+        <Grid x:Name="StudioRoot" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="78" /><RowDefinition Height="10" /><RowDefinition Height="*" /><RowDefinition Height="8" /><RowDefinition Height="46" />
+            </Grid.RowDefinitions>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="190" /><ColumnDefinition Width="14" /><ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border CornerRadius="11" BorderBrush="#FFFFFFFF" BorderThickness="0,0,0,1" Padding="14,7,10,8">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#FF101214" Offset="0" /><GradientStop Color="#FF22262A" Offset="1" /></LinearGradientBrush>
+                    </Border.Background>
+                    <Grid>
+                        <TextBlock x:Name="LcdTime" FontFamily="Cascadia Mono, Consolas" FontWeight="Light" FontSize="40" LineHeight="42" LineStackingStrategy="BlockLineHeight" Foreground="#FFF6F3EA" VerticalAlignment="Top" />
+                        <TextBlock x:Name="LcdDate" FontFamily="Cascadia Mono, Consolas" FontSize="11" Foreground="#FFFF8A4D" VerticalAlignment="Bottom" />
+                    </Grid>
+                </Border>
+                <Button Grid.Column="2" Style="{StaticResource Bare}" Tag="Focus" ToolTip="Focus timer" Height="46" VerticalAlignment="Top">
+                    <Grid>
+                        <Grid Width="44" Height="44" HorizontalAlignment="Left">
+                            <Ellipse Fill="#30000000" Margin="0,2,0,-2" />
+                            <Ellipse Stroke="#FFA9A59C" StrokeThickness="0.8">
+                                <Ellipse.Fill>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                        <GradientStop Color="#FFFFFFFF" Offset="0" /><GradientStop Color="#FFB9B6AF" Offset="0.45" /><GradientStop Color="#FFF6F4F0" Offset="0.62" /><GradientStop Color="#FFB4B1AA" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Ellipse.Fill>
+                            </Ellipse>
+                            <Rectangle Width="3.5" Height="12" RadiusX="1.7" RadiusY="1.7" Fill="#FFD9531C" VerticalAlignment="Top" Margin="0,4,0,0" RenderTransformOrigin="0.5,1.5">
+                                <Rectangle.RenderTransform><RotateTransform x:Name="KnobTurn" /></Rectangle.RenderTransform>
+                            </Rectangle>
+                        </Grid>
+                        <StackPanel Margin="56,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="FOCUS" FontSize="10" FontWeight="SemiBold" Foreground="#FF4A4843" />
+                            <TextBlock x:Name="StuFocusText" FontFamily="Cascadia Mono, Consolas" FontSize="20" Foreground="#FF1D1D1B" />
+                        </StackPanel>
+                    </Grid>
+                </Button>
+                <UniformGrid Grid.Column="2" Columns="3" Height="28" VerticalAlignment="Bottom" Margin="-3,0">
+                    <Button Style="{StaticResource Stu.Key}" Tag="Focus15" Content="15m" Margin="3,0" ToolTip="Start 15 minutes" />
+                    <Button Style="{StaticResource Stu.Key}" Tag="Focus25" Content="25m" Margin="3,0" ToolTip="Start 25 minutes" />
+                    <Button Style="{StaticResource Stu.Key}" Tag="Focus" Content="Open" Margin="3,0" ToolTip="Focus timer" />
+                </UniformGrid>
+            </Grid>
+            <UniformGrid Grid.Row="2" Columns="4" Margin="-4,0">
+                <UniformGrid.Resources>
+                    <Style TargetType="Button" BasedOn="{StaticResource Stu.Key}">
+                        <Setter Property="Margin" Value="4,0" />
+                        <Setter Property="Padding" Value="9,8,6,5" />
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                    </Style>
+                </UniformGrid.Resources>
+                <Button x:Name="StuAgents" Tag="Agents" Background="{StaticResource Stu.Orange}" BorderBrush="#FF8A2B05" Foreground="White">
+                    <DockPanel LastChildFill="False">
+                        <Path DockPanel.Dock="Top" Style="{StaticResource Icon}" HorizontalAlignment="Left" Data="{StaticResource Icon.Agents}" />
+                        <TextBlock x:Name="StuAgentsSays" TextWrapping="Wrap" MaxHeight="30" DockPanel.Dock="Bottom" Style="{StaticResource Says}" FontSize="11" />
+                        <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Name}" Text="Agents" />
+                    </DockPanel>
+                </Button>
+                <Button x:Name="StuMedia" Tag="Media">
+                    <DockPanel LastChildFill="False">
+                        <Path DockPanel.Dock="Top" Style="{StaticResource Icon}" HorizontalAlignment="Left" Data="{StaticResource Icon.Media}" />
+                        <TextBlock x:Name="StuMediaSays" TextWrapping="Wrap" MaxHeight="30" DockPanel.Dock="Bottom" Style="{StaticResource Says}" FontSize="11" Foreground="#FF55524C" />
+                        <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Name}" Text="Media" />
+                    </DockPanel>
+                </Button>
+                <Button x:Name="StuCalendar" Tag="Calendar">
+                    <DockPanel LastChildFill="False">
+                        <Path DockPanel.Dock="Top" Style="{StaticResource Icon}" HorizontalAlignment="Left" Data="{StaticResource Icon.Calendar}" />
+                        <TextBlock x:Name="StuCalendarSays" TextWrapping="Wrap" MaxHeight="30" DockPanel.Dock="Bottom" Style="{StaticResource Says}" FontSize="11" Foreground="#FF55524C" />
+                        <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Name}" Text="Calendar" />
+                    </DockPanel>
+                </Button>
+                <Button x:Name="StuSystem" Tag="System">
+                    <DockPanel LastChildFill="False">
+                        <Path DockPanel.Dock="Top" Style="{StaticResource Icon}" HorizontalAlignment="Left" Data="{StaticResource Icon.System}" />
+                        <TextBlock x:Name="StuSystemSays" TextWrapping="Wrap" MaxHeight="30" DockPanel.Dock="Bottom" Style="{StaticResource Says}" FontSize="11" Foreground="#FF55524C" />
+                        <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Name}" Text="System" />
+                    </DockPanel>
+                </Button>
+            </UniformGrid>
+            <UniformGrid Grid.Row="4" Columns="4" Margin="-4,0">
+                <Button Style="{StaticResource Stu.Key}" Tag="Companion" Margin="4,0" ToolTip="Daily Companion (Briefing, Weather, Tasks, Notes)">
+                    <StackPanel>
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource Icon.Companion}" Margin="0,0,0,3" HorizontalAlignment="Center" />
+                        <TextBlock Text="Companion" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource Stu.Key}" Tag="Controls" Margin="4,0" ToolTip="Control Centre (Audio, Network, Quick Controls)">
+                    <StackPanel>
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource Icon.Controls}" Margin="0,0,0,3" HorizontalAlignment="Center" />
+                        <TextBlock Text="Controls" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource Stu.Key}" Tag="FileDrop" Margin="4,0" ToolTip="File Drop Shelf">
+                    <StackPanel>
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource Icon.FileDrop}" Margin="0,0,0,3" HorizontalAlignment="Center" />
+                        <TextBlock Text="File Drop" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource Stu.Key}" Tag="MiniTools" Margin="4,0" ToolTip="Mini Tools (Calc, Units, QR, Color)">
+                    <StackPanel>
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource Icon.MiniTools}" Margin="0,0,0,3" HorizontalAlignment="Center" />
+                        <TextBlock Text="Mini Tools" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </UniformGrid>
+        </Grid>
+
+        <!-- STEALTH -->
+        <Grid x:Name="StealthRoot" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" /><RowDefinition Height="7" /><RowDefinition Height="40" /><RowDefinition Height="7" /><RowDefinition Height="48" />
+            </Grid.RowDefinitions>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="126" /><ColumnDefinition Width="7" /><ColumnDefinition Width="*" /><ColumnDefinition Width="7" /><ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" /><RowDefinition Height="7" /><RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Button x:Name="SteAgents" Grid.RowSpan="3" Style="{StaticResource Bare}" Tag="Agents" Foreground="#FF0A0A0A">
+                    <Border CornerRadius="20" Background="#FFD7FF3E">
+                        <Grid>
+                            <TextBlock x:Name="SteCount" FontFamily="{DynamicResource Font.Display}" FontSize="72" FontWeight="SemiBold" LineHeight="72" LineStackingStrategy="BlockLineHeight" Margin="11,5,0,0" />
+                            <Path x:Name="SteStar" Style="{StaticResource Icon}" Width="42" Height="42" Data="{StaticResource Icon.Agents}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12,14,0,0" />
+                            <StackPanel VerticalAlignment="Bottom" Margin="13,0,8,10">
+                                <TextBlock Style="{StaticResource Name}" Text="Agents" />
+                                <TextBlock x:Name="SteAgentsSays" TextWrapping="Wrap" MaxHeight="30" Style="{StaticResource Says}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Button>
+                <Button x:Name="SteMedia" Grid.Column="2" Grid.ColumnSpan="3" Style="{StaticResource Ste.Tile}" Tag="Media" Padding="14,0,12,0" HorizontalContentAlignment="Stretch">
+                    <DockPanel>
+                        <Path Style="{StaticResource Icon}" Width="18" Height="18" Fill="#FFD7FF3E" Data="{StaticResource Icon.Media}" Margin="0,0,13,0" />
+                        <StackPanel><TextBlock Style="{StaticResource Name}" Text="Media" /><TextBlock x:Name="SteMediaSays" Style="{StaticResource Says}" Foreground="#FFB4B4B4" /></StackPanel>
+                    </DockPanel>
+                </Button>
+                <Button x:Name="SteCalendar" Grid.Row="2" Grid.Column="2" Style="{StaticResource Ste.Tile}" Tag="Calendar" Padding="13,0,8,0" HorizontalContentAlignment="Stretch">
+                    <StackPanel><TextBlock Style="{StaticResource Name}" Text="Calendar" /><TextBlock x:Name="SteCalendarSays" TextWrapping="Wrap" MaxHeight="30" Style="{StaticResource Says}" Foreground="#FFB4B4B4" /></StackPanel>
+                </Button>
+                <Button x:Name="SteSystem" Grid.Row="2" Grid.Column="4" Style="{StaticResource Ste.Tile}" Tag="System" Padding="13,0,8,0" HorizontalContentAlignment="Stretch">
+                    <StackPanel><TextBlock Style="{StaticResource Name}" Text="System" /><TextBlock x:Name="SteSystemSays" TextWrapping="Wrap" MaxHeight="30" Style="{StaticResource Says}" Foreground="#FFB4B4B4" /></StackPanel>
+                </Button>
+            </Grid>
+            <Border Grid.Row="2" CornerRadius="16" Background="#FF181818" Padding="13,0,7,0">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{StaticResource Ste.Chip}" Tag="Focus15" Content="15m" ToolTip="Start 15 minutes" />
+                        <Button Style="{StaticResource Ste.Chip}" Tag="Focus25" Content="25m" ToolTip="Start 25 minutes" />
+                        <Button Style="{StaticResource Ste.Chip}" Tag="Focus" Content="Open" Background="#FFD7FF3E" Foreground="#FF0A0A0A" ToolTip="Focus timer" />
+                    </StackPanel>
+                    <Path Width="15" Height="15" Stretch="Uniform" Fill="#FFD7FF3E" Data="{StaticResource Icon.Focus}" Margin="0,0,10,0" />
+                    <TextBlock x:Name="SteFocusText" Style="{StaticResource Name}" Foreground="#FFF4F4F4" VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+            <UniformGrid Grid.Row="4" Columns="4" Margin="-3.5,0">
+                <Button Style="{StaticResource Ste.Tile}" Tag="Companion" Margin="3.5,0" HorizontalContentAlignment="Center" ToolTip="Daily Companion (Briefing, Weather, Tasks, Notes)">
+                    <StackPanel>
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource Icon.Companion}" Margin="0,0,0,3" HorizontalAlignment="Center" />
+                        <TextBlock Text="Companion" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource Ste.Tile}" Tag="Controls" Margin="3.5,0" HorizontalContentAlignment="Center" ToolTip="Control Centre (Audio, Network, Quick Controls)">
+                    <StackPanel>
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource Icon.Controls}" Margin="0,0,0,3" HorizontalAlignment="Center" />
+                        <TextBlock Text="Controls" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource Ste.Tile}" Tag="FileDrop" Margin="3.5,0" HorizontalContentAlignment="Center" ToolTip="File Drop Shelf">
+                    <StackPanel>
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource Icon.FileDrop}" Margin="0,0,0,3" HorizontalAlignment="Center" />
+                        <TextBlock Text="File Drop" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource Ste.Tile}" Tag="MiniTools" Margin="3.5,0" HorizontalContentAlignment="Center" ToolTip="Mini Tools (Calc, Units, QR, Color)">
+                    <StackPanel>
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource Icon.MiniTools}" Margin="0,0,0,3" HorizontalAlignment="Center" />
+                        <TextBlock Text="Mini Tools" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </UniformGrid>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -24,6 +24,9 @@ public sealed class TextFitsTests : IDisposable
     [InlineData(false, HomeScreenStyle.CoverGlow)]
     [InlineData(false, HomeScreenStyle.RecordDeck)]
     [InlineData(false, HomeScreenStyle.DotMatrix)]
+    [InlineData(true, HomeScreenStyle.Titanium)]
+    [InlineData(false, HomeScreenStyle.Studio)]
+    [InlineData(false, HomeScreenStyle.Stealth)]
     public void NothingSpillsOut_OnAnyPanel(bool use24Hour, HomeScreenStyle style) => IslandRig.Run(_dir, r =>
     {
         r.Win.WindowStartupLocation = WindowStartupLocation.Manual;
@@ -52,7 +55,7 @@ public sealed class TextFitsTests : IDisposable
 
         Look("pill");
         foreach (var state in new[] { IslandState.ExpandedHub, IslandState.Media, IslandState.Calendar, IslandState.SystemStatus,
-            IslandState.FileDrop, IslandState.AgentActivity, IslandState.Intelligence, IslandState.LiveActivity })
+            IslandState.FileDrop, IslandState.AgentActivity, IslandState.Intelligence, IslandState.LiveActivity, IslandState.StylePicker })
         {
             r.States.TransitionTo(state);
             Look(state.ToString(), state == IslandState.SystemStatus ? 900 : 60);

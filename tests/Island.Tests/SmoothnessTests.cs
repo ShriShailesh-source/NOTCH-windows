@@ -89,7 +89,7 @@ public sealed class SmoothnessTests : IDisposable
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Island.sln"))) dir = dir.Parent;
-        string[] allowed = ["10", "11", "12", "13", "14", "16", "20", "24", "30", "40"];
+        string[] allowed = ["10", "11", "12", "13", "14", "16", "20", "24", "30", "40", "72"]; // 72 is the one big number on the Stealth home screen
         var odd = Directory.EnumerateFiles(Path.Combine(dir!.FullName, "src", "Island.App"), "*.xaml", SearchOption.AllDirectories)
             .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar))
             .SelectMany(f => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(f), "FontSize(?:=|\" Value=)\"([0-9.]+)\"")

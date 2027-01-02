@@ -4,6 +4,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using Island.App.Animation;
+using Island.App.Controls;
 using Island.App.Themes;
 using Island.Core.Models;
 
@@ -19,6 +20,10 @@ public partial class IslandWindow
     private Color? _pillAccent;
     private ActivityVisualKind _pillKind;
     private bool _agentScreenShowsDownloads;
+    private HomeScreenStyle? _tryStyle;
+
+    /// <summary>The look being tried in the picker, or else the one that was chosen.</summary>
+    private HomeScreenStyle ShownStyle => _tryStyle ?? _settings.HomeStyle;
 
     internal AppSettings QaSettings => _settings;
     internal void QaApplySettings(AppSettings settings) => ApplyThemeAndSettings(settings);
@@ -43,24 +48,27 @@ public partial class IslandWindow
         IslandState.ControlCentre => ControlCentrePanel,
         IslandState.MiniTools => MiniToolsPanel,
         IslandState.FileDrop => FileDropPanel,
+        IslandState.StylePicker => StylePickerPanel,
         _ => null
     };
 
     /// <summary>True when the island looks different from before.</summary>
     private bool ApplyLook()
     {
-        var wanted = (_settings.HomeStyle, ThemePalette.ResolveEffectiveTheme(_settings.Theme), _settings.Accent, _settings.Opacity,
-            _settings.CornerRadiusScale, _settings.HomeStyle == HomeScreenStyle.CoverGlow ? CoverColour() : null);
+        var wanted = (ShownStyle, ThemePalette.ResolveEffectiveTheme(_settings.Theme), _settings.Accent, _settings.Opacity,
+            _settings.CornerRadiusScale, ShownStyle == HomeScreenStyle.CoverGlow ? CoverColour() : null);
         if (_look is not null && _lookShown == wanted)
             return false;
-        if (_lookShown is { } before && (before.Style != wanted.HomeStyle || before.Cover != wanted.Item6))
+        if (_lookShown is { } before && (before.Style != wanted.ShownStyle || before.Cover != wanted.Item6))
             FadeFromOldLook();
         _lookShown = wanted;
 
         // The colour theme is for every window; the look goes on top of it, on the island only
         ThemePalette.ForTheme(_settings.Theme, _settings.Accent, _settings.Opacity)
             .ApplyToResourceDictionary(Application.Current.Resources, _settings.CornerRadiusScale);
-        var look = _look = new IslandStyle(_settings, wanted.Item6);
+        var dressed = _settings.Clone();
+        dressed.HomeStyle = ShownStyle;
+        var look = _look = new IslandStyle(dressed, wanted.Item6);
         var old = _islandLook;
         _islandLook = look.Island(_settings.CornerRadiusScale);
         Resources.MergedDictionaries.Add(_islandLook);
@@ -76,6 +84,7 @@ public partial class IslandWindow
             (AgentActivityPanel, _agentScreenShowsDownloads ? palette.ActivityDownload : palette.ActivityAgent),
             (DailyCompanionPanel, Color.FromRgb(0xF2, 0xB8, 0x80)), (ControlCentrePanel, palette.ActivityDownload),
             (MiniToolsPanel, palette.ActivityAgent), (FileDropPanel, palette.ActivityDownload),
+            (StylePickerPanel, palette.ActivityAgent),
             (HubAgentsBtn, palette.ActivityAgent), (HubMediaBtn, look.Media),
             (HubCalendarBtn, palette.ActivityDownload), (HubSystemBtn, palette.ActivitySystem)
         };
@@ -188,7 +197,73 @@ public partial class IslandWindow
             case IslandState.ControlCentre: ControlCentrePanel.Render(); break;
             case IslandState.MiniTools: MiniToolsPanel.Render(); break;
             case IslandState.FileDrop: FileDropPanel.Render(); break;
+            case IslandState.StylePicker: RenderStylePicker(); break;
         }
+    }
+
+    private void OnOpenStylePickerClicked(object sender, RoutedEventArgs e) => SwitchToState(IslandState.StylePicker);
+
+    private void RenderStylePicker() => StylePicker.Show(_settings, _settings.HomeStyle, CoverColour(), HomeNow());
+
+    /// <summary>Wears a look without saving it; nothing goes back to the chosen one.</summary>
+    private void TryStyle(HomeScreenStyle? style)
+    {
+        if (_tryStyle == style)
+            return;
+        _tryStyle = style;
+        if (!ApplyLook())
+            return;
+        CapsuleShadow.Opacity = _baseShadowOpacity * Math.Clamp(_animator.CurrentSnapshot.ShadowStrength, 0.0, 1.0);
+        UpdateCompactDisplay();
+        RedrawOpenScreen();
+    }
+
+    private void KeepStyle(HomeScreenStyle style)
+    {
+        var updated = _settings.Clone();
+        updated.HomeStyle = style;
+        _tryStyle = null;
+        ApplyThemeAndSettings(updated); // at once, so the old look does not flash in between
+        _settingsService.Update(updated);
+        _stateMachine.TransitionTo(IslandState.ExpandedHub);
+    }
+
+    private void OnHomePartPressed(HomePart part)
+    {
+        switch (part)
+        {
+            case HomePart.Agents: SwitchToState(IslandState.AgentActivity); break;
+            case HomePart.Media: SwitchToState(IslandState.Media); break;
+            case HomePart.Calendar: SwitchToState(IslandState.Calendar); break;
+            case HomePart.System: SwitchToState(IslandState.SystemStatus); break;
+            case HomePart.Focus: SwitchToState(IslandState.LiveActivity); break;
+            case HomePart.Focus15: StartFocusMinutes(15); break;
+            case HomePart.Focus25: StartFocusMinutes(25); break;
+            case HomePart.Companion: SwitchToState(IslandState.DailyCompanion); break;
+            case HomePart.Controls: SwitchToState(IslandState.ControlCentre); break;
+            case HomePart.FileDrop: SwitchToState(IslandState.FileDrop); break;
+            case HomePart.MiniTools: SwitchToState(IslandState.MiniTools); break;
+        }
+    }
+
+    private HomeFacts HomeNow()
+    {
+        var now = DateTime.Now;
+        var counts = _agentRouter.GetOverviewCounts();
+        return new HomeFacts(now.ToString(_settings.Use24HourClock ? "HH:mm" : "h:mm", System.Globalization.CultureInfo.InvariantCulture), now)
+        {
+            Agents = HubAgentSubtext.Text,
+            AgentCount = _settings.AgentIntelligenceEnabled ? counts.WorkingCount + counts.WaitingCount : 0,
+            Media = HubMediaSubtext.Text,
+            Calendar = HubCalendarSubtext.Text,
+            System = $"CPU {_latestMetrics.CpuPercent:0}%, RAM\u00A0{_latestMetrics.RamPercent:0}%",
+            Focus = _latestLiveActivity.IsActive ? _latestLiveActivity.FormattedRemaining : null,
+            FocusLeft = 1 - _latestLiveActivity.ProgressFraction,
+            AgentsOn = HubAgentsBtn.IsEnabled,
+            MediaOn = HubMediaBtn.IsEnabled,
+            CalendarOn = HubCalendarBtn.IsEnabled,
+            SystemOn = HubSystemBtn.IsEnabled
+        };
     }
 
     // A picture of the island as it was lies on top and fades out, then it is gone: nothing keeps running

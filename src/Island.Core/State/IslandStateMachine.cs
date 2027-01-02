@@ -121,6 +121,7 @@ public sealed class IslandStateMachine
             IslandState.ControlCentre => new IslandGeometry(492, 460, R(34)),
             IslandState.MiniTools => new IslandGeometry(472, 436, R(34)),
             IslandState.FileDrop => new IslandGeometry(472, 320, R(34)),
+            IslandState.StylePicker => new IslandGeometry(492, 300, R(34)),
 
             _ => new IslandGeometry(settings.CompactWidth, settings.CompactHeight, compactRadius)
         };

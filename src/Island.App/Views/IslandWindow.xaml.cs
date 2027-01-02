@@ -388,6 +388,9 @@ public partial class IslandWindow : Window
         ControlCentrePanel.CollapseRequested += (_, _) => _stateMachine.TransitionTo(IslandState.Compact);
 
         MiniToolsPanel.Initialize(_intelligence);
+        HomeSceneView.Pressed += OnHomePartPressed;
+        StylePicker.Trying += TryStyle;
+        StylePicker.Chosen += KeepStyle;
         MiniToolsPanel.ColorPickFinished += (_, _) => ResumeHoverAfterWait();
         Island.App.Services.Dialogs.Closed += (_, _) => ResumeHoverAfterWait();
         MiniToolsPanel.PreferredHeightChanged += (_, _) =>
@@ -1368,6 +1371,7 @@ public partial class IslandWindow : Window
         ControlCentrePanel.HorizontalAlignment = align;
         MiniToolsPanel.HorizontalAlignment = align;
         FileDropPanel.HorizontalAlignment = align;
+        StylePickerPanel.HorizontalAlignment = align;
 
         _intelligence.ApplySettings(settings);
         if (!_suppressEnvironmentHooks)
@@ -1989,6 +1993,8 @@ public partial class IslandWindow : Window
 
     private void OnStateChanged(IslandState nextState)
     {
+        if (nextState != IslandState.StylePicker)
+            TryStyle(null); // leaving without choosing puts the old look back
         if (_stateMachine.CurrentState == IslandState.Compact)
             SetHeaderExtras(false);
         if (nextState == IslandState.Compact && _openedOverFullscreen)
@@ -2005,7 +2011,7 @@ public partial class IslandWindow : Window
         {
             PeekPanel, CompactPanel, NotificationPanel, ExpandedHubPanel,
             MediaPanel, CalendarPanel, SystemPanel, LiveActivityPanel, AgentActivityPanel, IntelligencePanel,
-            DailyCompanionPanel, ControlCentrePanel, MiniToolsPanel, FileDropPanel
+            DailyCompanionPanel, ControlCentrePanel, MiniToolsPanel, FileDropPanel, StylePickerPanel
         };
 
         FrameworkElement activePanel = nextState switch
@@ -2022,6 +2028,7 @@ public partial class IslandWindow : Window
             IslandState.ControlCentre => ControlCentrePanel,
             IslandState.MiniTools => MiniToolsPanel,
             IslandState.FileDrop => FileDropPanel,
+            IslandState.StylePicker => StylePickerPanel,
             _ => CompactPanel
         };
 
@@ -2198,6 +2205,10 @@ public partial class IslandWindow : Window
         else if (nextState == IslandState.FileDrop)
         {
             FileDropPanel.Render();
+        }
+        else if (nextState == IslandState.StylePicker)
+        {
+            RenderStylePicker();
         }
 
         if (_boardKind is not null && nextState != IslandState.Notification)
@@ -2723,7 +2734,7 @@ public partial class IslandWindow : Window
         bool trackSwitched = _latestMedia.HasActiveSession && info.HasActiveSession && !_latestMedia.IsSameTrack(info);
         _latestMedia = info;
         UpdateCachedArtwork(info.AlbumArtBytes);
-        if (_settings.HomeStyle == HomeScreenStyle.CoverGlow)
+        if (ShownStyle == HomeScreenStyle.CoverGlow)
             ApplyLook(); // this one takes the cover's colour
         UpdateCompactDisplay();
 
@@ -4179,6 +4190,7 @@ public partial class IslandWindow : Window
             {
                 _liveLineIndex++;
                 ShowLiveLine(animate: true);
+                ApplyHomeStyle(); // the clock on it moves on too
             };
         }
 
@@ -4247,60 +4259,23 @@ public partial class IslandWindow : Window
             TranslateTransform.YProperty, new DoubleAnimation(8, 0, time) { EasingFunction = ease });
     }
 
-    private DispatcherTimer? _styleNameTimer;
-    private HomeScreenStyle? _pendingStyle;
-
-    // The palette button steps through the looks and names the new one for a moment
-    private void OnCycleHomeStyleClicked(object sender, RoutedEventArgs e)
-    {
-        var styles = Enum.GetValues<HomeScreenStyle>();
-        var current = _pendingStyle ?? _settings.HomeStyle;
-        var next = styles[(Array.IndexOf(styles, current) + 1) % styles.Length];
-        _pendingStyle = next;
-
-        var updated = _settings.Clone();
-        updated.HomeStyle = next;
-        _settingsService.Update(updated);
-
-        HomeStyleName.Text = next switch
-        {
-            HomeScreenStyle.ColourWash => "Colour wash",
-            HomeScreenStyle.CoverGlow => "Cover glow",
-            HomeScreenStyle.RecordDeck => "Record deck",
-            HomeScreenStyle.DotMatrix => "Dot matrix",
-            _ => "Default"
-        };
-        HomeStyleName.Visibility = Visibility.Visible;
-        HubWordmark.Visibility = Visibility.Hidden;
-
-        if (_styleNameTimer is null)
-        {
-            _styleNameTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-            _styleNameTimer.Tick += (_, _) =>
-            {
-                _styleNameTimer.Stop();
-                HomeStyleName.Visibility = Visibility.Collapsed;
-                HubWordmark.Visibility = Visibility.Visible;
-                _pendingStyle = null;
-            };
-        }
-        _styleNameTimer.Stop();
-        _styleNameTimer.Start();
-    }
-
-    // The look picked in Settings. The first three share the same tiles; the last two swap them out.
+    // The look that was picked. The first three share the same tiles; the others swap them out.
     private void ApplyHomeStyle()
     {
-        var style = _settings.HomeStyle;
+        var style = ShownStyle;
         bool deck = style == HomeScreenStyle.RecordDeck;
         bool dots = style == HomeScreenStyle.DotMatrix;
-        var plain = deck || dots ? Visibility.Collapsed : Visibility.Visible;
+        bool scene = HomeScene.Has(style);
+        var plain = deck || dots || scene ? Visibility.Collapsed : Visibility.Visible;
         HomeTiles.Visibility = plain;
         HomeFocus.Visibility = plain;
         HomeShortcuts.Visibility = plain;
         DeckRoot.Visibility = deck ? Visibility.Visible : Visibility.Collapsed;
         DotRoot.Visibility = dots ? Visibility.Visible : Visibility.Collapsed;
+        HomeSceneView.Visibility = scene ? Visibility.Visible : Visibility.Collapsed;
 
+        if (scene)
+            HomeSceneView.Show(style, HomeNow());
         if (deck)
             UpdateRecordDeck();
         if (dots)

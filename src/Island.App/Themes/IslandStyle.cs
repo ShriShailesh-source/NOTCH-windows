@@ -16,6 +16,11 @@ public sealed class IslandStyle
     private static readonly FontFamily Mono = new("Cascadia Mono, Consolas, Segoe UI");
     private static readonly Color Coral = Color.FromRgb(0xF0, 0x80, 0x6A);
     private static readonly Color Red = Color.FromRgb(0xFF, 0x4D, 0x4D);
+    private static readonly Color Orange = Color.FromRgb(0xFF, 0x8A, 0x33);
+    private static readonly Color Ember = Color.FromRgb(0xC4, 0x3F, 0x0B);
+    private static readonly Color Lime = Color.FromRgb(0xD7, 0xFF, 0x3E);
+    private static readonly Color MetalTop = Color.FromRgb(0x56, 0x52, 0x4B);
+    private static readonly Color MetalBottom = Color.FromRgb(0x38, 0x35, 0x31);
     private static readonly Color NoCover = Color.FromRgb(0x8C, 0x6C, 0xE0);
 
     public HomeScreenStyle Id { get; }
@@ -40,12 +45,25 @@ public sealed class IslandStyle
     public FontFamily BoardFont { get; } = new("Cascadia Mono, Consolas");
 
     /// <summary>The music screen wears the look itself, instead of the moving lines in the song's colour.</summary>
-    public bool PaintsMusicItself => Id is HomeScreenStyle.ColourWash or HomeScreenStyle.RecordDeck or HomeScreenStyle.DotMatrix;
+    public bool PaintsMusicItself => Id is not (HomeScreenStyle.Classic or HomeScreenStyle.CoverGlow);
 
     /// <summary>The weather card keeps the look's own colours instead of the sky's.</summary>
-    public bool HasOwnSky => Id is HomeScreenStyle.RecordDeck or HomeScreenStyle.DotMatrix;
+    public bool HasOwnSky => Id is HomeScreenStyle.RecordDeck or HomeScreenStyle.DotMatrix || IsObject;
+
+    /// <summary>Titanium, Studio and Stealth look like a made thing, so they are solid and keep their colours in every theme.</summary>
+    private bool IsObject => Id is HomeScreenStyle.Titanium or HomeScreenStyle.Studio or HomeScreenStyle.Stealth;
 
     public bool IsDefault => Id == HomeScreenStyle.Classic;
+
+    public static string NameOf(HomeScreenStyle style) => style switch
+    {
+        HomeScreenStyle.Classic => "Default",
+        HomeScreenStyle.ColourWash => "Colour wash",
+        HomeScreenStyle.CoverGlow => "Cover glow",
+        HomeScreenStyle.RecordDeck => "Record deck",
+        HomeScreenStyle.DotMatrix => "Dot matrix",
+        _ => style.ToString()
+    };
 
     public IslandStyle(AppSettings settings, Color? cover)
     {
@@ -150,6 +168,103 @@ public sealed class IslandStyle
                 BoardTop = Color.FromRgb(0x24, 0x26, 0x2C);
                 BoardBottom = Color.FromRgb(0x1C, 0x1E, 0x23);
                 break;
+
+            case HomeScreenStyle.Titanium:
+                // Brushed metal, black wells and one orange
+                var ivory = Color.FromRgb(0xF3, 0xF0, 0xEA);
+                theme = Dark(theme, settings) with
+                {
+                    CapsuleBackground = MetalTop,
+                    DialogBackground = Color.FromRgb(0x2A, 0x28, 0x25),
+                    SecondarySurface = Color.FromRgb(0x12, 0x12, 0x11),
+                    SurfaceSubtle = Color.FromRgb(0x1A, 0x19, 0x18),
+                    ElevatedCard = Color.FromRgb(0x26, 0x25, 0x23),
+                    GlassHighlightBorder = Alpha(0x30, ivory),
+                    PrimaryText = ivory,
+                    SecondaryText = Color.FromRgb(0xD8, 0xD3, 0xC9),
+                    MutedText = Color.FromRgb(0xBB, 0xB6, 0xAC),
+                    AccentPrimary = Orange,
+                    AccentSecondary = Color.FromRgb(0xFF, 0xB0, 0x78),
+                    AccentForeground = Color.FromRgb(0x17, 0x10, 0x0A),
+                    AuroraEdge = Alpha(0x87, Orange),
+                    ActivityAgent = Orange,
+                    ActivityDownload = Color.FromRgb(0xFF, 0xB0, 0x78),
+                    ActivitySystem = Color.FromRgb(0xE6, 0xE0, 0xD4),
+                    ActivityNotification = ivory,
+                    SubtleControlFill = Alpha(0x1E, ivory),
+                    SubtleControlHover = Alpha(0x38, ivory),
+                    ProgressTrack = Alpha(0x30, ivory)
+                };
+                Media = Orange;
+                EdgeLight = (Color.FromRgb(0xFF, 0xB0, 0x78), Orange);
+                Pet = Color.FromRgb(0xDB, 0xD7, 0xCF);
+                BoardTop = Color.FromRgb(0x1E, 0x1D, 0x1B);
+                BoardBottom = Color.FromRgb(0x14, 0x13, 0x12);
+                BoardInk = ivory;
+                break;
+
+            case HomeScreenStyle.Studio:
+                // Ivory keys, black print and one orange: a light look in every theme
+                var print = Color.FromRgb(0x1D, 0x1D, 0x1B);
+                theme = ThemePalette.ForTheme(IslandThemeId.PearlLight, settings.Accent, settings.Opacity) with
+                {
+                    CapsuleBackground = Color.FromRgb(0xE2, 0xDF, 0xD8),
+                    DialogBackground = Color.FromRgb(0xEC, 0xEA, 0xE4),
+                    SecondarySurface = Color.FromRgb(0xF6, 0xF4, 0xF0),
+                    SurfaceSubtle = Color.FromRgb(0xEE, 0xEC, 0xE7),
+                    ElevatedCard = Colors.White,
+                    GlassHighlightBorder = Alpha(0x30, print),
+                    PrimaryText = print,
+                    SecondaryText = Color.FromRgb(0x4A, 0x48, 0x43),
+                    MutedText = Color.FromRgb(0x62, 0x5F, 0x58),
+                    AccentPrimary = Ember,
+                    AccentSecondary = Color.FromRgb(0x8A, 0x2B, 0x05),
+                    AccentForeground = Colors.White,
+                    AuroraEdge = Alpha(0x87, Ember),
+                    ActivityAgent = Ember,
+                    ActivityDownload = Ember,
+                    ActivitySystem = Color.FromRgb(0x17, 0x74, 0x48),
+                    ActivityNotification = print,
+                    SubtleControlFill = Alpha(0x14, print),
+                    SubtleControlHover = Alpha(0x28, print),
+                    ProgressTrack = Alpha(0x2C, print)
+                };
+                Media = Ember;
+                EdgeLight = (Color.FromRgb(0xFF, 0x9A, 0x5C), Ember);
+                Pet = Color.FromRgb(0xFB, 0xFA, 0xF7);
+                break;
+
+            case HomeScreenStyle.Stealth:
+                // Matte black with one lime
+                theme = Dark(theme, settings) with
+                {
+                    CapsuleBackground = Color.FromRgb(0x06, 0x06, 0x06),
+                    DialogBackground = Color.FromRgb(0x0A, 0x0A, 0x0A),
+                    SecondarySurface = Color.FromRgb(0x18, 0x18, 0x18),
+                    SurfaceSubtle = Color.FromRgb(0x10, 0x10, 0x10),
+                    ElevatedCard = Color.FromRgb(0x26, 0x26, 0x26),
+                    GlassHighlightBorder = Alpha(0x1A, Colors.White),
+                    PrimaryText = Color.FromRgb(0xF6, 0xF6, 0xF6),
+                    SecondaryText = Color.FromRgb(0xC4, 0xC4, 0xC4),
+                    MutedText = Color.FromRgb(0x9E, 0x9E, 0x9E),
+                    AccentPrimary = Lime,
+                    AccentSecondary = Colors.White,
+                    AccentForeground = Color.FromRgb(0x0A, 0x0A, 0x0A),
+                    AuroraEdge = Alpha(0x87, Lime),
+                    ActivityAgent = Lime,
+                    ActivityDownload = Color.FromRgb(0xEE, 0xEE, 0xEE),
+                    ActivitySystem = Lime,
+                    ActivityNotification = Colors.White,
+                    SubtleControlFill = Alpha(0x1C, Colors.White),
+                    SubtleControlHover = Alpha(0x36, Colors.White),
+                    ProgressTrack = Alpha(0x2A, Colors.White)
+                };
+                Media = Lime;
+                EdgeLight = (Colors.White, Lime);
+                Pet = Lime;
+                BoardTop = Color.FromRgb(0x24, 0x24, 0x24);
+                BoardBottom = Color.FromRgb(0x1A, 0x1A, 0x1A);
+                break;
         }
         Palette = theme;
     }
@@ -169,8 +284,26 @@ public sealed class IslandStyle
             resources["Radius.Card"] = new CornerRadius(12);
             resources["Radius.Control"] = new CornerRadius(8);
         }
+        if (Id is HomeScreenStyle.Studio or HomeScreenStyle.Titanium)
+        {
+            resources["Radius.Card"] = new CornerRadius(12);
+            resources["Radius.Control"] = new CornerRadius(9);
+            resources["Radius.Pill"] = new CornerRadius(10);
+        }
         foreach (var (key, value) in Screen(Id == HomeScreenStyle.ColourWash ? Palette.ActivityAgent : Palette.AccentPrimary))
             resources[key] = value;
+        return resources;
+    }
+
+    /// <summary>All of the look at once, Default included, for a picture of it that sits on some other look.</summary>
+    public ResourceDictionary Whole()
+    {
+        var resources = Island(1);
+        if (!IsDefault)
+            return resources;
+        Palette.ApplyToResourceDictionary(resources, 1);
+        resources["Font.Display"] = resources["Font.Text"] = Inter;
+        resources["Brush.Backdrop"] = Brushes.Transparent;
         return resources;
     }
 
@@ -189,6 +322,7 @@ public sealed class IslandStyle
             {
                 HomeScreenStyle.CoverGlow or HomeScreenStyle.RecordDeck => Palette.AccentPrimary,
                 HomeScreenStyle.DotMatrix => Red,
+                HomeScreenStyle.Titanium or HomeScreenStyle.Studio or HomeScreenStyle.Stealth => Palette.AccentPrimary,
                 _ => Palette.ActivitySystem
             })
         };
@@ -220,6 +354,25 @@ public sealed class IslandStyle
                 parts["Brush.Composer"] = Solid(Palette.SecondarySurface);
                 parts["Brush.Progress"] = Blocks(Red);
                 parts["Mask.Ring"] = DottedRing();
+                break;
+
+            case HomeScreenStyle.Titanium:
+                parts["Brush.Backdrop"] = BrushedMetal();
+                parts["Brush.Composer"] = Solid(Palette.SecondarySurface);
+                parts["Brush.Progress"] = Solid(Orange);
+                parts["Mask.Ring"] = TickedRing();
+                break;
+
+            case HomeScreenStyle.Studio:
+                parts["Brush.Backdrop"] = Across(Color.FromRgb(0xEC, 0xEA, 0xE5), Color.FromRgb(0xDB, 0xD8, 0xD0), new Point(0, 0), new Point(0, 1));
+                parts["Brush.Composer"] = Solid(Palette.SecondarySurface);
+                parts["Brush.Progress"] = Solid(Ember);
+                break;
+
+            case HomeScreenStyle.Stealth:
+                parts["Brush.Backdrop"] = Solid(Palette.CapsuleBackground);
+                parts["Brush.Composer"] = Solid(Palette.SecondarySurface);
+                parts["Brush.Progress"] = Solid(Lime);
                 break;
         }
         foreach (var part in parts.Values)
@@ -277,6 +430,30 @@ public sealed class IslandStyle
         };
     }
 
+    // Fine upright lines over metal that darkens towards the bottom
+    private static Brush BrushedMetal()
+    {
+        var all = new Rect(0, 0, 504, 468);
+        var drawing = new DrawingGroup();
+        drawing.Children.Add(new GeometryDrawing(Across(MetalTop, MetalBottom, new Point(0, 0), new Point(0, 1)), null, new RectangleGeometry(all)));
+        foreach (var (shade, offset) in new[] { (Alpha(0x0C, Colors.White), 0.0), (Alpha(0x12, Colors.Black), 1.5) })
+        {
+            var lines = new StreamGeometry();
+            using (var pen = lines.Open())
+                for (double x = offset; x < all.Width; x += 3)
+                {
+                    pen.BeginFigure(new Point(x, 0), false, false);
+                    pen.LineTo(new Point(x, all.Height), true, false);
+                }
+            drawing.Children.Add(new GeometryDrawing(null, new Pen(Solid(shade), 0.8), lines));
+        }
+        return new DrawingBrush(drawing)
+        {
+            Stretch = Stretch.None, AlignmentX = AlignmentX.Center, AlignmentY = AlignmentY.Top,
+            ViewboxUnits = BrushMappingMode.Absolute, Viewbox = all
+        };
+    }
+
     private static Brush DotGrid() => new DrawingBrush(
         new GeometryDrawing(Solid(Alpha(0x14, Colors.White)), null, new EllipseGeometry(new Point(5, 5), 1, 1)))
     {
@@ -304,6 +481,19 @@ public sealed class IslandStyle
             ring.Children.Add(new EllipseGeometry(new Point(50 + 46.8 * Math.Cos(angle), 50 + 46.8 * Math.Sin(angle)), 2.1, 2.1));
         }
         return RingMask(new GeometryDrawing(Brushes.White, null, ring));
+    }
+
+    private static Brush TickedRing()
+    {
+        const int ticks = 60;
+        var ring = new GeometryGroup();
+        for (int i = 0; i < ticks; i++)
+        {
+            double angle = (i + 0.5) * Math.Tau / ticks;
+            var way = new Vector(Math.Cos(angle), Math.Sin(angle));
+            ring.Children.Add(new LineGeometry(new Point(50, 50) + way * 42, new Point(50, 50) + way * 50));
+        }
+        return RingMask(new GeometryDrawing(null, new Pen(Brushes.White, 2.6), ring));
     }
 
     private static Brush GroovedRing()
