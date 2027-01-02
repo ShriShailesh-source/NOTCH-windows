@@ -83,7 +83,7 @@ public sealed class AudioControlService
                 OutputDevices: Array.Empty<AudioEndpointInfo>(),
                 InputDevices: Array.Empty<AudioEndpointInfo>(),
                 AppSessions: Array.Empty<AppAudioSessionInfo>(),
-                StatusNote: $"Audio unavailable ({ex.GetType().Name})");
+                StatusNote: "Sound controls are unavailable right now");
         }
     }
 
@@ -140,7 +140,7 @@ internal sealed class WindowsCoreAudioBackend : IAudioBackend
                 OutputDevices: outputs,
                 InputDevices: inputs,
                 AppSessions: sessions,
-                StatusNote: outputs.Count > 0 ? "Windows Core Audio Active" : "No active output device");
+                StatusNote: outputs.Count > 0 ? "Windows Core Audio Active" : "No speakers or headphones found");
         }
         finally
         {
@@ -237,6 +237,8 @@ internal sealed class WindowsCoreAudioBackend : IAudioBackend
         });
     }
 
+    private const string CouldNotSwitch = "Couldn't switch to that device. Try it in Windows sound settings";
+
     public (bool Success, string Message) SetDefaultDevice(string deviceId, AudioEndpointDirection direction)
     {
         if (string.IsNullOrWhiteSpace(deviceId))
@@ -247,23 +249,27 @@ internal sealed class WindowsCoreAudioBackend : IAudioBackend
         {
             var type = Type.GetTypeFromCLSID(new Guid("870af99c-171d-4f9e-af0d-e63df40c2bc9"));
             if (type is null)
-                return (false, "Windows PolicyConfig COM class is unavailable.");
+                return (false, CouldNotSwitch);
 
             policyObj = Activator.CreateInstance(type);
             if (policyObj is not IPolicyConfigClient policy)
-                return (false, "Windows rejected default-device policy interface.");
+                return (false, CouldNotSwitch);
 
             int hrConsole = policy.SetDefaultEndpoint(deviceId, ERole_Console);
             int hrMulti = policy.SetDefaultEndpoint(deviceId, ERole_Multimedia);
             int hrComm = policy.SetDefaultEndpoint(deviceId, ERole_Communications);
             if (hrConsole != 0 || hrMulti != 0)
-                return (false, $"Windows refused device switch (0x{hrConsole:X8}).");
+            {
+                AppLogger.Warn($"Sound device switch refused (0x{hrConsole:X8}, 0x{hrMulti:X8}).");
+                return (false, CouldNotSwitch);
+            }
 
             return (true, hrComm == 0 ? "Audio device switched" : "Primary audio device switched");
         }
         catch (Exception ex)
         {
-            return (false, $"Audio device switch failed: {ex.Message}");
+            AppLogger.Warn($"Sound device switch failed: {ex.Message}");
+            return (false, CouldNotSwitch);
         }
         finally
         {

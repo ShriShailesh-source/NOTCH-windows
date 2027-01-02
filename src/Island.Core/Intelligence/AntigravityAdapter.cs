@@ -228,7 +228,7 @@ public sealed class AntigravityAdapter : IAgentAdapter
     public static string DescribeCommandAction(string commandLine, bool isTest = false)
     {
         if (string.IsNullOrWhiteSpace(commandLine))
-            return isTest ? "Running backend tests" : "Executing command";
+            return isTest ? "Running tests" : "Executing command";
 
         var lower = commandLine.ToLowerInvariant();
         if (isTest || AgentJsonHelper.LooksLikeTestCommand(commandLine))

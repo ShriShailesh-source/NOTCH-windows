@@ -16,7 +16,8 @@ public sealed record SystemMetricsSnapshot
     public double NetworkUpBytesPerSec { get; init; }
 
     public bool IsTemperatureAvailable { get; init; }
-    public double CpuTemperatureCelsius { get; init; }
+    /// <summary>From a sensor somewhere on the board. Windows does not say where, so it is not called the CPU's.</summary>
+    public double PcTemperatureCelsius { get; init; }
     public string TemperatureSource { get; init; } = "Unavailable";
 
     public bool IsDiskAvailable { get; init; }
@@ -83,6 +84,15 @@ public static class MetricsFormatter
             return $"{kb:0.0} KB/s";
         double mb = kb / 1024.0;
         return $"{mb:0.00} MB/s";
+    }
+
+    /// <summary>Says nothing about the speed when it could not be read.</summary>
+    public static string DescribeDisk(SystemMetricsSnapshot snap)
+    {
+        var parts = new List<string>();
+        if (snap.IsDiskAvailable) parts.Add(FormatBandwidth(snap.DiskBytesPerSec));
+        if (snap.DiskTotalGb > 0) parts.Add($"{snap.DiskFreeGb:0} GB free");
+        return parts.Count > 0 ? string.Join(" · ", parts) : "Unavailable";
     }
 
     public static string FormatTimeSpan(TimeSpan ts)

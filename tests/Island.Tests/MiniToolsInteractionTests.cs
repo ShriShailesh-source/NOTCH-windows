@@ -182,7 +182,7 @@ public sealed class MiniToolsInteractionTests
             var staleRes = staleSvc.Convert(850, "INR", "USD");
             Assert.True(staleRes.Success);
             Assert.Equal(CurrencyRateStatus.CachedStale, staleRes.Status);
-            Assert.Contains("stale", staleRes.StatusBanner, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("old saved rates", staleRes.StatusBanner, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {

@@ -16,6 +16,8 @@ public sealed record DisplayBrightnessState(
 /// </summary>
 public sealed class WindowsQuickControlsService
 {
+    private const string NoBrightness = "This screen's brightness can't be changed from here";
+
     public DisplayBrightnessState GetBrightness()
     {
         try
@@ -30,7 +32,7 @@ public sealed class WindowsQuickControlsService
         catch
         {
         }
-        return new DisplayBrightnessState(false, null, "Hardware brightness control unavailable (external/desktop display)");
+        return new DisplayBrightnessState(false, null, NoBrightness);
     }
 
     /// <summary>Calls back when the screen brightness changes. Null where Windows doesn't report it.</summary>
@@ -68,9 +70,10 @@ public sealed class WindowsQuickControlsService
         }
         catch (Exception ex)
         {
-            return (false, $"Brightness unavailable: {ex.Message}");
+            AppLogger.Warn($"Brightness change failed: {ex.Message}");
+            return (false, NoBrightness);
         }
-        return (false, "No WMI-controllable internal display found.");
+        return (false, NoBrightness);
     }
 
     public (bool Success, string Message) OpenSystemShortcut(string actionKey)
@@ -101,7 +104,7 @@ public sealed class WindowsQuickControlsService
         catch (Exception ex)
         {
             AppLogger.Warn($"Quick control {actionKey} failed: {ex.Message}");
-            return (false, $"Unable to open control: {ex.Message}");
+            return (false, "Couldn't open it");
         }
     }
 

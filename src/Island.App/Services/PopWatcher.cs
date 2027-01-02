@@ -149,8 +149,25 @@ public sealed class PopWatcher : IDisposable
         row.Children.Add(battery);
         number.Margin = new Thickness(0, 0, 8, 0);
         row.Children.Add(number);
-        row.Children.Add(Label("Charging", 13, FontWeights.SemiBold, Brushes.White));
+        var words = Label(PowerWords(power.BatteryFlag, percent), 13, FontWeights.SemiBold, Brushes.White);
+        row.Children.Add(words);
         Pop("power", row, TimeSpan.FromSeconds(3));
+        _ = FollowChargingAsync(words);
+    }
+
+    // Plugged in is not the same as charging: the battery may be full, or held at a limit
+    internal static string PowerWords(byte batteryFlag, int percent)
+        => percent >= 100 ? "Fully charged" : (batteryFlag & 8) != 0 ? "Charging" : "Plugged in";
+
+    // Windows takes a moment to notice that charging has begun
+    private static async Task FollowChargingAsync(TextBlock words)
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            await Task.Delay(500);
+            if (GetSystemPowerStatus(out var now) && now.AcLineStatus == 1 && now.BatteryLifePercent <= 100)
+                words.Text = PowerWords(now.BatteryFlag, now.BatteryLifePercent);
+        }
     }
 
     // ---- Volume, headphones, mic ----

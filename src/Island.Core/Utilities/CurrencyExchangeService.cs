@@ -185,7 +185,7 @@ public sealed class CurrencyExchangeService : IDisposable
                 _lastFetchError = ex.Message;
             }
             AppLogger.Warn($"Currency refresh unavailable: {ex.Message}");
-            return (false, $"Offline or unavailable: {ex.Message}");
+            return (false, "Couldn't get new rates. Are you online?");
         }
     }
 
@@ -248,7 +248,7 @@ public sealed class CurrencyExchangeService : IDisposable
         string ts = snap.RatesUpdatedUtc.HasValue ? $"{snap.RatesUpdatedUtc.Value.ToLocalTime():MMM d}, {ClockFormat.Short(snap.RatesUpdatedUtc.Value.ToLocalTime())}" : "Unknown";
         string banner = status == CurrencyRateStatus.Live
             ? $"{snap.SourceName} · Updated {ts}"
-            : $"Cached (stale/offline) · Last updated {ts}";
+            : $"Old saved rates · Updated {ts}";
 
         return new CurrencyConversionResult(
             true,

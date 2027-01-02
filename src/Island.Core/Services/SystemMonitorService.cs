@@ -107,7 +107,7 @@ public sealed class SystemMonitorService : IDisposable
                 NetworkDownBytesPerSec = downRate,
                 NetworkUpBytesPerSec = upRate,
                 IsTemperatureAvailable = tempAvailable,
-                CpuTemperatureCelsius = tempC,
+                PcTemperatureCelsius = tempC,
                 TemperatureSource = tempSource,
                 IsDiskAvailable = diskAvail,
                 DiskBytesPerSec = diskBytesSec,

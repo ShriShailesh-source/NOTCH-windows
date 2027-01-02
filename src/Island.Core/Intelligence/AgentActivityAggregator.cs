@@ -173,6 +173,10 @@ public static class AgentActivityAggregator
         return $"{ev.State}:{ev.ToolName}";
     }
 
+    // Shown only until something better is known; the tests title would be wrong once they are over
+    private const string StandInTitle = "Coding task";
+    private const string TestsTitle = "Running tests";
+
     private static string DeriveTaskTitle(AgentSession session, AgentEvent ev)
     {
         // Priority 1: Genuine live TaskTitle (from update_focus, update_steps, or explicit payload)
@@ -182,7 +186,7 @@ public static class AgentActivityAggregator
         // Priority 2: Keep an already-established meaningful task headline (never "Working in Project")
         if (!string.IsNullOrWhiteSpace(session.TaskTitle) &&
             !session.TaskTitle.StartsWith("Working in ", StringComparison.OrdinalIgnoreCase) &&
-            !session.TaskTitle.StartsWith("Active Coding", StringComparison.OrdinalIgnoreCase) &&
+            session.TaskTitle is not (StandInTitle or TestsTitle) &&
             !session.TaskTitle.Contains("Activity unavailable", StringComparison.OrdinalIgnoreCase))
         {
             return session.TaskTitle;
@@ -190,7 +194,7 @@ public static class AgentActivityAggregator
 
         // Priority 3: Derive clean workflow headline from actual action (NEVER project name alone)
         if (ev.State == AgentActivityState.RunningTests)
-            return "Running Backend Tests";
+            return TestsTitle;
 
         if (!string.IsNullOrWhiteSpace(ev.CommandLine))
             return AntigravityAdapter.DescribeCommandAction(ev.CommandLine, isTest: false);
@@ -207,7 +211,7 @@ public static class AgentActivityAggregator
         if (ev.State == AgentActivityState.WaitingForUserInput)
             return "Waiting for Input";
 
-        return "Active Coding Task";
+        return StandInTitle;
     }
 
     private static string BuildCurrentActionLabel(AgentEvent ev, bool isGenericPlanning)

@@ -3987,7 +3987,7 @@ public partial class IslandWindow : Window
         if (snap.IsBatteryPresent)
         {
             SysBatteryValueText.Text = $"{snap.BatteryPercent}%";
-            SysBatteryStateText.Text = snap.IsCharging ? "Charging" : (snap.PowerLineOnline ? "On AC" : "Battery");
+            SysBatteryStateText.Text = snap.IsCharging ? "Charging" : (snap.PowerLineOnline ? "Plugged in" : "Battery");
             SysBatteryBar.Width = 180 * (snap.BatteryPercent / 100.0);
         }
         else
@@ -4001,10 +4001,7 @@ public partial class IslandWindow : Window
         SysNetUpText.Text = $"↑ {MetricsFormatter.FormatBandwidth(snap.NetworkUpBytesPerSec)}";
         SysNetSparkline.SetSamples(snap.NetworkDownHistory, autoScale: true);
 
-        string diskIo = snap.IsDiskAvailable ? MetricsFormatter.FormatBandwidth(snap.DiskBytesPerSec) : "Idle";
-        SysDiskValueText.Text = snap.DiskTotalGb > 0
-            ? $"{diskIo} · {snap.DiskFreeGb:0} GB free"
-            : diskIo;
+        SysDiskValueText.Text = MetricsFormatter.DescribeDisk(snap);
 
         if (snap.IsGpuAvailable)
         {
@@ -4025,7 +4022,7 @@ public partial class IslandWindow : Window
         }
 
         SysThermalText.Text = snap.IsTemperatureAvailable
-            ? $"CPU {snap.CpuTemperatureCelsius:0.0}°C"
+            ? $"PC sensor {snap.PcTemperatureCelsius:0}°C"
             : string.Empty; // GPU temperature is already in the row below
 
         var healthObs = _intelligence.EvaluateHardwareHealth(snap);

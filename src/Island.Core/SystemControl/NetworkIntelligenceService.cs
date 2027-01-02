@@ -43,8 +43,7 @@ public sealed class NetworkIntelligenceService
 
         var active = all
             .Where(n => n.OperationalStatus == OperationalStatus.Up)
-            .OrderByDescending(n => n.NetworkInterfaceType is NetworkInterfaceType.Wireless80211 or NetworkInterfaceType.Ethernet)
-            .ThenByDescending(n => n.Speed)
+            .OrderByDescending(n => Rank(LeadsOut(n), n.NetworkInterfaceType, n.Speed))
             .FirstOrDefault() ?? all.FirstOrDefault();
 
         if (active is null)
@@ -104,6 +103,23 @@ public sealed class NetworkIntelligenceService
             UploadKBps: upKBps,
             WifiSsid: ssid,
             WifiSignalPercent: signal);
+    }
+
+    /// <summary>The adapter that leads out of the PC comes first; virtual ones are often faster on paper but lead nowhere.</summary>
+    public static (bool, bool, long) Rank(bool leadsOut, NetworkInterfaceType type, long speed)
+        => (leadsOut, type is NetworkInterfaceType.Wireless80211 or NetworkInterfaceType.Ethernet, speed);
+
+    private static bool LeadsOut(NetworkInterface adapter)
+    {
+        try
+        {
+            return adapter.GetIPProperties().GatewayAddresses
+                .Any(g => !g.Address.Equals(System.Net.IPAddress.Any) && !g.Address.Equals(System.Net.IPAddress.IPv6Any));
+        }
+        catch (NetworkInformationException)
+        {
+            return false;
+        }
     }
 
     private (string? Ssid, int? Signal) ProbeWifiCached()

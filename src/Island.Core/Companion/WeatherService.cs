@@ -13,7 +13,8 @@ public enum WeatherStatus
     Live = 2,
     CachedOffline = 3,
     RateLimited = 4,
-    Error = 5
+    Error = 5,
+    CityNotFound = 6
 }
 
 public sealed record HourlyWeatherPoint(
@@ -38,6 +39,8 @@ public sealed record WeatherSnapshot
     public WeatherStatus Status { get; init; } = WeatherStatus.Unconfigured;
     public string StatusDetail { get; init; } = "Set a city in Daily Companion or Settings to view forecasts.";
     public string LocationDisplayName { get; init; } = string.Empty;
+    /// <summary>The city as it was typed, which may differ from the name it was found under.</summary>
+    public string Query { get; init; } = string.Empty;
     public double? TemperatureC { get; init; }
     public double? FeelsLikeC { get; init; }
     public int? HumidityPercent { get; init; }
@@ -49,6 +52,39 @@ public sealed record WeatherSnapshot
     public DateTimeOffset? LastUpdatedUtc { get; init; }
     public IReadOnlyList<HourlyWeatherPoint> Hourly { get; init; } = Array.Empty<HourlyWeatherPoint>();
     public IReadOnlyList<DailyWeatherPoint> Daily { get; init; } = Array.Empty<DailyWeatherPoint>();
+
+    public string FreshnessText(DateTimeOffset now)
+    {
+        if (LastUpdatedUtc is not { } at) return string.Empty;
+        string time = ClockFormat.Short(at.LocalDateTime);
+        if (at.LocalDateTime.Date != now.LocalDateTime.Date)
+            time = $"{at.LocalDateTime:MMM d}, {time}";
+        return Status switch
+        {
+            WeatherStatus.Live => $"Updated {time}",
+            WeatherStatus.CachedOffline => $"Offline · from {time}",
+            _ => $"From {time}"
+        };
+    }
+
+    /// <summary>A failed check is worth repeating soon; anything else can wait.</summary>
+    [JsonIgnore]
+    public TimeSpan AskAgainAfter => Status is WeatherStatus.CachedOffline or WeatherStatus.Error
+        ? TimeSpan.FromMinutes(1) : TimeSpan.FromMinutes(25);
+
+    /// <summary>The city's own clock, known from its sunrise.</summary>
+    public DateTimeOffset CityTime(DateTimeOffset now) => SunriseLocal is { } rise ? now.ToOffset(rise.Offset) : now;
+
+    public bool IsNight(DateTimeOffset now)
+    {
+        var time = CityTime(now).TimeOfDay;
+        return time < (SunriseLocal?.TimeOfDay ?? TimeSpan.FromHours(6)) || time > (SunsetLocal?.TimeOfDay ?? TimeSpan.FromHours(18.5));
+    }
+
+    /// <summary>Whether this is the weather of the city that was typed.</summary>
+    public bool IsFor(string query) => Query.Length > 0
+        ? Query.Equals(query, StringComparison.OrdinalIgnoreCase)
+        : LocationDisplayName.Contains(query, StringComparison.OrdinalIgnoreCase); // saved by an older version
 
     public static string FormatTemp(double? tempC, string unit)
     {
@@ -130,7 +166,7 @@ public sealed class WeatherService : IDisposable
             if (!force &&
                 _cached.Status == WeatherStatus.Live &&
                 _cached.LastUpdatedUtc.HasValue &&
-                _cached.LocationDisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                _cached.IsFor(query) &&
                 (now - _cached.LastUpdatedUtc.Value) < TimeSpan.FromMinutes(25))
             {
                 return _cached;
@@ -142,7 +178,7 @@ public sealed class WeatherService : IDisposable
             var geoUrl = $"https://geocoding-api.open-meteo.com/v1/search?name={Uri.EscapeDataString(query)}&count=1&language=en&format=json";
             using var geoResp = await _http.GetAsync(geoUrl, ct).ConfigureAwait(false);
             if (geoResp.StatusCode == HttpStatusCode.TooManyRequests)
-                return FallbackOnFailure(WeatherStatus.RateLimited, "Weather provider rate limit reached.", now);
+                return FallbackOnFailure(WeatherStatus.RateLimited, Busy, now, query);
 
             geoResp.EnsureSuccessStatusCode();
             var geoJson = await geoResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
@@ -151,7 +187,15 @@ public sealed class WeatherService : IDisposable
                 results.ValueKind != JsonValueKind.Array ||
                 results.GetArrayLength() == 0)
             {
-                return FallbackOnFailure(WeatherStatus.Error, $"Location '{query}' was not found.", now);
+                // Another city's weather must not stand in for this one
+                var notFound = new WeatherSnapshot
+                {
+                    Status = WeatherStatus.CityNotFound,
+                    StatusDetail = $"Couldn't find \"{query}\". Check the spelling.",
+                    Query = query
+                };
+                lock (_sync) _cached = notFound;
+                return notFound;
             }
 
             var loc = results[0];
@@ -167,11 +211,11 @@ public sealed class WeatherService : IDisposable
 
             using var fcResp = await _http.GetAsync(fcUrl, ct).ConfigureAwait(false);
             if (fcResp.StatusCode == HttpStatusCode.TooManyRequests)
-                return FallbackOnFailure(WeatherStatus.RateLimited, "Weather provider rate limit reached.", now);
+                return FallbackOnFailure(WeatherStatus.RateLimited, Busy, now, query);
 
             fcResp.EnsureSuccessStatusCode();
             var fcJson = await fcResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            var parsed = ParseForecast(fcJson, displayLoc, now);
+            var parsed = ParseForecast(fcJson, displayLoc, now) with { Query = query };
 
             lock (_sync)
             {
@@ -187,20 +231,22 @@ public sealed class WeatherService : IDisposable
         catch (Exception ex)
         {
             AppLogger.Warn($"Weather refresh offline/error: {ex.Message}");
-            return FallbackOnFailure(WeatherStatus.Error, $"Offline or unreachable ({ex.GetType().Name}).", now);
+            return FallbackOnFailure(WeatherStatus.Error, "Couldn't get the weather. Are you online?", now, query);
         }
     }
 
-    private WeatherSnapshot FallbackOnFailure(WeatherStatus errorStatus, string detail, DateTimeOffset now)
+    private const string Busy = "The weather service is busy. Try again later.";
+
+    private WeatherSnapshot FallbackOnFailure(WeatherStatus errorStatus, string detail, DateTimeOffset now, string query)
     {
         lock (_sync)
         {
-            if (_cached.TemperatureC.HasValue && _cached.LastUpdatedUtc.HasValue)
+            if (_cached.TemperatureC.HasValue && _cached.LastUpdatedUtc.HasValue && _cached.IsFor(query))
             {
                 var offlineCached = _cached with
                 {
                     Status = errorStatus == WeatherStatus.RateLimited ? WeatherStatus.RateLimited : WeatherStatus.CachedOffline,
-                    StatusDetail = $"{detail} Showing cached data from {ClockFormat.Short(_cached.LastUpdatedUtc.Value.LocalDateTime)}."
+                    StatusDetail = detail
                 };
                 _cached = offlineCached;
                 return offlineCached;
@@ -210,7 +256,8 @@ public sealed class WeatherService : IDisposable
             {
                 Status = errorStatus,
                 StatusDetail = detail,
-                LastUpdatedUtc = now
+                LastUpdatedUtc = now,
+                Query = query
             };
             _cached = emptyErr;
             return emptyErr;
@@ -222,6 +269,12 @@ public sealed class WeatherService : IDisposable
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
         var cur = root.GetProperty("current");
+
+        // Times come in the city's own clock, without saying so
+        var cityOffset = root.TryGetProperty("utc_offset_seconds", out var off) ? TimeSpan.FromSeconds(off.GetInt32()) : (TimeSpan?)null;
+        DateTimeOffset? CityTime(string? text)
+            => !DateTime.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var t) ? null
+                : cityOffset is { } o ? new DateTimeOffset(t, o) : new DateTimeOffset(t);
 
         int curCode = cur.TryGetProperty("weather_code", out var wc) ? wc.GetInt32() : 0;
         double curTemp = cur.GetProperty("temperature_2m").GetDouble();
@@ -237,13 +290,12 @@ public sealed class WeatherService : IDisposable
             var temps = hr.GetProperty("temperature_2m");
             var probs = hr.GetProperty("precipitation_probability");
             var codes = hr.GetProperty("weather_code");
-            var localNow = nowUtc.LocalDateTime;
 
             for (int i = 0; i < times.GetArrayLength() && hourlyList.Count < 8; i++)
             {
-                if (!DateTimeOffset.TryParse(times[i].GetString(), out var t))
+                if (CityTime(times[i].GetString()) is not { } t)
                     continue;
-                if (t.LocalDateTime < localNow.AddHours(-1))
+                if (t < nowUtc.AddHours(-1))
                     continue;
                 int c = codes[i].GetInt32();
                 hourlyList.Add(new HourlyWeatherPoint(
@@ -271,8 +323,8 @@ public sealed class WeatherService : IDisposable
                 if (!DateOnly.TryParse(dates[i].GetString(), out var d))
                     continue;
                 int c = codes[i].GetInt32();
-                DateTimeOffset? sr = sunrises.ValueKind == JsonValueKind.Array && i < sunrises.GetArrayLength() && DateTimeOffset.TryParse(sunrises[i].GetString(), out var sro) ? sro : null;
-                DateTimeOffset? ss = sunsets.ValueKind == JsonValueKind.Array && i < sunsets.GetArrayLength() && DateTimeOffset.TryParse(sunsets[i].GetString(), out var sso) ? sso : null;
+                DateTimeOffset? sr = sunrises.ValueKind == JsonValueKind.Array && i < sunrises.GetArrayLength() ? CityTime(sunrises[i].GetString()) : null;
+                DateTimeOffset? ss = sunsets.ValueKind == JsonValueKind.Array && i < sunsets.GetArrayLength() ? CityTime(sunsets[i].GetString()) : null;
                 dailyList.Add(new DailyWeatherPoint(
                     d,
                     mins[i].GetDouble(),
@@ -312,9 +364,11 @@ public sealed class WeatherService : IDisposable
         45 or 48 => "Foggy",
         51 or 53 or 55 => "Drizzle",
         61 or 63 or 65 => "Rain",
+        56 or 57 => "Freezing drizzle",
         66 or 67 => "Freezing rain",
-        71 or 73 or 75 => "Snow",
+        71 or 73 or 75 or 77 => "Snow",
         80 or 81 or 82 => "Rain showers",
+        85 or 86 => "Snow showers",
         95 or 96 or 99 => "Thunderstorm",
         _ => "Cloudy"
     };

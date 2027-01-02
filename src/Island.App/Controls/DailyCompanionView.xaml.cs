@@ -141,7 +141,7 @@ public partial class DailyCompanionView : UserControl
         var wx = _engine!.Weather.Current;
         // The request time is remembered because a finished refresh renders this tab again.
         if (!string.IsNullOrWhiteSpace(s.WeatherLocationQuery) && s.WeatherEnabled &&
-            (s.WeatherLocationQuery != _lastWeatherQuery || DateTime.UtcNow - _lastWeatherRequestUtc > TimeSpan.FromMinutes(25)))
+            (s.WeatherLocationQuery != _lastWeatherQuery || DateTime.UtcNow - _lastWeatherRequestUtc > wx.AskAgainAfter))
         {
             _lastWeatherQuery = s.WeatherLocationQuery;
             _lastWeatherRequestUtc = DateTime.UtcNow;
@@ -154,24 +154,24 @@ public partial class DailyCompanionView : UserControl
 
         // Render Weather Card
         var unit = s.WeatherTemperatureUnit;
-        bool night = IsNight(wx);
+        bool night = wx.IsNight(DateTimeOffset.Now);
         if (wx.TemperatureC.HasValue)
         {
             WeatherPrimaryText.Text = Degrees(wx.TemperatureC, unit);
             WeatherConditionText.Text = wx.ConditionLabel;
             WeatherCityButton.Content = wx.LocationDisplayName;
             WeatherDetailText.Text = $"Feels like {Degrees(wx.FeelsLikeC, unit)}  ·  Wind {wx.WindSpeedKmh:0} km/h  ·  Humidity {wx.HumidityPercent}%";
-            WeatherMetaRightText.Text = wx.Status == WeatherStatus.Live ? $"Updated {ClockFormat.Short(wx.LastUpdatedUtc?.LocalDateTime)}" : wx.Status.ToString();
+            WeatherMetaRightText.Text = wx.FreshnessText(DateTimeOffset.Now);
         }
         else
         {
             bool noCity = wx.Status == WeatherStatus.Unconfigured;
             WeatherPrimaryText.Text = string.Empty;
-            WeatherConditionText.Text = wx.Status == WeatherStatus.Disabled ? "Weather is off" : noCity ? "Add your city to see the weather" : "No weather yet";
+            WeatherConditionText.Text = wx.Status == WeatherStatus.Disabled ? "Weather is off" : noCity ? "Add your city to see the weather" : wx.Status == WeatherStatus.CityNotFound ? "City not found" : "No weather yet";
             WeatherCityButton.Content = s.WeatherLocationQuery;
             WeatherDetailText.Text = noCity ? string.Empty : wx.StatusDetail;
             WeatherMetaRightText.Text = string.Empty;
-            if (noCity)
+            if (noCity || wx.Status == WeatherStatus.CityNotFound)
                 CityEditor.Visibility = Visibility.Visible;
         }
 
@@ -196,12 +196,13 @@ public partial class DailyCompanionView : UserControl
             WeatherCard.Background = SkyTint(wx.TemperatureC.HasValue ? code : 3, night);
 
         WeatherForecastStrip.Children.Clear();
+        var cityToday = DateOnly.FromDateTime(wx.CityTime(DateTimeOffset.Now).DateTime);
         foreach (var day in wx.Daily.Take(4))
         {
             var sp = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
             sp.Children.Add(new TextBlock
             {
-                Text = day.Date == today ? "Today" : day.Date.ToString("ddd"),
+                Text = day.Date == cityToday ? "Today" : day.Date.ToString("ddd"),
                 Style = (Style)FindResource("Type.Caption"),
                 FontSize = 11,
                 HorizontalAlignment = HorizontalAlignment.Center
@@ -243,14 +244,6 @@ public partial class DailyCompanionView : UserControl
     private static string Degrees(double? celsius, string unit) =>
         WeatherSnapshot.FormatTemp(celsius, unit).TrimEnd('C', 'F');
 
-    private static bool IsNight(WeatherSnapshot wx)
-    {
-        var now = DateTime.Now.TimeOfDay;
-        var rise = wx.SunriseLocal?.TimeOfDay ?? TimeSpan.FromHours(6);
-        var set = wx.SunsetLocal?.TimeOfDay ?? TimeSpan.FromHours(18.5);
-        return now < rise || now > set;
-    }
-
     private Themes.IslandStyle? _look;
     public Themes.IslandStyle Look { set => _look = value; }
 
@@ -259,7 +252,7 @@ public partial class DailyCompanionView : UserControl
         var colour = code switch
         {
             >= 95 => Color.FromRgb(0x8E, 0x6C, 0xD8),
-            >= 71 and <= 77 => Color.FromRgb(0xBF, 0xD8, 0xF0),
+            (>= 71 and <= 77) or 85 or 86 => Color.FromRgb(0xBF, 0xD8, 0xF0),
             >= 51 => Color.FromRgb(0x3F, 0x86, 0xD6),
             _ when night => Color.FromRgb(0x56, 0x5F, 0xC8),
             <= 2 => Color.FromRgb(0xF0, 0xA8, 0x50),
@@ -337,7 +330,7 @@ public partial class DailyCompanionView : UserControl
             canvas.Children.Add(lifted);
             if (code >= 95)
                 Fill("F1 M12.5,13 L8.5,18.5 H11.5 L10.5,23 L15.5,16.8 H12.5 L14,13 Z", sunny);
-            else if (code is >= 71 and <= 77)
+            else if (code is (>= 71 and <= 77) or 85 or 86)
                 Stroke("M8,18.5 V18.6 M12,21 V21.1 M16,18.5 V18.6", cloud);
             else if (code != 3)
                 Stroke("M8.5,18 L7.3,21 M13,18 L11.8,21 M17.5,18 L16.3,21", water);

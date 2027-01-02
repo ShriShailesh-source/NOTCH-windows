@@ -255,7 +255,7 @@ public sealed class SmtcMediaService : IDisposable
             {
                 HasActiveSession = hasSession,
                 Title = string.IsNullOrWhiteSpace(title) ? "Unknown Track" : title,
-                Artist = string.IsNullOrWhiteSpace(artist) ? (session.SourceAppUserModelId ?? "Unknown Artist") : artist,
+                Artist = string.IsNullOrWhiteSpace(artist) ? "Unknown Artist" : artist,
                 AlbumTitle = album,
                 SourceAppId = session.SourceAppUserModelId ?? string.Empty,
                 PlaybackState = state,

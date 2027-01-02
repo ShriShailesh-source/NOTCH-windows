@@ -601,7 +601,7 @@ public partial class SettingsWindow : Window
             var top = new Grid();
             var titleStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
 
-            bool realHookVerified = diag?.HookActuallyFired ?? status.ConnectionVerified;
+            bool realHookVerified = IsConnected(status, diag, currentSettings.ChatGptBrowserBridgeEnabled);
             bool procRunning = diag?.ApplicationProcessDetected ?? false;
             bool configBroken = status.Agent != AgentKind.ChatGPT && diag is { HookConfigFound: true, HookConfigValid: false };
 
@@ -971,6 +971,11 @@ public partial class SettingsWindow : Window
         }
         RefreshIntegrationsPage();
     }
+
+    // An old task proves nothing once the setup is broken, removed or switched off
+    internal static bool IsConnected(AgentIntegrationStatus status, AgentPipelineDiagnostics? diag, bool browserLinkOn)
+        => (diag?.HookActuallyFired ?? status.ConnectionVerified)
+           && (status.Agent == AgentKind.ChatGPT ? browserLinkOn : diag is null || diag is { HookConfigFound: true, HookConfigValid: true });
 
     private const string CouldNotConnect = "Couldn't connect. Its settings file may be locked or broken.";
 

@@ -464,14 +464,14 @@ public partial class MiniToolsView : UserControl
             return;
 
         CurrRefreshBtn.IsEnabled = false;
-        CurrStatusText.Text = "Fetching live FX rates from open.er-api.com...";
+        CurrStatusText.Text = "Getting new rates…";
         try
         {
-            var (_, msg) = await _engine.Currency.RefreshRatesAsync();
+            var (ok, msg) = await _engine.Currency.RefreshRatesAsync();
             if (Dispatcher.CheckAccess())
             {
                 UpdateCurrency(persist: false);
-                if (CurrManualCheck.IsChecked != true && msg.Contains("unavailable", StringComparison.OrdinalIgnoreCase))
+                if (CurrManualCheck.IsChecked != true && !ok)
                     CurrStatusText.Text = msg;
             }
             else
@@ -479,7 +479,7 @@ public partial class MiniToolsView : UserControl
                 await Dispatcher.InvokeAsync(() =>
                 {
                     UpdateCurrency(persist: false);
-                    if (CurrManualCheck.IsChecked != true && msg.Contains("unavailable", StringComparison.OrdinalIgnoreCase))
+                    if (CurrManualCheck.IsChecked != true && !ok)
                         CurrStatusText.Text = msg;
                 });
             }

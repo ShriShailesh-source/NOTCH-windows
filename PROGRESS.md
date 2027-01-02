@@ -4,6 +4,11 @@
 Completed — **Live Download Verification & BITS/Fullscreen Reliability Fixes** Verified (`144 / 144` tests, `--qa-verify-ui` `ExitCode 0`, Live `PID 44452` Real BITS `0%→98%→Done` + Downloader-Only Screen + Auto-Retreat, Local Only)
 
 ## Completed Tasks
+- **Labels say only what is known (2 Jan 2027)**: a check of every status word, after the Network badge.
+  - Not true before: the plug-in pop-up always said Charging (now also Plugged in or Fully charged), the board's temperature was called the CPU's, an unreadable disk was Idle, an agent stayed Connected after its setup broke, and any test was Running Backend Tests, even after it ended.
+  - Weather: a mistyped city says so instead of showing the old city, a failed check is repeated after 1 minute rather than 25, day and night follow the city's own clock, and snow showers have a name. The Network tab picks the adapter with a way out, not the fastest.
+  - Error codes and program names no longer show in weather, currency, sound, brightness and music.
+  - Verification: `372 / 372` tests with ISLAND stopped (`TrueLabelsTests` is new), `--qa-verify-ui` `9 / 9`, self-tests `33 / 33`.
 - **The Network badge tells the truth (2 Jan 2027)**: it used to say Strong from the Wi-Fi signal alone, also on a hotspot without internet. `InternetCheckService` now asks a small HTTPS page (a second one if the first fails or is slow) and pings for the response time. The badge says Good, Slow (ping from 300 ms, or a website from 2 s) or No internet. A blocked ping alone never means No internet.
   - It checks when the Network tab opens and every 15 seconds while it is on screen, never otherwise. Signal strength has its own line, `Signal to hotspot/router`.
   - Verification: `360 / 360` tests with ISLAND stopped (`InternetCheckTests` is new), `--qa-verify-ui` `9 / 9`, self-tests `33 / 33`.
