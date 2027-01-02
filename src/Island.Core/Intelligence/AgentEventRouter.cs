@@ -237,6 +237,8 @@ public sealed class AgentEventRouter
             if (!string.IsNullOrWhiteSpace(ev.ConversationKey))
                 session.ConversationKey = ev.ConversationKey;
             session.IsObserved = ev.IsObserved;
+            if (envelope.HostProcesses is { Count: > 0 })
+                session.HostProcesses = envelope.HostProcesses;
 
             session.State = ev.State;
             session.CurrentActivity = session.CompactStatusText;

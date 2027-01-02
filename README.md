@@ -19,7 +19,7 @@ Built with C#, .NET 8 and WPF. No Electron, WebView or background browser.
 - The pill shows for 4 seconds, then tucks away at the top of the screen. Point at the top to see it again
 - Meanwhile a half-size pet swings hand over hand along the top edge. Clicks go straight through it
 - When it finishes, the pet drops down and waves a green **DONE** sign for a few seconds. With the pet off, a split-flap board flips to **CLAUDE DONE** instead
-- When it is waiting for you, the board says **CLAUDE NEEDS YOU** and stays until you deal with it. Codex, Antigravity and ChatGPT get their own
+- When it is waiting for you, the board says **CLAUDE NEEDS YOU** and stays until you deal with it. Click it to go to that agent's terminal or app, or point at it and press the ✕ to put it away. Codex, Antigravity and ChatGPT get their own
 - Timers have a board too: **TIME'S UP**
 
 Prefer the pill to stay, or no pet? Both are switches in Settings > Behaviour.

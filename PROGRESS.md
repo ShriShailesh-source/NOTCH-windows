@@ -4,6 +4,10 @@
 Completed — **Live Download Verification & BITS/Fullscreen Reliability Fixes** Verified (`144 / 144` tests, `--qa-verify-ui` `ExitCode 0`, Live `PID 44452` Real BITS `0%→98%→Done` + Downloader-Only Screen + Auto-Retreat, Local Only)
 
 ## Completed Tasks
+- **A click goes to the agent's window (2 Jan 2027)**: clicking NEEDS YOU or DONE brings that agent's own terminal or app to the front, also when it is minimised or in another tab of Windows Terminal, and clears the message. A ✕ on hover puts NEEDS YOU away without going anywhere. If the window is gone, the agent's details open as before.
+  - How: the bridge sends the programs its hook runs under (`ConsoleProcesses`), and `AgentWindow` picks the window of the nearest one. Tabs are told apart by title, so two with the same title stay as they are.
+  - Tried with the real mouse on three test terminals in two windows. Style tests no longer react to music playing on the PC.
+  - Verification: `381 / 381` tests with ISLAND stopped (`AgentWindowTests` is new), `--qa-verify-ui` `9 / 9`, self-tests `33 / 33`.
 - **Labels say only what is known (2 Jan 2027)**: a check of every status word, after the Network badge.
   - Not true before: the plug-in pop-up always said Charging (now also Plugged in or Fully charged), the board's temperature was called the CPU's, an unreadable disk was Idle, an agent stayed Connected after its setup broke, and any test was Running Backend Tests, even after it ended.
   - Weather: a mistyped city says so instead of showing the old city, a failed check is repeated after 1 minute rather than 25, day and night follow the city's own clock, and snow showers have a name. The Network tab picks the adapter with a way out, not the fastest.

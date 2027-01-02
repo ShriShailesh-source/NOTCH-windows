@@ -16,6 +16,7 @@ internal sealed class IslandRig(IslandWindow win, IslandStateMachine states, Not
     public IslandWindow Win => win;
     public AppSettings Settings => settings;
     public UnifiedIntelligenceEngine Engine => engine;
+    public AgentEventRouter Router => router;
     public CalendarService Calendar => calendar;
     public LiveActivityService Timer => timer;
     public IslandStateMachine States => states;
@@ -84,7 +85,9 @@ internal sealed class IslandRig(IslandWindow win, IslandStateMachine states, Not
         var queue = new NotificationQueueService();
         var timer = new LiveActivityService();
         var calendar = new CalendarService(Path.Combine(dir, "cal.json"));
-        var win = new IslandWindow(settingsSvc, new DisplayMonitorService(), new SmtcMediaService(),
+        var noMusic = new SmtcMediaService();
+        noMusic.Dispose(); // a song playing on this PC must not colour or move anything being tested
+        var win = new IslandWindow(settingsSvc, new DisplayMonitorService(), noMusic,
             calendar, new SystemMonitorService(), queue, timer,
             new FullscreenDetectorService(), router, history, states, suppressEnvironmentHooks: true, intelligenceEngine: engine);
         win.ControlCentrePanel.CheckInternet = _ => Task.FromResult(InternetCheckService.Judge(null, TimeSpan.FromSeconds(3), DateTimeOffset.Now)); // tests stay off the internet

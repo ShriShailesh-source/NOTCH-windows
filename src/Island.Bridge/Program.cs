@@ -21,6 +21,14 @@ internal static class Program
         string? diagError = null;
         string pipeOutcome = "Skipped";
 
+        if (args is ["--console-title", var pid])
+        {
+            using var answer = Console.OpenStandardOutput(); // opened first, as joining another terminal replaces it
+            if (uint.TryParse(pid, out uint id))
+                answer.Write(Encoding.UTF8.GetBytes(ConsoleProcesses.TitleOf(id)));
+            return 0;
+        }
+
         try
         {
             for (int i = 0; i < args.Length; i++)
@@ -76,6 +84,7 @@ internal static class Program
                 Source = source,
                 HookEvent = hookEvent,
                 PayloadJson = payloadJson,
+                HostProcesses = ConsoleProcesses.Ancestors(),
                 IsSimulated = false,
                 IsDiagnosticPing = isDiagnosticPing || string.Equals(hookEvent, "__diagnostic_ping", StringComparison.OrdinalIgnoreCase)
             };

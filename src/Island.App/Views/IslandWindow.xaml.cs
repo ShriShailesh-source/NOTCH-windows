@@ -6737,7 +6737,7 @@ public partial class IslandWindow : Window
 
     internal void ShowBoardButton(bool hovering)
     {
-        bool show = hovering && IsBoardShowing && _boardKind == NotificationKind.TimerDone;
+        bool show = hovering && IsBoardShowing && _boardKind is NotificationKind.TimerDone or NotificationKind.AgentWaiting;
         if (show == (BoardDismissBtn.Visibility == Visibility.Visible))
             return;
 
@@ -6919,7 +6919,13 @@ public partial class IslandWindow : Window
         var active = _notificationService.ActiveNotification;
         _notificationTimer.Stop();
 
-        if (!string.IsNullOrEmpty(active?.AgentSessionKey))
+        if (active is { Kind: NotificationKind.AgentWaiting or NotificationKind.AgentDone } && ShowAgentWindow(active.AgentSessionKey))
+        {
+            if (active.StaysUntilHandled)
+                _handledWaiting.Add(active.AgentSessionKey!);
+            AdvanceOrCloseNotification(); // another agent may be waiting in another window
+        }
+        else if (!string.IsNullOrEmpty(active?.AgentSessionKey))
         {
             if (active.StaysUntilHandled)
                 _handledWaiting.Add(active.AgentSessionKey);
@@ -6950,9 +6956,16 @@ public partial class IslandWindow : Window
         }
     }
 
+    internal Func<IReadOnlyList<int>, string, bool> BringForward { get; set; } = Services.AgentWindow.Show;
+
+    private bool ShowAgentWindow(string? sessionKey)
+        => _agentRouter.GetSession(sessionKey ?? string.Empty) is { } session && BringForward(session.HostProcesses, session.ProjectName);
+
     private void OnDismissNotificationClicked(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
+        if (DismissWaitingBoard())
+            return;
         _notificationTimer.Stop();
         AdvanceOrCloseNotification();
     }

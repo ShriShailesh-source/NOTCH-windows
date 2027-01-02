@@ -111,6 +111,8 @@ public sealed record RawAgentBridgeEnvelope
     public string Source { get; init; } = string.Empty;       // "claude", "codex", "antigravity", "chatgpt", "custom"
     public string HookEvent { get; init; } = string.Empty;    // e.g. "PreToolUse", "PostToolUse", "Stop"
     public string PayloadJson { get; init; } = "{}";
+    /// <summary>The programs the agent runs under, nearest first. They lead to its window.</summary>
+    public IReadOnlyList<int> HostProcesses { get; init; } = Array.Empty<int>();
     public DateTimeOffset ReceivedUtc { get; init; } = DateTimeOffset.UtcNow;
     public bool IsSimulated { get; init; }
     public bool IsDiagnosticPing { get; init; }
@@ -245,6 +247,7 @@ public sealed class AgentSession
     public bool IsSimulated { get; set; }
     public int? ProcessId { get; set; }
     public int? ParentProcessId { get; set; }
+    public IReadOnlyList<int> HostProcesses { get; set; } = Array.Empty<int>();
     public string ExecutablePath { get; set; } = string.Empty;
     public string WindowTitle { get; set; } = string.Empty;
     public DateTimeOffset? LastObservedProcessUtc { get; set; }
